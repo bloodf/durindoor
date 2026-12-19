@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import React, { act } from "react";
+import { loadModelAliases } from "@/shared/utils/modelAliases";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import JcodeToolCard from "@/app/(dashboard)/dashboard/cli-tools/components/JcodeToolCard.js";
@@ -70,4 +71,22 @@ it.each(["null", "malformed", "205"])("does not report success for rejected or i
   expect(host.textContent).not.toContain("Settings applied successfully!");
   expect(host.textContent).toContain(kind === "null" ? "Cannot read properties of null" : "JSON");
   expect(button("Apply").disabled).toBe(false);
+});
+
+it("loads aliases once per expansion and keeps the draft when parent status arrives", async () => {
+  loadModelAliases.mockClear();
+  responses.GET = () => Promise.resolve(reply(installed));
+  await render();
+  const field = host.querySelector('input[aria-label="Model ID"]');
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(field, "cc/draft");
+    field.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  await render({ initialStatus: installed });
+  expect(field.value).toBe("cc/draft");
+  expect(loadModelAliases).toHaveBeenCalledTimes(1);
+  await render({ initialStatus: installed, isExpanded: false });
+  await render({ initialStatus: installed });
+  expect(loadModelAliases).toHaveBeenCalledTimes(2);
+  expect(host.querySelector('input[aria-label="Model ID"]').value).toBe("cc/draft");
 });

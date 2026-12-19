@@ -100,8 +100,14 @@ export default function NetworkNodeStatus({ connection, onRemoved = null }) {
   }, [id]);
 
   useEffect(() => {
-    loadModels();
-    loadHealth();
+    let active = true;
+    Promise.resolve().then(() => {
+      if (active) {
+        loadModels();
+        loadHealth();
+      }
+    });
+    return () => { active = false; };
   }, [loadModels, loadHealth]);
 
   const handleTest = async () => {
@@ -143,7 +149,7 @@ export default function NetworkNodeStatus({ connection, onRemoved = null }) {
   return (
     <section
       aria-label={`Network node ${label}`}
-      className="mb-2 ml-2 flex min-w-0 flex-col gap-2 rounded-lg border border-dd-border bg-dd-surface-2/[0.02] p-3 sm:ml-12"
+      className="mb-2 flex min-w-0 flex-wrap items-center gap-2 rounded-dd bg-dd-surface-2 px-2 py-1.5"
     >
       <div className="flex flex-wrap items-center gap-2">
         <Badge variant={healthVariant} size="sm" dot>{`Health: ${healthLabel}`}</Badge>
@@ -161,7 +167,7 @@ export default function NetworkNodeStatus({ connection, onRemoved = null }) {
         ) : null}
       </div>
 
-      <div className="min-w-0" aria-live="polite">
+      <div className="min-w-0 flex-1 basis-40" aria-live="polite">
         {models.status === "loading" ? (
           <p className="text-xs text-dd-muted" role="status">Loading models…</p>
         ) : models.status === "error" ? (
@@ -172,14 +178,14 @@ export default function NetworkNodeStatus({ connection, onRemoved = null }) {
         ) : models.status === "empty" ? (
           <p className="text-xs text-dd-muted">No models found on this node.</p>
         ) : (
-          <div>
-            <p className="text-xs font-medium text-dd-text">{`Models (${models.items.length})`}</p>
-            <ul className="mt-1 flex flex-wrap gap-1.5" aria-label={`Models on ${label}`}>
+          <details>
+            <summary className="cursor-pointer text-xs font-medium text-dd-text">{`Models (${models.items.length})`}</summary>
+            <ul className="mt-1 flex max-h-48 flex-wrap gap-1.5 overflow-auto" aria-label={`Models on ${label}`}>
               {models.items.map((name) => (
-                <li key={name} className="rounded bg-dd-text/5 px-1.5 py-0.5 font-mono text-[11px] text-dd-muted dark:bg-dd-surface/5">{name}</li>
+                <li key={name} className="break-all rounded-dd bg-dd-surface px-1.5 py-0.5 font-mono text-xs text-dd-muted">{name}</li>
               ))}
             </ul>
-          </div>
+          </details>
         )}
       </div>
 

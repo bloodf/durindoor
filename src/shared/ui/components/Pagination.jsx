@@ -7,6 +7,7 @@ import { cn } from "@/shared/utils/cn";
  * @param {number} props.page Current page (1-based).
  * @param {number} props.pageCount Total page count.
  * @param {number} [props.total]
+ * @param {boolean} [props.hideSinglePageNavigation] Keep the row picker and count when one page fits.
  * @param {string} [props.rowsLabel]
  * @param {(page: number) => void} [props.onPage]
  * @param {number|"all"} [props.rowsPerPage]
@@ -51,8 +52,8 @@ function getPageItems(page, pageCount) {
   return items;
 }
 
-const NAV_BUTTON = "flex min-h-11 min-w-11 items-center justify-center rounded-dd px-3 text-dd-muted outline-none transition-colors hover:bg-dd-surface-2 hover:text-dd-text focus-visible:shadow-dd-focus disabled:pointer-events-none disabled:opacity-40";
-const PAGE_BUTTON = "flex min-h-11 min-w-11 items-center justify-center rounded-dd px-2 text-xs font-medium dd-tnum outline-none transition-colors focus-visible:shadow-dd-focus";
+const NAV_BUTTON = "flex min-h-dd-control-sm min-w-dd-control-sm items-center justify-center rounded-dd px-1.5 text-dd-muted outline-none transition-colors hover:bg-dd-surface-2 hover:text-dd-text focus-visible:shadow-dd-focus disabled:pointer-events-none disabled:opacity-40";
+const PAGE_BUTTON = "flex min-h-dd-control-sm min-w-dd-control-sm items-center justify-center rounded-dd px-2 text-xs font-medium dd-tnum outline-none transition-colors focus-visible:shadow-dd-focus";
 const PAGE_GHOST = `${PAGE_BUTTON} text-dd-muted hover:bg-dd-surface-2 hover:text-dd-text`;
 const PAGE_CURRENT = `${PAGE_BUTTON} bg-dd-accent text-dd-on-accent`;
 const DEFAULT_ROWS_PER_PAGE_OPTIONS = [10, 25, 50, 100, "all"];
@@ -72,6 +73,7 @@ function PaginationNav({
   rowsPerPage,
   rowsPerPageOptions = DEFAULT_ROWS_PER_PAGE_OPTIONS,
   onRowsPerPageChange,
+  hideSinglePageNavigation = false,
 }) {
   const safePage = toSafePage(page);
   const safePageCount = toSafePageCount(pageCount);
@@ -88,21 +90,21 @@ function PaginationNav({
                 its own arrow inside the field against the opaque surface token,
                 so axe resolves the select's effective background rather than
                 reporting an indeterminate "bgOverlap" stack. */}
-            <select aria-label="Rows per page" value={rowsPerPage} onChange={(event) => onRowsPerPageChange?.(event.target.value === "all" ? "all" : Number(event.target.value))} className="h-11 rounded-dd border border-dd-border bg-dd-surface pe-4 ps-3 text-xs text-dd-text outline-none hover:border-dd-border-subtle focus-visible:border-dd-accent focus-visible:shadow-dd-focus">
+            <select aria-label="Rows per page" value={rowsPerPage} onChange={(event) => onRowsPerPageChange?.(event.target.value === "all" ? "all" : Number(event.target.value))} className="h-dd-control-sm rounded-dd border border-dd-border bg-dd-surface pe-4 ps-3 text-xs text-dd-text outline-none hover:border-dd-border-subtle focus-visible:border-dd-accent focus-visible:shadow-dd-focus">
               {(!rowsPerPageOptions.includes(rowsPerPage) ? [...rowsPerPageOptions, rowsPerPage] : rowsPerPageOptions).map((option) => <option key={String(option)} value={option}>{option === "all" ? "All" : option}</option>)}
             </select>
           </span>
         </label>
       ) : null}
       {summary ? <span className="text-xs text-dd-muted">{summary}</span> : null}
-      <div className="ms-auto flex items-center gap-1">
+      {(!hideSinglePageNavigation || safePageCount > 1) && <div className="ms-auto flex items-center gap-1">
         <button type="button" aria-label="Previous page" disabled={clampedPage <= 1} onClick={() => onPage?.(clampedPage - 1)} className={NAV_BUTTON}>
           <span aria-hidden="true" className="material-symbols-outlined rtl:rotate-180 text-[18px] leading-none">chevron_left</span>
         </button>
         <span className="whitespace-nowrap px-2 text-xs text-dd-muted sm:hidden" aria-label={`Page ${clampedPage} of ${safePageCount}`}>{clampedPage} / {safePageCount}</span>
         <span className="hidden items-center gap-1 sm:flex">
         {getPageItems(clampedPage, safePageCount).map((item) => item.kind === "gap" ? (
-          <span key={item.key} aria-hidden="true" className="flex size-11 items-center justify-center text-xs text-dd-subtle">…</span>
+          <span key={item.key} aria-hidden="true" className="flex size-dd-control-sm items-center justify-center text-xs text-dd-subtle">…</span>
         ) : (
           <button key={item.n} type="button" aria-label={`Page ${item.n}`} aria-current={item.n === clampedPage ? "page" : undefined} onClick={() => onPage?.(item.n)} className={item.n === clampedPage ? PAGE_CURRENT : PAGE_GHOST}>{item.n}</button>
         ))}
@@ -110,7 +112,7 @@ function PaginationNav({
         <button type="button" aria-label="Next page" disabled={clampedPage >= safePageCount} onClick={() => onPage?.(clampedPage + 1)} className={NAV_BUTTON}>
           <span aria-hidden="true" className="material-symbols-outlined rtl:rotate-180 text-[18px] leading-none">chevron_right</span>
         </button>
-      </div>
+      </div>}
     </nav>
   );
 }
@@ -135,6 +137,7 @@ export default function Pagination(props) {
       rowsPerPage,
       rowsPerPageOptions = DEFAULT_ROWS_PER_PAGE_OPTIONS,
       onRowsPerPageChange,
+      hideSinglePageNavigation,
     } = props;
     return (
       <PaginationNav
@@ -146,6 +149,7 @@ export default function Pagination(props) {
         rowsPerPage={rowsPerPage}
         rowsPerPageOptions={rowsPerPageOptions}
         onRowsPerPageChange={onRowsPerPageChange}
+        hideSinglePageNavigation={hideSinglePageNavigation}
       />
     );
   }

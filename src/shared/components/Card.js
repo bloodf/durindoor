@@ -33,11 +33,11 @@ export default function Card({
       {...props}
     >
       {(title || action) && (
-        <div className="mb-4 flex min-w-0 flex-wrap items-center justify-between gap-3">
-          <div className="flex min-w-0 flex-1 basis-40 items-center gap-3">
+        <div className="mb-3 flex min-w-0 flex-wrap items-center justify-between gap-2">
+          <div className="flex min-w-0 flex-1 basis-40 items-center gap-2.5">
             {icon && (
-              <span className="flex size-9 shrink-0 items-center justify-center rounded-dd bg-dd-accent-soft text-dd-accent">
-                <span aria-hidden="true" className="material-symbols-outlined text-[20px] leading-none">{icon}</span>
+              <span className="inline-flex shrink-0 items-center justify-center text-dd-accent">
+                <span aria-hidden="true" className="material-symbols-outlined text-[18px] leading-none">{icon}</span>
               </span>
             )}
             <div className="min-w-0">
@@ -66,7 +66,7 @@ Card.Row = function CardRow({ children, className, ...props }) {
   return (
     <div
       className={cn(
-        "-mx-3 min-w-0 break-words border-b border-dd-border-subtle px-3 py-3 text-[13px] text-dd-text last:border-b-0 transition-colors hover:bg-dd-surface-2",
+        "-mx-3 min-w-0 break-words border-b border-dd-border-subtle px-3 py-2.5 text-[13px] text-dd-text last:border-b-0 transition-colors hover:bg-dd-surface-2",
         className
       )}
       {...props}
@@ -80,7 +80,7 @@ Card.ListItem = function CardListItem({ children, actions, className, ...props }
   return (
     <div
       className={cn(
-        "group -mx-3 flex min-w-0 flex-wrap items-center justify-between gap-3 border-b border-dd-border-subtle px-3 py-3 text-[13px] text-dd-text last:border-b-0 transition-colors hover:bg-dd-surface-2",
+        "group -mx-3 flex min-w-0 flex-wrap items-center justify-between gap-3 border-b border-dd-border-subtle px-3 py-2.5 text-[13px] text-dd-text last:border-b-0 transition-colors hover:bg-dd-surface-2",
         className
       )}
       {...props}

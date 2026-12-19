@@ -4,17 +4,25 @@ import AddSystemoneCompatibleModal from "./AddSystemoneCompatibleModal";
 
 const fixture = (routes) => ({ storyFixture: { scenario: "default", pathname: "/dashboard/media-providers", routes } });
 const callbacks = { onClose: () => {}, onCreated: () => {}, onSaved: () => {} };
-export default { title: "Production/shared-config/AddSystemoneCompatibleModal", component: AddSystemoneCompatibleModal };
+const meta = { title: "Production/shared-config/AddSystemoneCompatibleModal", component: AddSystemoneCompatibleModal };
+export default meta;
 
 export const AddAndDiscover = {
   args: { isOpen: true, ...callbacks },
-  parameters: fixture({ "POST /api/provider-nodes/validate": { body: { valid: true, models: [{ id: "systemone-embed", name: "System One Embed" }] } } }),
+  parameters: fixture({
+    "POST /api/provider-nodes/validate": { body: { valid: true, models: [{ id: "systemone-embed", name: "System One Embed" }] } },
+    "POST /api/provider-nodes": { body: { node: { id: "systemone-review", prefix: "review", baseUrl: "http://localhost:3000/v1" } } },
+  }),
   play: async ({ canvasElement }) => {
     const body = within(canvasElement.ownerDocument.body);
     const dialog = await body.findByRole("dialog", { name: "Add Custom System One" });
+    await userEvent.type(within(dialog).getByLabelText("Name"), "Review System One");
+    await userEvent.type(within(dialog).getByLabelText("Prefix"), "review");
     await userEvent.type(within(dialog).getByLabelText("API Key (optional)"), "redacted");
     await userEvent.click(within(dialog).getByRole("button", { name: /check/i }));
-    await waitFor(() => expect(within(dialog).getByText("Save node, reopen Edit, then register discovered model IDs.")).toBeVisible());
+    await waitFor(() => expect(within(dialog).getByText("Found 1 model. Save to choose which to register.")).toBeVisible());
+    await userEvent.click(within(dialog).getByRole("button", { name: "Save" }));
+    expect(await within(dialog).findByRole("button", { name: "System One Embed" })).toBeVisible();
   },
 };
 

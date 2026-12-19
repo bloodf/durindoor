@@ -81,7 +81,34 @@ describe("Claude status read", () => {
     expect(text()).not.toContain("not detected");
   });
 
+  it("reports a 503 safely and retries only the read on Check again", async () => {
+    respond.GET = reply({ error: "fixture-only" }, 503);
+    await render();
+    expect(text()).not.toContain("not detected locally");
+    expect(text()).not.toContain("How to install");
+    expect(text()).not.toContain("fixture-only");
+    expect(host.querySelector('[role="alert"]')?.textContent).toBe("Installation status unavailable.");
+    expect(button("Manual Config")).toBeTruthy();
+    expect(button("Apply")).toBeUndefined();
+    respond.GET = reply(installed);
+    await click("Check again");
+    expect(host.querySelector('[role="alert"]')).toBeNull();
+    expect(text()).toContain(SAVED_URL);
+    expect(fetchMock.mock.calls.filter(([url]) => url === URL_)).toEqual([[URL_], [URL_]]);
+  });
+
+  it("offers installation help for confirmed absence", async () => {
+    respond.GET = reply({ installed: false });
+    await render();
+    expect(text()).toContain("Claude CLI not detected locally");
+    expect(text()).toContain("How to install");
+    expect(host.querySelector('[role="alert"]')).toBeNull();
+  });
+
   it.each([
+    ["missing installation flag", reply({})],
+    ["non-boolean installation flag", reply({ installed: "false" })],
+    ["failed absence check", reply({ installed: false }, 503)],
     ["malformed 200", raw("{oops")],
     ["malformed 500", raw("<html>", 500)],
     ["empty 200", raw("")],
@@ -89,10 +116,12 @@ describe("Claude status read", () => {
     ["205", raw(null, 205)],
     ["network failure", rejects(new TypeError("offline"))],
     ["abort", rejects(new DOMException("stopped", "AbortError"))],
-  ])("treats a %s as not installed and stops loading", async (_name, response) => {
+  ])("treats a %s as unknown and stops loading", async (_name, response) => {
     respond.GET = response;
     await render();
-    expect(text()).toContain("Claude CLI not detected locally");
+    expect(text()).not.toContain("Claude CLI not detected locally");
+    expect(host.querySelector('[role="alert"]')?.textContent).toBe("Installation status unavailable.");
+    expect(text()).not.toContain("How to install");
     expect(text()).not.toContain("Checking Claude CLI...");
   });
 
@@ -145,7 +174,7 @@ describe("Claude settings apply", () => {
     ["error without a message", reply({}, 500), "Failed to apply settings"],
     ["network failure", rejects(new TypeError("offline")), "offline"],
     ["abort", rejects(new DOMException("stopped", "AbortError")), "stopped"],
-    ["JSON null rejection", reply(null, 400), "Cannot read properties of null"],
+    ["JSON null rejection", reply(null, 400), "Failed to apply settings"],
   ])("shows a %s and keeps the saved status", async (_name, response, shown) => {
     respond.POST = response;
     await mountInstalled();
@@ -192,14 +221,16 @@ describe("Claude settings reset", () => {
     expect(statusCalls("DELETE")).toEqual([[URL_, { method: "DELETE" }]]);
     expect(onModelMappingChange.mock.calls).toEqual([["opus", "cc/default"]]);
     expect(text()).toContain("Settings reset successfully!");
-    expect(button("Reset").disabled).toBe(false);
+    expect(text()).not.toContain(SAVED_URL);
+    expect(text()).toContain("Not configured");
+    expect(button("Reset").disabled).toBe(true);
   });
 
   it.each([
     ["server error", reply({ error: "Locked" }, 409), "Locked"],
     ["error without a message", reply({}, 500), "Failed to reset settings"],
     ["network failure", rejects(new TypeError("offline")), "offline"],
-    ["JSON null rejection", reply(null, 500), "Cannot read properties of null"],
+    ["JSON null rejection", reply(null, 500), "Failed to reset settings"],
   ])("shows a %s and leaves mappings alone", async (_name, response, shown) => {
     respond.DELETE = response;
     await mountInstalled();
@@ -222,4 +253,147 @@ describe("Claude settings reset", () => {
     expect(text()).not.toContain("successfully");
     expect(onModelMappingChange).not.toHaveBeenCalled();
   });
+});
+
+it("blocks overlapping apply and reset, then allows resetting a fresh configuration", async () => {
+  let finish;
+  respond.POST = () => new Promise((resolve) => { finish = resolve; });
+  await render({ initialStatus: { installed: true, has9Router: false, settings: { env: {} } } });
+  expect(button("Reset").disabled).toBe(true);
+  await act(async () => { button("Apply").click(); button("Apply").click(); });
+  expect(statusCalls("POST")).toHaveLength(1);
+  expect(button("Reset").disabled).toBe(true);
+  await act(async () => finish(reply({ success: true })()));
+  expect(button("Reset").disabled).toBe(false);
+  expect(text()).toContain("Connected");
+});
+
+it("shows the full model ID without changing the draft and keeps editing, clearing and selection available", async () => {
+  const id = "cc/claude-haiku-4-5-20251001";
+  const props = { initialStatus: installed, modelMappings: { opus: id } };
+  await render(props);
+  onModelMappingChange.mockClear();
+  const field = host.querySelector('input[aria-label="Opus model"]');
+  expect(field.value).toBe(id);
+  expect(field.title).toBe(id);
+  expect(host.querySelector('input[type="password"]').hasAttribute("title")).toBe(false);
+  expect(onModelMappingChange).not.toHaveBeenCalled();
+
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(field, "cc/custom");
+    field.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  expect(onModelMappingChange).toHaveBeenCalledWith("opus", "cc/custom");
+  await act(async () => host.querySelector('button[aria-label="Clear Opus model"]').click());
+  expect(onModelMappingChange).toHaveBeenLastCalledWith("opus", "");
+  await render({ ...props, modelMappings: { opus: "" } });
+  expect(field.hasAttribute("title")).toBe(false);
+  expect(host.querySelector('button[aria-label="Clear Opus model"]')).toBeNull();
+  expect(host.querySelector('button[aria-label="Select model for Opus"]').disabled).toBe(false);
+});
+
+/**
+ * Layout gap between measured widths, checked on the real mounted field.
+ *
+ * Measured (Chrome, evidence/review21-L.json, cli-320-before.json): the 28-char Haiku ID needs 177px of
+ * input content; both 44px buttons sit 4px apart; at 320px the model row is 258px wide (stacked, 236px
+ * input) and at 375px it is 313px (input 213px, 191px content, buttons at +8px gap).
+ * Deduced from the compiled CSS (review21 assets/iframe-*.css): `@[Nrem]` is a container query on the
+ * row's own inline size, rem = 16px, and `@max-[Nrem]` is its exact complement (`not (width>=Nrem)`).
+ * Between the first breakpoint and 30rem the row is two columns, so the ID gets
+ * width - 2*44 - 4 - 8 - 22. At the old 18rem (288px) that was 166px < 177px: an ID cut off in a
+ * 288..298px panel (a 360px viewport leaves 298px, 176px). The first breakpoint must start where that
+ * space is enough; below it the ID keeps its own full line.
+ */
+it("keeps the whole default model ID readable at every width of the model row", async () => {
+  const id = "cc/claude-haiku-4-5-20251001";
+  await render({ initialStatus: installed, modelMappings: { opus: id } });
+  const input = host.querySelector('input[aria-label="Opus model"]');
+  const grid = input.closest(".grid");
+  const [label, arrow, cell, actions] = grid.children;
+  expect(cell.contains(input)).toBe(true);
+  expect(actions.querySelector('button[aria-label="Clear Opus model"]')).toBeTruthy();
+  expect(id).toHaveLength(28);
+
+  const REM = 16;
+  const NEEDED = 177;
+  const BUTTON = 44;
+  const SELECT_MODEL_BUTTON = 121;
+  const ROW_320 = 258;
+  const ROW_375 = 313;
+  const classes = (node) => [...node.classList];
+  const spacing = (node, name) => Number(classes(node).find((token) => token.startsWith(`${name}-`)).split("-").pop()) * 4;
+  const rem = (node, variant, utility, prefix = "") => {
+    const match = classes(node).map((token) => token.match(new RegExp(`^@${prefix}\\[([\\d.]+)rem\\]/cli-model:${utility}$`))).find(Boolean);
+    expect(match, `${variant} ${utility}`).toBeTruthy();
+    return Number(match[1]);
+  };
+
+  // The stacked arrangement is one switch: all four moves must pivot on the same width.
+  const first = rem(label, "label", "col-span-full");
+  expect([rem(cell, "input", "col-span-1"), rem(actions, "actions", "col-start-2", "max-"), rem(actions, "actions", "row-start-1", "max-")])
+    .toEqual([first, first, first]);
+  const wide = rem(grid, "grid", "grid-cols-\\[7rem_auto_minmax\\(0,1fr\\)_auto\\]");
+  const named = rem(host.querySelector("button[aria-label='Select model for Opus'] span.hidden"), "name", "inline");
+
+  const gapX = spacing(grid, "gap-x");
+  const gapButtons = spacing(actions, "gap");
+  const chrome = 2 * spacing(input, "px") + 2;
+  const labelColumn = 7 * REM;
+  const arrowColumn = Number(arrow.className.match(/text-\[(\d+)px\]/)[1]);
+  const buttons = (select) => BUTTON + gapButtons + select;
+  /** Input content width the compiled CSS leaves at a given row width. */
+  const content = (row) => {
+    if (row < first * REM) return row - chrome;
+    if (row < wide * REM) return row - buttons(BUTTON) - gapX - chrome;
+    const select = row < named * REM ? BUTTON : SELECT_MODEL_BUTTON;
+    return row - labelColumn - arrowColumn - buttons(select) - 3 * gapX - chrome;
+  };
+
+  // The model reproduces the screenshots before it is trusted for the gap.
+  expect(chrome).toBe(22);
+  expect(content(ROW_320)).toBe(236);
+  expect(content(ROW_375)).toBe(191);
+  expect(wide).toBeGreaterThan(first);
+  expect(named).toBeGreaterThan(wide);
+
+  const clipped = [];
+  for (let row = ROW_320; row <= 1000; row++) {
+    if (content(row) >= NEEDED) continue;
+    const last = clipped.at(-1);
+    if (last && last[1] === row - 1) last[1] = row;
+    else clipped.push([row, row]);
+  }
+  expect(clipped).toEqual([]);
+});
+
+it("requires an explicitly supplied key when the local gateway enforces authentication", async () => {
+  await render({ initialStatus: installed, keyRequired: true });
+  expect(button("Apply").disabled).toBe(true);
+  expect(host.querySelector('a[href="/dashboard/keys"]')).toBeTruthy();
+  expect(statusCalls("POST")).toHaveLength(0);
+  const field = host.querySelector('input[type="password"]');
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(field, "sk-explicit");
+    field.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  expect(button("Apply").disabled).toBe(false);
+  respond.POST = reply({ success: true });
+  await click("Apply");
+  expect(JSON.parse(statusCalls("POST")[0][1].body).env.ANTHROPIC_AUTH_TOKEN).toBe("sk-explicit");
+});
+
+it("keeps the context draft when a newer snapshot replaces a pending read", async () => {
+  let release;
+  respond.GET = () => new Promise((resolve) => { release = resolve; });
+  await render();
+  await render({ initialStatus: installed });
+  const context = () => host.querySelector('[role="combobox"][aria-label="Context window"]');
+  for (const key of ["Home", "ArrowDown", "ArrowDown", "Enter"]) {
+    await act(async () => { context().dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true })); });
+  }
+  await render({ initialStatus: { ...installed } });
+  await act(async () => release(reply({ installed: false })()));
+  expect(context().textContent).toContain("300K");
+  expect(statusCalls("POST")).toHaveLength(0);
 });

@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import React, { act } from "react";
 import { createRoot } from "react-dom/client";
+import { within } from "@testing-library/dom";
 import { readFileSync } from "node:fs";
 import { afterEach, expect, it, vi } from "vitest";
 import CompatibleModelsSection from "../../src/app/(dashboard)/dashboard/providers/[id]/CompatibleModelsSection.js";
@@ -35,5 +36,6 @@ it("keeps model test and import failure messages", async () => {
   await act(async () => host.querySelector('button[aria-label="Test model"]').click());
   expect(host.textContent).toContain("Inference failed in this session");
   await act(async () => [...host.querySelectorAll("button")].find((button) => button.textContent.includes("Import discovered models")).click());
-  expect(alert).toHaveBeenCalledWith("Import unavailable");
+  expect(within(host).getByRole("alert").textContent).toBe("Import unavailable");
+  expect(alert).not.toHaveBeenCalled();
 });

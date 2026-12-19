@@ -79,10 +79,27 @@ describe("SQL-backed dashboard endpoints", () => {
     expect(filtered.rows[0]).toMatchObject({ provider: "opencode", model: "model", status: "error" });
   });
 
+  it.each([["postgres", "postgres"], ["unsupported", null]])("ignores the local SQLite file for %s", async (engine, expected) => {
+    const driver = await import("@/lib/db/driver.js");
+    const selector = vi.spyOn(driver, "getActiveEngine").mockReturnValue(engine);
+    const stat = vi.spyOn(fs, "statSync");
+    try {
+      const { runtime } = await (await monitoring()).json();
+      expect(runtime).toMatchObject({ dbEngine: expected, dbPath: "", dbSizeBytes: 0, dbSizeLabel: "-" });
+      expect(stat.mock.calls.some(([file]) => file === path.join(dir, "db", "data.sqlite"))).toBe(false);
+    } finally {
+      stat.mockRestore();
+      selector.mockRestore();
+    }
+  });
+
   it("monitoring preserves totals/status semantics and bounded provider/log rows as the dataset grows", async () => {
     for (let i = 0; i < 60; i++) seed(4, `provider-${i}`);
     const small = await (await monitoring()).json();
     expect(Object.keys(small).sort()).toEqual(["activity", "generatedAt", "health", "latencyMs", "ok", "runtime", "version"]);
+    expect(small.runtime.dbEngine).toBe("sqlite");
+    expect(small.runtime.dbPath).toBe(path.join(dir, "db", "data.sqlite"));
+    expect(small.runtime.dbSizeBytes).toBeGreaterThan(0);
     expect(small.activity.today).toEqual({ requests: 240, promptTokens: 2400, completionTokens: 1200, cachedTokens: 480, cost: 60, providers: 60, models: 60 });
     expect(small.activity.successRate).toBe(75);
     expect(small.health).toHaveLength(50);

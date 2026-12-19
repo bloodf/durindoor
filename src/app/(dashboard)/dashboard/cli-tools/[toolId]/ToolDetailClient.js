@@ -7,7 +7,6 @@ import { CLI_TOOLS } from "@/shared/constants/cliTools";
 import { getModelsByProviderId, PROVIDER_ID_TO_ALIAS } from "@/shared/constants/models";
 import PageHeader from "@/shared/ui/components/PageHeader.jsx";
 import Button from "@/shared/ui/components/Button.jsx";
-import IconButton from "@/shared/ui/components/IconButton.jsx";
 import EmptyState from "@/shared/ui/components/EmptyState.jsx";
 import MotionIcon from "@/shared/ui/v5/motion/MotionIcon.jsx";
 import { loadToolConfiguration } from "../toolConfiguration.js";
@@ -18,21 +17,23 @@ import {
   ClineToolCard, KiloToolCard, DeepSeekTuiToolCard,
   JcodeToolCard, GrokBuildToolCard, GenericCliToolCard,
 } from "../components";
-import { isBrowser } from "../../../../../shared/utils/typeChecks.js";
+import { EndpointDefaults } from "../components/BaseUrlSelect.js";
 
 const CLOUD_URL = process.env.NEXT_PUBLIC_CLOUD_URL;
 
 function BackLink() {
   return (
-    <Link href="/dashboard/cli-tools" className="inline-flex min-h-11 w-fit items-center gap-1 rounded-dd px-2 text-sm text-dd-muted outline-none hover:text-dd-text focus-visible:shadow-dd-focus">
+    <Link href="/dashboard/cli-tools" className="inline-flex min-h-dd-control-sm w-fit items-center gap-1 rounded-dd px-2 text-sm text-dd-muted outline-none hover:text-dd-text focus-visible:shadow-dd-focus">
       <MotionIcon name="arrow_back" size={18} />
       Back to CLI Tools
     </Link>
   );
 }
 
-export default function ToolDetailClient({ toolId, machineId }) {
-  const tool = CLI_TOOLS[toolId];
+export default function ToolDetailClient({ toolId, localPort = 20128 }) {
+  const tool = Object.hasOwn(CLI_TOOLS, toolId) ? CLI_TOOLS[toolId] : null;
+  const [isExpanded, setExpanded] = useState(true);
+  const [endpointChoice, setEndpointChoice] = useState(null);
   const [connections, setConnections] = useState([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
@@ -44,19 +45,28 @@ export default function ToolDetailClient({ toolId, machineId }) {
   const [tailscaleEnabled, setTailscaleEnabled] = useState(false);
   const [tailscaleUrl, setTailscaleUrl] = useState("");
   const [apiKeys, setApiKeys] = useState([]);
+  const [keyRequired, setKeyRequired] = useState(false);
 
   useEffect(() => {
+    if (!tool) return;
     let mounted = true;
-    setLoading(true);
     (async () => {
       try {
         const { providers, settings, tunnel, keys } = await loadToolConfiguration();
         if (!mounted) return;
         setConnections(providers.connections); setCloudEnabled(settings.cloudEnabled === true);
-        setTunnelEnabled(!!(tunnel.tunnel?.enabled || tunnel.tunnel?.settingsEnabled));
-        setTunnelPublicUrl(tunnel.tunnel?.publicUrl || "");
-        setTailscaleEnabled(!!(tunnel.tailscale?.enabled || tunnel.tailscale?.settingsEnabled));
-        setTailscaleUrl(tunnel.tailscale?.tunnelUrl || ""); setApiKeys(keys.keys);
+        // A saved "enabled" preference can outlive a stopped tunnel. Prefer confirmed runtime state.
+        const cloudflare = tunnel.tunnel;
+        const tailscale = tunnel.tailscale;
+        const publicUrl = cloudflare.publicUrl || cloudflare.tunnelUrl;
+        const useTunnel = (cloudflare.enabled ?? cloudflare.settingsEnabled) === true && !!publicUrl;
+        const useTailscale = (tailscale.enabled ?? tailscale.settingsEnabled) === true && !!tailscale.tunnelUrl;
+        setTunnelEnabled(useTunnel);
+        setTunnelPublicUrl(useTunnel ? publicUrl : "");
+        setTailscaleEnabled(useTailscale);
+        setTailscaleUrl(useTailscale ? tailscale.tunnelUrl : "");
+        setApiKeys(keys.keys);
+        setKeyRequired(settings.requireApiKey === true);
         setLoadError("");
       } catch (error) {
         if (mounted) setLoadError(error.message);
@@ -65,7 +75,7 @@ export default function ToolDetailClient({ toolId, machineId }) {
       }
     })();
     return () => { mounted = false; };
-  }, [loadAttempt]);
+  }, [loadAttempt, tool]);
 
   const getActiveProviders = () => connections.filter((c) => c.isActive !== false);
 
@@ -100,8 +110,8 @@ export default function ToolDetailClient({ toolId, machineId }) {
   const getBaseUrl = () => {
     if (tunnelEnabled && tunnelPublicUrl) return tunnelPublicUrl;
     if (cloudEnabled && CLOUD_URL) return CLOUD_URL;
-    if (isBrowser()) return window.location.origin;
-    return "http://localhost:20128";
+    if (tool.requiresExternalUrl && tailscaleEnabled && tailscaleUrl) return tailscaleUrl;
+    return `http://localhost:${localPort}`;
   };
 
   const renderToolCard = () => {
@@ -109,10 +119,11 @@ export default function ToolDetailClient({ toolId, machineId }) {
     const hasActiveProviders = availableModels.length > 0;
     const commonProps = {
       tool,
-      isExpanded: true,
-      onToggle: () => {},
+      isExpanded,
+      onToggle: () => setExpanded((current) => !current),
       baseUrl: getBaseUrl(),
       apiKeys,
+      keyRequired,
       tunnelEnabled,
       tunnelPublicUrl,
       tailscaleEnabled,
@@ -144,7 +155,7 @@ export default function ToolDetailClient({ toolId, machineId }) {
 
   if (!tool) {
     return (
-      <div className="v5-dashboard-page mx-auto flex w-full min-w-0 max-w-5xl flex-col gap-4 text-[13px] text-dd-text">
+      <div className="v5-dashboard-page mx-auto flex w-full min-w-0 max-w-4xl flex-col gap-2 text-[13px] text-dd-text">
         <BackLink />
         <EmptyState icon="search_off" title="Tool not found" message="Tool not found or disabled." />
       </div>
@@ -152,10 +163,23 @@ export default function ToolDetailClient({ toolId, machineId }) {
   }
 
   return (
-    <div className="v5-dashboard-page mx-auto flex w-full min-w-0 max-w-5xl flex-col gap-4 text-[13px] text-dd-text">
+    <div className="v5-dashboard-page mx-auto flex w-full min-w-0 max-w-4xl flex-col gap-2 text-[13px] text-dd-text">
       <BackLink />
-      <PageHeader icon={tool.icon || "terminal"} title={tool.name} subtitle={tool.description} />
-      {loading ? <CardSkeleton /> : loadError ? <div role="alert" className="space-y-3 rounded-dd border border-dd-danger p-4"><MotionIcon name="error" size={18} className="text-dd-danger" /><p>{loadError}</p><Button icon="refresh" onClick={() => setLoadAttempt((value) => value + 1)}>Retry configuration</Button></div> : renderToolCard()}
+      {(loading || loadError) && <PageHeader icon={tool.icon || "terminal"} title={tool.name} subtitle={tool.description} />}
+      {loading ? <CardSkeleton /> : loadError ? (
+        <div role="alert" className="flex flex-wrap items-center gap-3 rounded-dd border border-dd-danger p-3">
+          <MotionIcon name="error" size={18} className="text-dd-danger" />
+          <p className="min-w-0 flex-1">{loadError}</p>
+          <Button size="sm" variant="secondary" icon="refresh" onClick={() => {
+            setLoading(true);
+            setLoadAttempt((value) => value + 1);
+          }}>Retry configuration</Button>
+        </div>
+      ) : (
+        <EndpointDefaults.Provider value={{ localPort, endpointChoice, setEndpointChoice }}>
+          {renderToolCard()}
+        </EndpointDefaults.Provider>
+      )}
     </div>
   );
 }

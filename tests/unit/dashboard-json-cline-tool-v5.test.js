@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 // Keep the shared-components barrel and next/image out of the module graph. The endpoint
 // picker is stubbed so the request body follows the `baseUrl` prop.
 vi.mock("../../src/app/(dashboard)/dashboard/cli-tools/components/BaseUrlSelect.js", () => ({ default: () => null }));
-vi.mock("@/shared/components", () => ({ ModelSelectModal: () => null, ManualConfigModal: () => null }));
+vi.mock("@/shared/components", () => ({ ModelSelectModal: () => null, ManualConfigModal: ({ isOpen, configs }) => isOpen ? configs.map(({ content }) => content).join("\n") : null }));
 vi.mock("next/image", () => ({ default: () => null }));
 
 import ClineToolCard from "../../src/app/(dashboard)/dashboard/cli-tools/components/ClineToolCard.js";
@@ -47,7 +47,7 @@ afterEach(async () => {
 });
 
 const settle = () => act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
-async function mount() {
+async function mount(props = {}) {
   await act(async () => root.render(React.createElement(ClineToolCard, {
     tool: { name: "Cline", description: "Cline CLI" },
     isExpanded: true,
@@ -56,6 +56,7 @@ async function mount() {
     apiKeys: [],
     activeProviders: [],
     cloudEnabled: false,
+    ...props,
   })));
   await settle();
 }
@@ -83,6 +84,37 @@ describe("ClineToolCard status read", () => {
     expect(text()).not.toContain("Checking Cline...");
     expect(text()).toContain("http://current.test");
     expect(modelInput().value).toBe("prov/model");
+  });
+
+  it("keeps edits and explicit clears across newer snapshots and a stale GET", async () => {
+    const pending = deferred();
+    statusReplies.push(pending.promise);
+    await mount();
+    await mount({ initialStatus: INSTALLED });
+    await act(async () => fireEvent.change(modelInput(), { target: { value: "draft/model" } }));
+    await mount({ initialStatus: { ...INSTALLED } });
+    await act(async () => pending.resolve(reply({ installed: false })));
+    await settle();
+    expect(modelInput().value).toBe("draft/model");
+    await click("Clear model");
+    await mount({ initialStatus: { ...INSTALLED } });
+    expect(modelInput().value).toBe("");
+    expect(settingsCalls()).toEqual([[URL_PATH]]);
+    expect(fetchMock.mock.calls.filter(([url]) => url === "/api/models/alias")).toHaveLength(1);
+  });
+
+  it("redacts the manual example while preserving the submitted key and signed endpoint", async () => {
+    await mount({ baseUrl: "https://gateway.test/v1///?token=example" });
+    await act(async () => fireEvent.change(getByLabelText(host, "API key"), { target: { value: "test-key" } }));
+    await click("Manual Config");
+    expect(text()).toContain("<ENDPOINT_URL>");
+    expect(text()).toContain("<API_KEY_FROM_DASHBOARD>");
+    expect(text()).not.toMatch(/test-key|token=example/);
+    writeReplies.push(reply({}));
+    await click("Apply");
+    expect(JSON.parse(writes()[0][1].body)).toEqual({
+      baseUrl: "https://gateway.test/v1?token=example", apiKey: "test-key", model: "prov/model",
+    });
   });
 
   it("applies the parsed payload of a non-OK response", async () => {

@@ -347,15 +347,15 @@ describe("instance save", () => {
     expect(listCalls()).toBe(1);
   });
 
-  it("keeps the runtime failure of a JSON null refusal body", async () => {
+  it("keeps the editor open and shows a retryable failure for a null refusal", async () => {
     routes[`PUT ${ITEM}`] = () => json(500, null);
     await mount();
     await clickEdit();
     await clickSave();
     await flush();
 
-    expect(rejections).toHaveLength(1);
-    expect(rejections[0]).toBeInstanceOf(TypeError);
+    expect(rejections).toHaveLength(0);
+    expect(document.querySelector('dialog [role="alert"]').textContent).toContain("Could not save this instance");
     expect(notify).not.toHaveBeenCalled();
     expect(buttonWith(document.body, "Save")).toBeDefined();
     expect(listCalls()).toBe(1);

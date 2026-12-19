@@ -127,15 +127,18 @@ export default function SelectiveTransferPanel() {
   }
 
   return (
-    <section className="border-t border-dd-border-subtle pt-5">
+    <section className="border-t border-dd-border-subtle pt-3">
       <div className="flex flex-col gap-3">
-        <div>
-          <h3 className="text-[13px] font-semibold text-dd-text">Selective transfer</h3>
-          <p className="text-xs text-dd-muted">Export or import only selected providers and combos. Previews never include credentials.</p>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h3 className="text-[13px] font-medium text-dd-text">Selective transfer</h3>
+            <p className="text-xs text-dd-muted">Choose providers and combos. Previews never include credentials.</p>
+          </div>
+          {!catalog ? (
+            <Button size="sm" onClick={() => setPending({ mode: "catalog" })}>Load transfer catalog</Button>
+          ) : null}
         </div>
-        {!catalog ? (
-          <Button size="sm" onClick={() => setPending({ mode: "catalog" })}>Load transfer catalog</Button>
-        ) : (
+        {catalog && (
           <>
             <div className="grid gap-3 sm:grid-cols-2">
               {[["providers", "Providers"], ["combos", "Combos"]].map(([kind, title]) => (

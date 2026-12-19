@@ -7,6 +7,7 @@ import { useState, useMemo, useEffect, useRef } from "react";
 import PropTypes from "prop-types";
 import CapabilityIcons from "@/shared/ui/v5/combos/CapabilityIcons.jsx";
 import "@/shared/ui/v5/combos/combos.css";
+import "./ModelSelectModal.css";
 import Modal from "@/shared/ui/components/Modal.jsx";
 import Input from "@/shared/ui/components/Input.jsx";
 import { ProviderLogo } from "@/shared/ui/components/ProviderLogo.jsx";
@@ -85,268 +86,16 @@ async function readJson(url, httpLabel, options) {
   }
 }
 
-/** Presents the catalog and selection callbacks as rows; empty-search feedback remains announced. */
-export default function ModelSelectModal({
-  isOpen,
-  onClose,
-  onSelect,
-  onDeselect,
-  selectedModel,
-  activeProviders = [],
-  title = "Select Model",
-  modelAliases = {},
-  kindFilter = null,
-  addedModelValues = [],
-  closeOnSelect = true,
-  comboContext = null
-}) {
-  // Filter activeProviders by active state and serviceKinds when kindFilter set (e.g. "webSearch", "webFetch")
-  const filteredActiveProviders = useMemo(() => {
-    const activeOnly = (activeProviders || []).filter((p) => p && p.isActive !== false);
-    if (!kindFilter) return activeOnly;
-    return activeOnly.filter((p) => {
-      const info = AI_PROVIDERS[p.provider];
-      const kinds = info?.serviceKinds || ["llm"];
-      return kinds.includes(kindFilter);
-    });
-  }, [activeProviders, kindFilter]);
-  const { getCaps } = useModelCaps(isOpen);
-  // OrcaRouter: capability-scoped live catalog. `kindFilter` selects the entry
-  // point, so the model list is recomputed whenever the selector changes kind.
-  const orcaCapability = kindFilter === "embedding" ? "embedding" :
-  kindFilter === "image" ? "image" :
-  kindFilter === "video" ? "video" :
-  "chat";
-  const orcaConnectionIds = useMemo(
-    () => (activeProviders || []).filter((p) => p?.provider === "orcarouter" && p.isActive !== false).map((p) => p.id),
-    [activeProviders]
-  );
-  const orcaCatalog = useOrcaRouterCatalog(isOpen, orcaConnectionIds, orcaCapability, null);
-  const [providerFilter, setProviderFilter] = useState("all");
-  const [discoveryPending, setDiscoveryPending] = useState(false);
-  const [catalogError, setCatalogError] = useState("");
-  const [searchQuery, setSearchQuery] = useState("");
-  const [planKey, setPlanKey] = useState("");
-  const [planConnection, setPlanConnection] = useState("");
-  const [planStatus, setPlanStatus] = useState("");
-  const planRequestVersion = useRef(0);
-  const [combos, setCombos] = useState([]);
-  const [providerNodes, setProviderNodes] = useState([]);
-  const [customModels, setCustomModels] = useState([]);
-  const [disabledModels, setDisabledModels] = useState({});
-  const [fetchedModels, setFetchedModels] = useState({});
-  // Clear a transient credential when the parent closes the modal externally.
-  useEffect(() => {
-    if (!isOpen) {
-      planRequestVersion.current++;
-      // eslint-disable-next-line react-hooks/set-state-in-effect
-      setPlanKey("");
-      setPlanStatus("");
-      setFetchedModels((previous) => previous["chatgpt-plan"]?.length ? { ...previous, "chatgpt-plan": [] } : previous);
-    }
-    return () => { planRequestVersion.current++; };
-  }, [isOpen]);
-  // Effective auto-synced model lists by provider id (/api/models/auto-sync);
-  // a provider listed here shows its synced list instead of the registry.
+const EMPTY_LIST = [];
+const EMPTY_ALIASES = {};
+
+/**
+ * Only the synced registry survives dismissal (network errors keep the last list).
+ * Each open/kind owns its search, transient credentials and bare JSON reads, so
+ * late replies from a dismissed picker cannot change the next selection.
+ */
+export default function ModelSelectModal({ isOpen, kindFilter = null, ...props }) {
   const [syncedModelLists, setSyncedModelLists] = useState({});
-  // #6495 / F-4: ids the server catalog currently exposes. /api/v1/models is
-  // already filtered by the hide-paid toggle server-side, so intersecting the
-  // modal's locally-built entries with this set enforces the toggle without
-  // bundling the pricing catalog into the dashboard chunk. A null set means
-  // "toggle off / not yet checked" → no client filtering. Once the toggle is
-  // confirmed ON the set is seeded EMPTY (fail-closed) and only replaced with
-  // real ids after a valid catalog fetch, so a fetch error or malformed body
-  // hides paid models rather than leaking them. When the toggle is off the
-  // server returns the full catalog and the intersection is a no-op for known
-  // models while still keeping custom/unknown entries visible.
-  const [visibleModelIds, setVisibleModelIds] = useState(null);
-  const [visibleCatalogReady, setVisibleCatalogReady] = useState(false);
-  const [disabledFreeProviders, setDisabledFreeProviders] = useState([]);
-
-  useEffect(() => {
-    if (!isOpen) return;
-    // Clear any stale set so a kind/toggle change never filters the freshly
-    // rendered picker with the previous catalog while the new fetch is in
-    // flight; an ignore flag drops a slow prior response from overwriting a
-    // newer one.
-    let ignore = false;
-    setVisibleCatalogReady(false);
-    setVisibleModelIds(null);
-    const controller = new AbortController();
-    (async () => {
-      try {
-        const settingsRes = await requestSettings({ signal: controller.signal });
-        if (!settingsRes.ok) throw new Error(`settings ${settingsRes.status}`);
-        const settingsData = await settingsRes.json();
-        if (ignore) return;
-        setDisabledFreeProviders(Array.isArray(settingsData?.disabledFreeProviders) ? settingsData.disabledFreeProviders : []);
-        if (settingsData?.hidePaidModels !== true) {
-          setVisibleCatalogReady(true);
-          return;
-        }
-        // Fail-closed: from this point the toggle is confirmed ON. Hide
-        // everything until a VALID catalog response replaces this set — non-OK
-        // status, thrown fetch, or a malformed `data` payload must NOT fall
-        // back to showing paid ids (A200 leakage fix).
-        setVisibleModelIds(new Set());
-        const slug = kindFilter ? KIND_TO_SLUG[kindFilter] : null;
-        const url = slug ? `/api/v1/models/${slug}` : "/api/v1/models";
-        const modelsData = await readJson(url, "models ", { signal: controller.signal });
-        if (!Array.isArray(modelsData?.data) || ignore) return;
-        const ids = modelsData.data.
-        map((m) => m.id).
-        filter((id) => isString(id));
-        setVisibleModelIds(new Set(ids));
-        setVisibleCatalogReady(true);
-      } catch (error) {
-        if (error?.name === "AbortError") return;
-        console.error("Error fetching visible model ids:", error);
-      }
-    })();
-    return () => {
-      ignore = true;
-      controller.abort();
-    };
-  }, [isOpen, kindFilter]);
-
-  const fetchCombos = async () => {
-    try {
-      const data = await readJson("/api/combos", "Failed to fetch combos: ");
-      setCombos(data.combos || []);
-    } catch (error) {
-      console.error("Error fetching combos:", error);
-      setCombos([]);
-    }
-  };
-
-  useEffect(() => {
-    if (isOpen) fetchCombos();
-  }, [isOpen]);
-
-  const fetchProviderNodes = async () => {
-    setDiscoveryPending(true);
-    setCatalogError("");
-    try {
-      const data = await readJson("/api/provider-nodes", "Failed to fetch provider nodes: ");
-      setProviderNodes(data.nodes || []);
-    } catch (error) {
-      console.error("Error fetching provider nodes:", error);
-      setProviderNodes([]);
-      setCatalogError("Provider details could not load. Reopen to retry.");
-    } finally {
-      setDiscoveryPending(false);
-    }
-  };
-
-  useEffect(() => {
-    if (isOpen) fetchProviderNodes();
-  }, [isOpen]);
-
-  const fetchCustomModels = async () => {
-    try {
-      const data = await readJson("/api/models/custom", "Failed to fetch custom models: ");
-      setCustomModels(data.models || []);
-    } catch (error) {
-      console.error("Error fetching custom models:", error);
-      setCustomModels([]);
-    }
-  };
-
-  useEffect(() => {
-    if (isOpen) fetchCustomModels();
-  }, [isOpen]);
-
-  // Fetch models dynamically from custom provider endpoints
-  const fetchProviderModels = async (providerId) => {
-    try {
-      // Find the connection ID for this provider
-      const connection = activeProviders.find((p) => p.provider === providerId);
-      if (!connection?.id) return null;
-
-      const data = await readJson(`/api/providers/${connection.id}/models`, "models ");
-      return data.models || [];
-    } catch (error) {
-      if (error?.status) console.log(`Failed to fetch models for ${providerId}:`, error.status);
-      else console.error(`Error fetching models for ${providerId}:`, error);
-      return null;
-    }
-  };
-
-  // Fetch a provider's account-scoped live catalog for every active connection
-  // and merge the results. Entries collapse by model id: two connections of the
-  // same provider expose the same catalog, so the first one wins.
-  const fetchLiveCatalogModels = async (providerId) => {
-    const connections = activeProviders.filter((p) => p.provider === providerId && p.id);
-    if (connections.length === 0) return [];
-
-    const catalogs = await Promise.all(connections.map(async (connection) => {
-      try {
-        const data = await readJson(`/api/providers/${connection.id}/models`, "models ");
-        return Array.isArray(data.models) ? data.models : [];
-      } catch (error) {
-        if (error?.status) console.log(`Failed to fetch live models for ${providerId}:`, error.status);
-        else console.error(`Error fetching live models for ${providerId}:`, error);
-        return [];
-      }
-    }));
-
-    return mergeLiveCatalogs(catalogs);
-  };
-
-  // Fetch models for all custom providers when modal opens
-  useEffect(() => {
-    if (!isOpen) return;
-    let ignore = false;
-
-    const loadProviderModels = async () => {
-      const customProviderIds = activeProviders.
-      filter((p) => isOpenAICompatibleProvider(p.provider) || isAnthropicCompatibleProvider(p.provider) || p.provider === "hcnsec").
-      map((p) => p.provider);
-      // Providers that publish a per-account live catalog (claude, commandcode):
-      // a passthrough provider has no static list at all, and an account's
-      // catalog is not the static registry either.
-      const liveCatalogProviderIds = [...new Set(activeProviders.
-        map((p) => p.provider).
-        filter((providerId) => LIVE_CATALOG_PROVIDERS.includes(providerId)))];
-
-      if (customProviderIds.length === 0 && liveCatalogProviderIds.length === 0) return;
-
-      const fetched = {};
-      await Promise.all([
-        ...customProviderIds.map(async (providerId) => {
-          const models = await fetchProviderModels(providerId);
-          if (models && models.length > 0) {
-            fetched[providerId] = models;
-          }
-        }),
-        ...liveCatalogProviderIds.map(async (providerId) => {
-          const models = await fetchLiveCatalogModels(providerId);
-          if (models.length > 0) fetched[providerId] = models;
-        }),
-      ]);
-
-      if (ignore) return;
-      setFetchedModels(fetched);
-    };
-
-    loadProviderModels();
-    return () => { ignore = true; };
-  }, [isOpen, activeProviders]);
-
-  const fetchDisabledModels = async () => {
-    try {
-      const data = await readJson("/api/models/disabled", "Failed to fetch disabled models: ");
-      setDisabledModels(data.disabled || {});
-    } catch (error) {
-      console.error("Error fetching disabled models:", error);
-      setDisabledModels({});
-    }
-  };
-
-  useEffect(() => {
-    if (isOpen) fetchDisabledModels();
-  }, [isOpen]);
-
   useEffect(() => {
     if (!isOpen) return;
     let ignore = false;
@@ -369,6 +118,204 @@ export default function ModelSelectModal({
       ignore = true;
     };
   }, [isOpen]);
+
+  return isOpen ? (
+    <PickerSession key={kindFilter ?? "default"} {...props} isOpen={isOpen}
+      kindFilter={kindFilter} syncedModelLists={syncedModelLists} />
+  ) : null;
+}
+
+function PickerSession({
+  isOpen,
+  syncedModelLists,
+  onClose,
+  onSelect,
+  onDeselect,
+  selectedModel,
+  activeProviders = EMPTY_LIST,
+  title = "Select Model",
+  modelAliases = EMPTY_ALIASES,
+  kindFilter = null,
+  addedModelValues = EMPTY_LIST,
+  closeOnSelect = true,
+  comboContext = null
+}) {
+  // Filter activeProviders by active state and serviceKinds when kindFilter set (e.g. "webSearch", "webFetch")
+  const filteredActiveProviders = useMemo(() => {
+    const activeOnly = (activeProviders || []).filter((p) => p && p.isActive !== false);
+    if (!kindFilter) return activeOnly;
+    return activeOnly.filter((p) => {
+      const info = AI_PROVIDERS[p.provider];
+      const kinds = info?.serviceKinds || ["llm"];
+      return kinds.includes(kindFilter);
+    });
+  }, [activeProviders, kindFilter]);
+  const { getCaps } = useModelCaps(isOpen);
+  // OrcaRouter: capability-scoped live catalog. `kindFilter` selects the entry
+  // point, so the model list is recomputed whenever the selector changes kind.
+  const orcaCapability = kindFilter === "embedding" ? "embedding" :
+  kindFilter === "image" ? "image" :
+  kindFilter === "video" ? "video" :
+  "chat";
+  const orcaConnectionIds = useMemo(
+    () => filteredActiveProviders.filter((p) => p.provider === "orcarouter" && p.id).map((p) => p.id),
+    [filteredActiveProviders]
+  );
+  const orcaCatalog = useOrcaRouterCatalog(isOpen, orcaConnectionIds, orcaCapability, null);
+  const [providerFilter, setProviderFilter] = useState("all");
+  const [discoveryPending, setDiscoveryPending] = useState(true);
+  const [catalogError, setCatalogError] = useState("");
+  const [searchQuery, setSearchQuery] = useState("");
+  const [planKey, setPlanKey] = useState("");
+  const [planConnection, setPlanConnection] = useState("");
+  const [planStatus, setPlanStatus] = useState("");
+  const planRequestVersion = useRef(0);
+  const [combos, setCombos] = useState([]);
+  const [providerNodes, setProviderNodes] = useState([]);
+  const [customModels, setCustomModels] = useState([]);
+  const [disabledModels, setDisabledModels] = useState({});
+  const [visibilityError, setVisibilityError] = useState(false);
+  useEffect(() => () => { planRequestVersion.current++; }, []);
+  // #6495 / F-4: ids the server catalog currently exposes. /api/v1/models is
+  // already filtered by the hide-paid toggle server-side, so intersecting the
+  // modal's locally-built entries with this set enforces the toggle without
+  // bundling the pricing catalog into the dashboard chunk. A null set means
+  // "toggle off / not yet checked" → no client filtering. Once the toggle is
+  // confirmed ON the set is seeded EMPTY (fail-closed) and only replaced with
+  // real ids after a valid catalog fetch, so a fetch error or malformed body
+  // hides paid models rather than leaking them. When the toggle is off the
+  // server returns the full catalog and the intersection is a no-op for known
+  // models while still keeping custom/unknown entries visible.
+  const [visibleModelIds, setVisibleModelIds] = useState(null);
+  const [visibleCatalogReady, setVisibleCatalogReady] = useState(false);
+  const [disabledFreeProviders, setDisabledFreeProviders] = useState([]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    let ignore = false;
+    const controller = new AbortController();
+    (async () => {
+      try {
+        const settingsRes = await requestSettings({ signal: controller.signal });
+        if (!settingsRes.ok) throw new Error(`settings ${settingsRes.status}`);
+        const settingsData = await settingsRes.json();
+        if (ignore) return;
+        setDisabledFreeProviders(Array.isArray(settingsData?.disabledFreeProviders) ? settingsData.disabledFreeProviders : []);
+        if (settingsData?.hidePaidModels !== true) {
+          setVisibleCatalogReady(true);
+          return;
+        }
+        // Fail-closed: from this point the toggle is confirmed ON. Hide
+        // everything until a VALID catalog response replaces this set — non-OK
+        // status, thrown fetch, or a malformed `data` payload must NOT fall
+        // back to showing paid ids (A200 leakage fix).
+        setVisibleModelIds(new Set());
+        const slug = kindFilter ? KIND_TO_SLUG[kindFilter] : null;
+        const url = slug ? `/api/v1/models/${slug}` : "/api/v1/models";
+        const modelsData = await readJson(url, "models ", { signal: controller.signal });
+        if (ignore) return;
+        if (!Array.isArray(modelsData?.data)) {
+          setVisibilityError(true);
+          return;
+        }
+        const ids = modelsData.data.
+        map((m) => m.id).
+        filter((id) => isString(id));
+        setVisibleModelIds(new Set(ids));
+        setVisibleCatalogReady(true);
+      } catch (error) {
+        if (ignore || error?.name === "AbortError") return;
+        setVisibilityError(true);
+        console.error("Error fetching visible model ids:", error);
+      }
+    })();
+    return () => {
+      ignore = true;
+      controller.abort();
+    };
+  }, [isOpen, kindFilter]);
+
+  useEffect(() => {
+    let ignore = false;
+    async function load(url, label, field, apply) {
+      try {
+        const data = await readJson(url, `Failed to fetch ${label}: `);
+        if (!ignore) apply(data[field]);
+      } catch (error) {
+        if (ignore) return;
+        console.error(`Error fetching ${label}:`, error);
+        if (field === "nodes") setCatalogError("Provider details could not load. Reopen to retry.");
+      }
+    }
+    Promise.all([
+      !kindFilter && load("/api/combos", "combos", "combos", (items) => setCombos(items || [])),
+      load("/api/provider-nodes", "provider nodes", "nodes", (items) => setProviderNodes(items || [])),
+      load("/api/models/custom", "custom models", "models", (items) => setCustomModels(items || [])),
+      load("/api/models/disabled", "disabled models", "disabled", (items) => setDisabledModels(items || {})),
+    ]).then(() => { if (!ignore) setDiscoveryPending(false); });
+    return () => { ignore = true; };
+  }, [kindFilter]);
+
+  // Selection changes can recreate the parent's connection array. Share each
+  // active account's in-flight/successful read within this session, retry errors.
+  const accountReads = useRef(new Map());
+  const sources = useMemo(() => {
+    const byProvider = new Map();
+    for (const { provider, id } of filteredActiveProviders) {
+      if (!id) continue;
+      const live = LIVE_CATALOG_PROVIDERS.includes(provider);
+      if (!live && !isOpenAICompatibleProvider(provider) && !isAnthropicCompatibleProvider(provider) && provider !== "hcnsec") continue;
+      if (!byProvider.has(provider)) byProvider.set(provider, new Set());
+      const ids = byProvider.get(provider);
+      if (live || !ids.size) ids.add(id);
+    }
+    return Array.from(byProvider, ([provider, ids]) => [provider, [...ids]]);
+  }, [filteredActiveProviders]);
+  const sourceKey = JSON.stringify(sources);
+  const [catalog, setCatalog] = useState(null);
+  useEffect(() => {
+    if (!sources.length) {
+      accountReads.current.clear();
+      return;
+    }
+    let ignore = false;
+    const reads = accountReads.current;
+    const activeIds = new Set(sources.flatMap(([, ids]) => ids));
+    for (const id of reads.keys()) if (!activeIds.has(id)) reads.delete(id);
+
+    function fetchLiveCatalogModels(provider, id) {
+      if (!reads.has(id)) {
+        const request = readJson(`/api/providers/${id}/models`, "models ")
+          .then((data) => Array.isArray(data.models) ? data.models : [])
+          .catch((error) => {
+            if (reads.get(id) === request) reads.delete(id);
+            const noun = LIVE_CATALOG_PROVIDERS.includes(provider) ? "live models" : "models";
+            if (error?.status) console.log(`Failed to fetch ${noun} for ${provider}:`, error.status);
+            else console.error(`Error fetching ${noun} for ${provider}:`, error);
+            return [];
+          });
+        reads.set(id, request);
+      }
+      return reads.get(id);
+    }
+
+    Promise.all(sources.map(async ([provider, ids]) => {
+      const lists = await Promise.all(ids.map((id) => fetchLiveCatalogModels(provider, id)));
+      return [provider, LIVE_CATALOG_PROVIDERS.includes(provider) ? mergeLiveCatalogs(lists) : lists[0]];
+    })).then((entries) => {
+      if (!ignore) setCatalog({ sourceKey, models: Object.fromEntries(entries) });
+    });
+    return () => { ignore = true; };
+  }, [sources, sourceKey]);
+
+  const planConnections = useMemo(() => filteredActiveProviders.filter((p) => p.provider === "chatgpt-plan" && p.id), [filteredActiveProviders]);
+  const planActive = planConnections.some((p) => p.id === planConnection);
+  const [planModels, setPlanModels] = useState([]);
+  const fetchedModels = useMemo(() => {
+    const models = catalog?.sourceKey === sourceKey ? { ...catalog.models } : {};
+    models["chatgpt-plan"] = planActive ? planModels : [];
+    return models;
+  }, [catalog, sourceKey, planActive, planModels]);
 
   const allProviders = useMemo(() => ({ ...OAUTH_PROVIDERS, ...FREE_PROVIDERS, ...FREE_TIER_PROVIDERS, ...APIKEY_PROVIDERS }), []);
 
@@ -536,7 +483,7 @@ export default function ModelSelectModal({
         // Custom (openai/anthropic-compatible) providers are LLM-only — skip for typed media kinds
         if (kindFilter && TYPED_KINDS.has(kindFilter)) return;
         // Find connection object to get prefix synchronously without waiting for providerNodes fetch
-        const connection = activeProviders.find((p) => p.provider === providerId);
+        const connection = filteredActiveProviders.find((p) => p.provider === providerId);
         const matchedNode = providerNodes.find((node) => node.id === providerId);
         const displayName = matchedNode?.name || connection?.name || providerInfo.name;
         // The published prefix is the operator's configured prefix. Only
@@ -707,7 +654,7 @@ export default function ModelSelectModal({
     }
 
     return groups;
-  }, [filteredActiveProviders, modelAliases, allProviders, providerNodes, customModels, disabledModels, kindFilter, activeProviders, disabledFreeProviders, fetchedModels, visibleModelIds, orcaCatalog, syncedModelLists]);
+  }, [filteredActiveProviders, modelAliases, allProviders, providerNodes, customModels, disabledModels, kindFilter, disabledFreeProviders, fetchedModels, visibleModelIds, orcaCatalog.models, syncedModelLists]);
 
   // Filter combos by search query (and hide combos when kindFilter is set — combos are LLM-only by design)
   const filteredCombos = useMemo(() => {
@@ -719,51 +666,39 @@ export default function ModelSelectModal({
     let list = combos;
     if (visibleModelIds) list = list.filter((c) => visibleModelIds.has(c.name));
     if (!searchQuery.trim()) return list;
-    const query = searchQuery.toLowerCase();
+    const query = searchQuery.trim().toLowerCase();
     return list.filter((c) => c.name.toLowerCase().includes(query));
   }, [combos, searchQuery, kindFilter, visibleModelIds]);
 
-  // Choices that would make the edited combo reference itself. One already
-  // added stays enabled so it can be removed.
-  const circularCombos = getCircularComboNames(combos, comboContext);
-  const isCircularChoice = (name) => circularCombos.has(name) && !addedModelValues.includes(name);
-  const circularTitle = (name) => isCircularChoice(name) ? "Would create a circular combo" : undefined;
-
-  // Sort models alphabetically, with added models floated to top
-  const sortModels = (models) => {
-    const added = models.filter((m) => addedModelValues.includes(m.value)).sort((a, b) => a.name.localeCompare(b.name));
-    const rest = models.filter((m) => !addedModelValues.includes(m.value)).sort((a, b) => a.name.localeCompare(b.name));
-    return [...added, ...rest];
-  };
-
-  // Filter models by search query
+  const added = useMemo(() => new Set(addedModelValues), [addedModelValues]);
+  const isSelected = (value) => added.has(value) || (closeOnSelect && selectedModel === value);
+  const circularCombos = useMemo(() => getCircularComboNames(combos, comboContext), [combos, comboContext]);
+  const currentFilter = providerFilter === "combos" || groupedModels[providerFilter] ? providerFilter : "all";
+  const showCombos = currentFilter === "all" || currentFilter === "combos";
   const filteredGroups = useMemo(() => {
     const query = searchQuery.trim().toLowerCase();
+    const groups = [];
+    for (const [id, group] of Object.entries(groupedModels)) {
+      if (currentFilter !== "all" && currentFilter !== id) continue;
+      const providerMatches = [id, group.name, group.alias].some((label) => label?.toLowerCase().includes(query));
+      const models = group.models.filter((model) => providerMatches ||
+        [model.name, model.id, model.value].some((label) => label?.toLowerCase().includes(query)));
+      if (!models.length) continue;
+      models.sort((a, b) => Number(added.has(b.value)) - Number(added.has(a.value)) ||
+        (a.name || a.id).localeCompare(b.name || b.id));
+      groups.push([id, { ...group, models }]);
+    }
+    return groups;
+  }, [groupedModels, currentFilter, searchQuery, added]);
 
-    const filtered = {};
-    Object.entries(groupedModels).forEach(([providerId, group]) => {
-      let models = group.models;
-      if (query) {
-        const providerNameMatches = group.name.toLowerCase().includes(query);
-        models = models.filter(
-          (m) =>
-          m.name.toLowerCase().includes(query) ||
-          m.id.toLowerCase().includes(query)
-        );
-        if (models.length === 0 && !providerNameMatches) return;
-      }
-      filtered[providerId] = {
-        ...group,
-        models: sortModels(models)
-      };
-    });
+  const resultCount = filteredGroups.reduce((count, [, group]) => count + group.models.length,
+    showCombos ? filteredCombos.length : 0);
+  const pending = discoveryPending || !visibleCatalogReady || (sources.length > 0 && catalog?.sourceKey !== sourceKey);
+  const customCaps = useMemo(() => new Map(customModels.map((model) =>
+    [`${model.providerAlias}/${model.id}`, model.capabilities])), [customModels]);
 
-    return filtered;
-  }, [groupedModels, searchQuery, addedModelValues]);
-
-  const planConnections = filteredActiveProviders.filter((p) => p.provider === "chatgpt-plan" && p.id);
   const loadPlanModels = async () => {
-    if (!planConnection || !planKey) return;
+    if (!planActive || !planKey) return;
     const version = ++planRequestVersion.current;
     setPlanStatus("Loading models…");
     try {
@@ -774,11 +709,11 @@ export default function ModelSelectModal({
       if (version !== planRequestVersion.current) return;
       // Read here, not in the updater: a JSON null reply must reach this catch instead of crashing render.
       const models = data.models || [];
-      setFetchedModels((previous) => ({ ...previous, "chatgpt-plan": models }));
+      setPlanModels(models);
       setPlanStatus("Models loaded for the selected connection.");
     } catch {
       if (version !== planRequestVersion.current) return;
-      setFetchedModels((previous) => ({ ...previous, "chatgpt-plan": [] }));
+      setPlanModels([]);
       setPlanStatus("Could not load models. Check the key and connection scope.");
     } finally {
       if (version === planRequestVersion.current) setPlanKey("");
@@ -787,7 +722,7 @@ export default function ModelSelectModal({
 
   const handleSelect = (model) => {
     const value = model?.value || model?.name || model;
-    const isAdded = addedModelValues.includes(value);
+    const isAdded = added.has(value);
 
     if (isAdded && onDeselect) {
       onDeselect(model);
@@ -798,7 +733,7 @@ export default function ModelSelectModal({
     if (closeOnSelect) {
       planRequestVersion.current++;
       setPlanKey("");
-      setFetchedModels((previous) => ({ ...previous, "chatgpt-plan": [] }));
+      setPlanModels([]);
       onClose();
       setSearchQuery("");
     }
@@ -813,30 +748,28 @@ export default function ModelSelectModal({
         setSearchQuery("");
         setPlanKey("");
         setPlanStatus("");
-        setFetchedModels((previous) => ({ ...previous, "chatgpt-plan": [] }));
+        setPlanModels([]);
       }}
       title={title}
+      initialFocus='input[aria-label="Search models"]'
       size="xl"
       surfaceClassName="v5-model-picker"
       className="p-0!"
       footer={null}
     >
-      <div className="flex flex-col gap-4 px-1">
+      <div className="dd-picker">
         {catalogError ? <p role="alert">{catalogError}</p> : null}
-        <div role="status" className="flex items-center gap-2 rounded-dd-lg border border-dd-accent/30 bg-dd-accent-soft px-3 py-2 text-xs text-dd-text">
-          <span aria-hidden="true" className="material-symbols-outlined text-[14px] text-dd-accent">info</span>
-          <span>Click to add, click again to remove. Changes are saved automatically.</span>
-        </div>
+        {visibilityError ? <p role="alert">Model visibility could not load. Reopen to retry.</p> : null}
         {planConnections.length > 0 && (!kindFilter || kindFilter === "llm") && (
-          <div className="flex flex-col gap-2 rounded-dd-lg border border-dd-border p-3">
+          <div className="dd-picker-plan">
             <label htmlFor="plan-connection">ChatGPT plan connection</label>
-            <select id="plan-connection" value={planConnection} onChange={(event) => { planRequestVersion.current++; setPlanStatus(""); setPlanConnection(event.target.value); setFetchedModels((previous) => ({ ...previous, "chatgpt-plan": [] })); }}>
+            <select id="plan-connection" value={planConnection} onChange={(event) => { planRequestVersion.current++; setPlanStatus(""); setPlanKey(""); setPlanConnection(event.target.value); setPlanModels([]); }}>
               <option value="">Select a connection</option>
               {planConnections.map((connection) => <option key={connection.id} value={connection.id}>{connection.name || connection.id}</option>)}
             </select>
             <label htmlFor="plan-key">Gateway API key scoped to this connection</label>
             <input id="plan-key" type="password" autoComplete="off" value={planKey} onChange={(event) => setPlanKey(event.target.value)} />
-            <button type="button" onClick={loadPlanModels} disabled={!planConnection || !planKey}>Load plan models</button>
+            <button type="button" onClick={loadPlanModels} disabled={!planActive || !planKey}>Load plan models</button>
             <span role="status">{planStatus}</span>
           </div>
         )}
@@ -852,32 +785,88 @@ export default function ModelSelectModal({
             <span>OrcaRouter live catalog unavailable, showing a verified offline list. Reopen to retry.</span>
           </div>
         ) : null}
-        <Input
-          size="sm"
-          icon="search"
-          value={searchQuery}
-          onChange={(e) => setSearchQuery(e.target.value)}
-          placeholder="Search..."
-          aria-label="Search models"
-        />
-          <label>Filter provider <select aria-label="Filter provider" value={providerFilter} onChange={(event) => setProviderFilter(event.target.value)}><option value="all">All providers</option><option value="combos">Nested combos</option>{Object.entries(groupedModels).map(([id, group]) => <option key={id} value={id}>{group.name}</option>)}</select></label>
-          <div className={`v5-model-picker-layout ${closeOnSelect ? "v5-model-picker-single" : ""}`}>
-            <div className="v5-model-picker-catalog" role="region" aria-label="Available model catalog" tabIndex={0}>
-              <div className="v5-model-picker-results" role="status">{discoveryPending || !visibleCatalogReady ? "Loading models…" : "Available models"}</div>
-              {(providerFilter === "all" || providerFilter === "combos") && filteredCombos.length > 0 ? <section aria-label="Combos"><h3>Nested combos <span>{filteredCombos.length}</span></h3>{filteredCombos.map((combo) => <button key={combo.id} type="button" className="v5-model-picker-row disabled:cursor-not-allowed disabled:opacity-40" disabled={isCircularChoice(combo.name)} title={circularTitle(combo.name)} aria-pressed={addedModelValues.includes(combo.name) || selectedModel === combo.name} onClick={() => handleSelect({ id: combo.name, name: combo.name, value: combo.name })}>{combo.name}</button>)}</section> : null}
-              {Object.entries(filteredGroups).filter(([id]) => providerFilter === "all" || providerFilter === id).map(([id, group]) => <section key={id} aria-label={group.name}><h3><ProviderLogo provider={id} size={18} />{group.name}<span>{group.models.length}</span></h3>{group.models.map((model) => {
-                const custom = customModels.find((item) => item.id === model.id && (item.providerAlias === id || item.providerAlias === group.alias));
-                const caps = { ...getCaps(model.value) };
-                if (!Array.isArray(model.capabilities)) Object.assign(caps, model.capabilities);
-                Object.assign(caps, custom?.capabilities);
-                return <button key={model.value} type="button" className="v5-model-picker-row" aria-label={model.name === model.value ? model.name : `${model.name} (${model.value})`} aria-pressed={addedModelValues.includes(model.value) || selectedModel === model.value} onClick={() => handleSelect(model)}><span className="v5-model-check" aria-hidden="true">{addedModelValues.includes(model.value) || selectedModel === model.value ? "✓" : ""}</span><span className="v5-model-picker-identity"><strong>{model.name}</strong>{model.value !== model.name ? <code>{model.value}</code> : null}<CapabilityIcons caps={caps} />{model.isPlaceholder ? <span>Custom ID</span> : null}</span></button>;
-              })}</section>)}
-              <div role="status" aria-atomic="true">
-                {visibleCatalogReady && !discoveryPending && !Object.entries(filteredGroups).some(([id, group]) => (providerFilter === "all" || providerFilter === id) && group.models.length) && !((providerFilter === "all" || providerFilter === "combos") && filteredCombos.length) ? <EmptyState icon="search_off" title="No models found" message="Try a different search or connect a new provider." /> : null}
-              </div>
+        <div className="v5-model-picker-filters">
+          <Input
+            size="sm"
+            icon="search"
+            value={searchQuery}
+            onChange={(event) => setSearchQuery(event.target.value)}
+            placeholder="Search by model, ID or provider"
+            aria-label="Search models"
+          />
+          <select aria-label="Filter provider" value={currentFilter} onChange={(event) => setProviderFilter(event.target.value)}>
+            <option value="all">All providers</option>
+            {!kindFilter && <option value="combos">Nested combos</option>}
+            {Object.entries(groupedModels).map(([id, group]) => <option key={id} value={id}>{group.name}</option>)}
+          </select>
+        </div>
+        <div className="v5-model-picker-results" role="status">
+          <span>{visibilityError ? "Catalog unavailable" : pending ? "Loading models…" : `${resultCount} ${resultCount === 1 ? "result" : "results"}`}</span>
+          {!closeOnSelect && <span>{addedModelValues.length} selected</span>}
+        </div>
+        <div className={`v5-model-picker-layout ${closeOnSelect ? "v5-model-picker-single" : ""}`}>
+          <div className="v5-model-picker-catalog" role="region" aria-label="Available model catalog" tabIndex={0}>
+            {showCombos && filteredCombos.length > 0 && (
+              <section aria-label="Combos">
+                <h3>Nested combos <span>{filteredCombos.length}</span></h3>
+                {filteredCombos.map(({ id, name }) => {
+                  const circular = circularCombos.has(name) && !added.has(name);
+                  return (
+                    <button key={id || name} type="button" className="v5-model-picker-row disabled:cursor-not-allowed disabled:opacity-40"
+                      disabled={circular} title={circular ? "Would create a circular combo" : undefined}
+                      aria-pressed={isSelected(name)} onClick={() => handleSelect({ id: name, name, value: name })}>
+                      <span className="v5-model-check" aria-hidden="true" />
+                      {name}
+                    </button>
+                  );
+                })}
+              </section>
+            )}
+            {filteredGroups.map(([id, group]) => (
+              <section key={id} aria-label={group.name}>
+                <h3><ProviderLogo provider={id} size={18} />{group.name}<span>{group.models.length}</span></h3>
+                {group.models.map((model) => {
+                  const name = model.name || model.id;
+                  const caps = { ...getCaps(model.value) };
+                  if (!Array.isArray(model.capabilities)) Object.assign(caps, model.capabilities);
+                  Object.assign(caps, customCaps.get(`${id}/${model.id}`) || customCaps.get(`${group.alias}/${model.id}`));
+                  return (
+                    <button key={model.value} type="button" className="v5-model-picker-row"
+                      aria-label={name === model.value ? name : `${name} (${model.value})`}
+                      aria-pressed={isSelected(model.value)} onClick={() => handleSelect(model)}>
+                      <span className="v5-model-check" aria-hidden="true" />
+                      <span className="v5-model-picker-identity">
+                        <strong>{name}</strong>
+                        {model.value !== name && <code>{model.value}</code>}
+                        {model.isPlaceholder && <span>Custom ID</span>}
+                      </span>
+                      <CapabilityIcons caps={caps} />
+                    </button>
+                  );
+                })}
+              </section>
+            ))}
+            <div role="status" aria-atomic="true">
+              {!pending && !resultCount && <EmptyState icon="search_off" title="No models found" message="Try a different search or connect a new provider." />}
             </div>
-            {!closeOnSelect ? <aside className="v5-model-picker-selection" aria-label="Selected models"><h3>Selected <span>{addedModelValues.length}</span></h3>{addedModelValues.length === 0 ? <p>Select models from the catalog.</p> : <ol>{addedModelValues.map((value, index) => <li key={`${value}-${index}`}><span>{index + 1}</span><code>{value}</code>{onDeselect ? <button type="button" aria-label={`Remove ${value} from selection`} onClick={() => onDeselect({ id: value, name: value, value })}>×</button> : null}</li>)}</ol>}</aside> : null}
           </div>
+          {!closeOnSelect && (
+            <aside className="v5-model-picker-selection" aria-label="Selected models">
+              <h3>Selected <span>{addedModelValues.length}</span></h3>
+              {!addedModelValues.length ? <p>Select models from the catalog.</p> : (
+                <ol>
+                  {addedModelValues.map((value, index) => (
+                    <li key={`${value}-${index}`}>
+                      <span>{index + 1}</span><code>{value}</code>
+                      {onDeselect && <button type="button" aria-label={`Remove ${value} from selection`}
+                        onClick={() => onDeselect({ id: value, name: value, value })}>×</button>}
+                    </li>
+                  ))}
+                </ol>
+              )}
+            </aside>
+          )}
+        </div>
       </div>
     </Modal>);
 

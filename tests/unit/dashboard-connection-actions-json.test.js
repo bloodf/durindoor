@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 /** Mounted production hook with the real shared JSON client; fetch is an inert mock. */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import React, { act, useState } from "react";
+import React, { act, useLayoutEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { useConnectionActions } from "@/app/(dashboard)/dashboard/usage/components/ProviderLimits/useConnectionActions.js";
 import { QUOTA_CACHE_KEY } from "@/app/(dashboard)/dashboard/usage/components/ProviderLimits/utils.js";
@@ -20,8 +20,11 @@ function Harness() {
   const [quotaData, setQuotaData] = useState({ c: 1, keep: 2 });
   const [loading, setLoading] = useState({ c: false, keep: false });
   const [errors, setErrors] = useState({ c: "old", keep: "kept" });
-  state = { quotaData, loading, errors };
-  actions = useConnectionActions({ ...props, page: 3, setQuotaData, setLoading, setErrors });
+  const current = useConnectionActions({ ...props, page: 3, setQuotaData, setLoading, setErrors });
+  useLayoutEffect(() => {
+    state = { quotaData, loading, errors };
+    actions = current;
+  });
   return null;
 }
 const run = (action) => act(async () => { await action(); });
@@ -35,6 +38,7 @@ beforeEach(async () => {
     refreshProvider: vi.fn(async () => {}),
     setLastUpdated: vi.fn(),
     setConnectionsError: vi.fn(),
+    setAccountActionError: vi.fn(),
   };
   fetchMock = vi.fn(async () => reply({}));
   vi.stubGlobal("fetch", fetchMock);
@@ -215,6 +219,46 @@ describe("Codex reset credit details", () => {
     await act(async () => actions.setResetCreditsState(null));
     await act(async () => { finish(response); await pending; });
     expect(actions.resetCreditsState).toBeNull();
+  });
+});
+
+describe.each([
+  ["delete", () => actions.handleDeleteConnection("c"), "Could not delete the account."],
+  ["enable", () => actions.handleToggleConnectionActive("c", true), "Could not enable the account."],
+  ["disable", () => actions.handleToggleConnectionActive("c", false), "Could not disable the account."],
+])("%s account feedback", (command, perform, message) => {
+  it.each([
+    ["403", () => Promise.resolve(reply({ error: "private detail" }, 403))],
+    ["500", () => Promise.resolve(unreadable(500))],
+    ["transport", () => Promise.reject(new TypeError("private detail"))],
+  ])("shows a safe message on %s and clears it before a manual retry", async (_, respond) => {
+    const before = state;
+    const cache = window.localStorage.getItem(QUOTA_CACHE_KEY);
+    fetchMock.mockImplementationOnce(respond);
+    await run(perform);
+    expect(props.setAccountActionError.mock.calls).toEqual([[""], [message]]);
+    expect(fetchMock).toHaveBeenCalledOnce();
+    expect(props.fetchConnections).not.toHaveBeenCalled();
+    expect(state).toEqual(before);
+    expect(window.localStorage.getItem(QUOTA_CACHE_KEY)).toBe(cache);
+    expect(actions.deletingId).toBeNull();
+    expect(actions.togglingId).toBeNull();
+
+    await run(perform);
+    expect(props.setAccountActionError.mock.calls).toEqual([[""], [message], [""]]);
+    expect(props.setAccountActionError.mock.invocationCallOrder[2]).toBeLessThan(fetchMock.mock.invocationCallOrder[1]);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(props.fetchConnections).toHaveBeenCalledExactlyOnceWith(3);
+  });
+
+  it("reports a failed reload separately after confirmation", async () => {
+    props.fetchConnections.mockRejectedValueOnce(new Error("private detail"));
+    await run(perform);
+    expect(props.setAccountActionError.mock.calls).toEqual([[""], ["Change saved. Could not reload accounts."]]);
+    expect(fetchMock).toHaveBeenCalledOnce();
+    expect(props.fetchConnections).toHaveBeenCalledExactlyOnceWith(3);
+    expect(cachedIds()).toEqual(command === "delete" ? ["keep"] : ["c", "keep"]);
+    expect(state.errors.keep).toBe("kept");
   });
 });
 

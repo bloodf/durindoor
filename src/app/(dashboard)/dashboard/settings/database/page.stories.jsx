@@ -114,7 +114,11 @@ export const PostgresCutoverTarget = {
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(await canvas.findByText("PostgreSQL connection", { exact: true })).toBeVisible();
+    const title = await canvas.findByText("PostgreSQL connection", { exact: true });
+    await expect(title).toBeVisible();
+    await expect(canvas.getByLabelText("Target password")).not.toBeVisible();
+    await userEvent.click(title);
+    await expect(canvas.getByLabelText("Target password")).toBeVisible();
     await expect(canvas.getByRole("radio", { name: "SQLite", exact: true })).toBeChecked();
     await userEvent.type(canvas.getByLabelText("Target password"), "storybook-target-password");
     await userEvent.click(canvas.getByRole("button", { name: "Test connection and save target" }));

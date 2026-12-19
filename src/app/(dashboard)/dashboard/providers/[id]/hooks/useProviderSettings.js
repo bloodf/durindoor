@@ -1,47 +1,83 @@
 "use client";
 
+import { useRef } from "react";
 import { dashboardRequest } from "../dashboardRequest";
-
 import { requestSettings } from "@/store/settingsStore";
-
 import { MAX_PROVIDER_RPM } from "@/shared/constants/providers";
+import { isRecord } from "@/shared/utils/typeChecks.js";
 
 const AUTO_PING_SETTINGS_KEYS = {
   claude: "claudeAutoPing",
-  codex: "codexAutoPing"
+  codex: "codexAutoPing",
 };
 
-/** Keeps ProviderSettings requests and handlers together. */
-export default function useProviderSettings({ autoPingQueue, providerId, providerStickyLimit, setAutoPing, setConcurrencyLimit, setEgressBucketed, setErrorRules, setProviderStickyLimit, setProviderStrategy, setRetryDelay, setThinkingMode }) {
-  const saveProviderStrategy = async (strategy, stickyLimit) => {
-    try {
-      const settingsRes = await requestSettings({ cache: "no-store" });
-      const settingsData = settingsRes.ok ? await settingsRes.json() : {};
-      const current = settingsData.providerStrategies || {};
+/**
+ * Settings PATCH replaces each complete map. A failed or malformed read must
+ * never turn into a one-provider replacement. Keep writes in order, and only
+ * restore a rejected field if the operator hasn't already edited it again.
+ */
+export default function useProviderSettings({
+  autoPingQueue, notify, providerId, providerStickyLimit, confirmedSettings, setAutoPing, setConcurrencyLimit,
+  setEgressBucketed, setErrorRules, setProviderStickyLimit, setProviderStrategy, setRetryDelay, setRpmLimit, setThinkingMode,
+}) {
+  const queue = useRef(Promise.resolve());
+  const latest = useRef(new Map());
 
-      // Build override: null strategy means remove override, use global
-      const override = {};
-      if (strategy) override.fallbackStrategy = strategy;
-      if (strategy === "round-robin" && stickyLimit !== "") {
-        const limit = Number(stickyLimit);
-        override.stickyRoundRobinLimit = limit >= 0 ? limit : 3;
+  const save = (key, value, rollback) => {
+    const write = async () => {
+      const read = await requestSettings({ cache: "no-store" });
+      if (!read.ok) throw new Error("Could not read existing settings.");
+      const settings = await read.json();
+      const isList = key === "egressBucketedProviders";
+      const current = settings?.[key] ?? (isList ? [] : {});
+      if (!isRecord(settings) || !(isList ? Array.isArray(current) : isRecord(current))) {
+        throw new Error("Could not read existing settings.");
       }
-
-      const updated = { ...current };
-      if (Object.keys(override).length === 0) {
-        delete updated[providerId];
+      confirmedSettings.current[key] = current;
+      let updated;
+      if (isList) {
+        const ids = new Set(current);
+        if (value) ids.add(providerId);
+        else ids.delete(providerId);
+        updated = Array.from(ids);
       } else {
-        updated[providerId] = override;
+        updated = { ...current };
+        if (value == null) delete updated[providerId];
+        else updated[providerId] = value;
       }
 
-      await requestSettings({
+      const response = await requestSettings({
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ providerStrategies: updated })
+        body: JSON.stringify({ [key]: updated }),
       });
-    } catch (error) {
-      console.log("Error saving provider strategy:", error);
+      if (!response.ok) {
+        const body = await response.json().catch(() => ({}));
+        throw new Error(body?.error || "Failed to save provider settings");
+      }
+      confirmedSettings.current[key] = updated;
+    };
+    const request = queue.current.then(write);
+    latest.current.set(key, request);
+    queue.current = request.catch(() => {
+      if (latest.current.get(key) !== request || !rollback) return;
+      const saved = confirmedSettings.current[key];
+      rollback(key === "egressBucketedProviders" ? saved?.includes(providerId) : saved?.[providerId]);
+      notify.error("Could not save provider settings. The last confirmed value was restored.");
+    });
+    return request;
+  };
+
+  const saveProviderStrategy = (strategy, stickyLimit) => {
+    const override = strategy ? { fallbackStrategy: strategy } : null;
+    if (strategy === "round-robin" && stickyLimit !== "") {
+      const limit = Number(stickyLimit);
+      override.stickyRoundRobinLimit = limit >= 0 ? limit : 3;
     }
+    save("providerStrategies", override, (saved) => {
+      setProviderStrategy(saved?.fallbackStrategy || null);
+      setProviderStickyLimit(String(saved?.stickyRoundRobinLimit ?? 1));
+    });
   };
 
   const handleRoundRobinToggle = (enabled) => {
@@ -69,140 +105,38 @@ export default function useProviderSettings({ autoPingQueue, providerId, provide
     saveProviderStrategy(strategy, providerStickyLimit);
   };
 
-  const saveThinkingConfig = async (mode) => {
-    try {
-      const settingsRes = await requestSettings({ cache: "no-store" });
-      const settingsData = settingsRes.ok ? await settingsRes.json() : {};
-      const current = settingsData.providerThinking || {};
-      const updated = { ...current };
-      if (!mode || mode === "auto") {
-        delete updated[providerId];
-      } else {
-        updated[providerId] = { mode };
-      }
-      await requestSettings({
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ providerThinking: updated })
-      });
-    } catch (error) {
-      console.log("Error saving thinking config:", error);
-    }
-  };
-
   const handleThinkingModeChange = (mode) => {
     setThinkingMode(mode);
-    saveThinkingConfig(mode);
-  };
-
-  const saveConcurrencyLimit = async (value) => {
-    try {
-      const settingsRes = await requestSettings({ cache: "no-store" });
-      const settingsData = settingsRes.ok ? await settingsRes.json() : {};
-      const current = settingsData.providerConcurrencyLimits || {};
-      const updated = { ...current };
-      const numVal = parseInt(value, 10);
-      if (value && Number.isFinite(numVal) && numVal > 0) {
-        updated[providerId] = numVal;
-      } else {
-        delete updated[providerId];
-      }
-      await requestSettings({
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ providerConcurrencyLimits: updated })
-      });
-    } catch (error) {
-      console.log("Error saving concurrency limit:", error);
-    }
+    save("providerThinking", mode && mode !== "auto" ? { mode } : null, (saved) => setThinkingMode(saved?.mode || "auto"));
   };
 
   const handleConcurrencyLimitChange = (value) => {
     setConcurrencyLimit(value);
-    saveConcurrencyLimit(value);
-  };
-  const saveRetryDelay = async (value) => {
-    try {
-      const settingsRes = await requestSettings({ cache: "no-store" });
-      const settingsData = settingsRes.ok ? await settingsRes.json() : {};
-      const updated = { ...(settingsData.retryDelayByProvider || {}) };
-      if (value === "auto") delete updated[providerId];else
-      updated[providerId] = Number(value);
-      await requestSettings({
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ retryDelayByProvider: updated })
-      });
-    } catch (error) {
-      console.log("Error saving retry delay:", error);
-    }
+    const limit = Number.parseInt(value, 10);
+    save("providerConcurrencyLimits", limit > 0 ? limit : null, (saved) => setConcurrencyLimit(String(saved ?? "")));
   };
 
   const handleRetryDelayChange = (value) => {
     setRetryDelay(value);
-    saveRetryDelay(value);
+    save("retryDelayByProvider", value === "auto" ? null : Number(value), (saved) => setRetryDelay(String(saved ?? "auto")));
   };
 
-  /** Persist decolua/9router#3203 per-account RPM; blank restores provider default, zero disables. */
-  const saveRpmLimit = async (value) => {
-    try {
-      const settingsRes = await requestSettings({ cache: "no-store" });
-      const settingsData = settingsRes.ok ? await settingsRes.json() : {};
-      const updated = { ...(settingsData.rpmByProvider || {}) };
-      const trimmed = String(value ?? "").trim();
-      if (!trimmed) delete updated[providerId];else
-      updated[providerId] = Math.min(MAX_PROVIDER_RPM, Math.max(0, Number.parseInt(trimmed, 10) || 0));
-      await requestSettings({
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ rpmByProvider: updated })
-      });
-    } catch (error) {
-      console.log("Error saving RPM limit:", error);
-    }
-  };
-
-  /** OmniRoute #10920, adapted: opt this provider into egress-IP-bucketed 429 cooldown. */
-  const saveEgressBucketed = async (checked) => {
-    try {
-      const settingsRes = await requestSettings({ cache: "no-store" });
-      const settingsData = settingsRes.ok ? await settingsRes.json() : {};
-      const current = new Set(settingsData.egressBucketedProviders || []);
-      if (checked) current.add(providerId);else current.delete(providerId);
-      await requestSettings({
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ egressBucketedProviders: Array.from(current) })
-      });
-    } catch (error) {
-      console.log("Error saving egress-bucketed cooldown:", error);
-    }
+  /** Blank restores the provider default. Zero disables the per-account RPM limit. */
+  const saveRpmLimit = (value) => {
+    const trimmed = String(value ?? "").trim();
+    const limit = trimmed ? Math.min(MAX_PROVIDER_RPM, Math.max(0, Number.parseInt(trimmed, 10) || 0)) : null;
+    setRpmLimit(String(limit ?? ""));
+    save("rpmByProvider", limit, (saved) => setRpmLimit(String(saved ?? "")));
   };
 
   const handleEgressBucketedChange = (checked) => {
     setEgressBucketed(checked);
-    saveEgressBucketed(checked);
+    save("egressBucketedProviders", checked, (saved) => setEgressBucketed(saved === true));
   };
 
-  /**
-   * OmniRoute #11104, adapted: persist this provider's operator error rules.
-   * Throws on a non-ok response so the modal can surface the server's
-   * validation message instead of silently discarding the edit.
-   */
+  /** The modal keeps the draft and displays the server's validation error on failure. */
   const saveErrorRules = async (rules) => {
-    const settingsRes = await requestSettings({ cache: "no-store" });
-    const settingsData = settingsRes.ok ? await settingsRes.json() : {};
-    const updated = { ...(settingsData.providerErrorRules || {}) };
-    if (rules.length > 0) updated[providerId] = rules;else delete updated[providerId];
-    const res = await requestSettings({
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ providerErrorRules: updated })
-    });
-    if (!res.ok) {
-      const body = await res.json().catch(() => ({}));
-      throw new Error(body.error || "Failed to save error rules");
-    }
+    await save("providerErrorRules", rules.length ? rules : null);
     setErrorRules(rules);
   };
 

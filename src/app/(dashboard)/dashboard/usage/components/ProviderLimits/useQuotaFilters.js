@@ -25,12 +25,10 @@ import {
 export function useQuotaFilters() {
   const pathname = usePathname();
   const router = useRouter();
-  const searchParams = useSearchParams();
-  const initialFilterStateRef = useRef(null);
-  if (!initialFilterStateRef.current) {
-    initialFilterStateRef.current = readQuotaFilterState(searchParams);
-  }
-  const initialFilterState = initialFilterStateRef.current;
+  const query = useSearchParams().toString();
+  // Equivalent router snapshots must not restart an in-flight settings read.
+  const searchParams = useMemo(() => new URLSearchParams(query), [query]);
+  const [initialFilterState] = useState(() => readQuotaFilterState(searchParams));
   const [hasHydratedSavedState, setHasHydratedSavedState] = useState(false);
   const [providerFilter, setProviderFilter] = useState(
     initialFilterState.providerFilter
@@ -54,9 +52,9 @@ export function useQuotaFilters() {
     String(initialFilterState.pageSize)
   );
   const filterStateRef = useRef(initialFilterState);
-  const lastPersistedFilterStateRef = useRef(null);
   const lastSyncedQueryRef = useRef(searchParams.toString());
   const hasLocalFilterInteractionRef = useRef(false);
+  const pendingWrite = useRef(null);
   const hydratingFromUrlRef = useRef(false);
 
   const filterState = useMemo(
@@ -74,23 +72,6 @@ export function useQuotaFilters() {
   useEffect(() => {
     filterStateRef.current = normalizeQuotaFilterState(filterState);
   }, [filterState]);
-
-  const persistFilterState = useCallback((state) => {
-    const normalizedState = normalizeQuotaFilterState(state);
-    writeStoredQuotaFilterState(normalizedState);
-    if (
-    lastPersistedFilterStateRef.current &&
-    isSameFilterState(lastPersistedFilterStateRef.current, normalizedState))
-    {
-      filterStateRef.current = lastPersistedFilterStateRef.current;
-      return lastPersistedFilterStateRef.current;
-    }
-    const nextState = normalizedState;
-    lastPersistedFilterStateRef.current = nextState;
-    filterStateRef.current = nextState;
-    writeQuotaFilterState(nextState);
-    return nextState;
-  }, []);
 
   const applyFilterStateToControls = useCallback((state) => {
     const normalizedState = normalizeQuotaFilterState(state);
@@ -121,14 +102,20 @@ export function useQuotaFilters() {
   );
 
   const applyQuotaFilterState = useCallback(
-    (nextState) => {
-      hasLocalFilterInteractionRef.current = true;
+    (nextState, { userInitiated = true } = {}) => {
+      if (userInitiated) hasLocalFilterInteractionRef.current = true;
       const normalizedState = applyFilterStateToControls(nextState);
-      persistFilterState(normalizedState);
+      // Only explicit filter changes may PATCH settings. A failed read, URL
+      // hydration or an unavailable provider must not overwrite preferences.
+      if (userInitiated) {
+        // Serialize explicit edits so a slow PATCH cannot overwrite a later choice.
+        const save = () => writeQuotaFilterState(normalizedState);
+        pendingWrite.current = pendingWrite.current ? pendingWrite.current.then(save) : save();
+      }
       replaceQuotaFilterUrl(normalizedState);
       return normalizedState;
     },
-    [applyFilterStateToControls, persistFilterState, replaceQuotaFilterUrl]
+    [applyFilterStateToControls, replaceQuotaFilterUrl]
   );
 
   useEffect(() => {
@@ -137,11 +124,16 @@ export function useQuotaFilters() {
     let cancelled = false;
     requestSettings({ cache: "no-store" }).
     then((res) => res.ok ? res.json() : null).
+    catch((error) => {
+      if (!cancelled) console.error("Error reading quota filter preference:", error);
+      return null;
+    }).
     then((settings) => {
       if (cancelled) return;
       if (hasLocalFilterInteractionRef.current) return;
+      // A null preference must not interrupt hydration from the URL or local cache.
       const dbFilterState = normalizeQuotaFilterState(
-        settings?.quotaTrackerState
+        settings?.quotaTrackerState ?? {}
       );
       const currentParams = getCurrentSearchParams(searchParams);
       const navigationParams = readPendingQuotaFilterNavigation();
@@ -153,15 +145,14 @@ export function useQuotaFilters() {
       const normalizedState = applyFilterStateToControls(nextFilterState);
       if (navigationParams || !urlHasFilterState) {
         replaceQuotaFilterUrl(normalizedState);
-      } else {
-        lastSyncedQueryRef.current = sourceParams.toString();
       }
     }).
-    catch((error) => {
-      console.error("Error reading quota filter preference:", error);
-    }).
     finally(() => {
-      if (!cancelled) setHasHydratedSavedState(true);
+      if (cancelled) return;
+      // The router can still expose the old query while replace() is pending.
+      // Finishing hydration is not navigation back to that query.
+      lastSyncedQueryRef.current = searchParams.toString();
+      setHasHydratedSavedState(true);
     });
 
     return () => {
@@ -202,22 +193,22 @@ export function useQuotaFilters() {
 
     if (hydratingFromUrlRef.current) {
       hydratingFromUrlRef.current = false;
-      persistFilterState(filterState);
+      writeStoredQuotaFilterState(filterStateRef.current);
       return;
     }
 
-    const persistedFilterState = persistFilterState(filterState);
+    writeStoredQuotaFilterState(filterState);
     const params = buildQuotaFilterSearch(
       getCurrentSearchParams(searchParams),
-      persistedFilterState
+      filterState
     );
     const query = params.toString();
     const currentQuery = getCurrentSearchParams(searchParams).toString();
     lastSyncedQueryRef.current = query;
 
     if (query === currentQuery) return;
-    replaceQuotaFilterUrl(persistedFilterState);
-  }, [filterState, hasHydratedSavedState, persistFilterState, replaceQuotaFilterUrl, searchParams]);
+    replaceQuotaFilterUrl(filterState);
+  }, [filterState, hasHydratedSavedState, replaceQuotaFilterUrl, searchParams]);
 
   const updateProviderFilter = useCallback(
     (nextValue) => {

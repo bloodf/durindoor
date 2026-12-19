@@ -33,6 +33,9 @@ describe("provider sign-in", () => {
     expect(dialog.getAttribute("aria-labelledby")).toBeTruthy();
     expect(dialog.textContent).toContain("Connect Cursor IDE");
     expect(dialog.querySelector('[role="document"]').className).toContain("[&>header]:bg-dd-surface-2");
+    expect(dialog.textContent).toContain("Renewal may sign the source Cursor IDE out.");
+    expect(dialog.querySelector("details")).toBeNull();
+    expect(fetchMock).not.toHaveBeenCalledWith("/api/oauth/cursor/import", expect.anything());
     const button = [...dialog.querySelectorAll("button")].find((element) => element.textContent.includes("Import Token"));
     expect(button.disabled).toBe(false);
     await act(async () => button.click());
@@ -67,6 +70,18 @@ describe("provider sign-in", () => {
     await act(async () => api.click());
     expect(api.getAttribute("aria-pressed")).toBe("true");
     expect(document.querySelector("dialog").textContent).toContain("OrcaRouter API key");
+  });
+
+  it("keeps the cookie input ready while iFlow setup instructions are collapsed", async () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+    await act(async () => root.render(React.createElement(IFlowCookieModal, { isOpen: true, onClose: vi.fn() })));
+    const help = document.querySelector("dialog details");
+    expect(help.open).toBe(false);
+    expect(help.querySelector("ol").textContent).toContain("BXAuth");
+    expect(document.querySelector("dialog textarea").closest("details")).toBeNull();
+    expect(document.querySelector("dialog a").href).toBe("https://platform.iflow.cn/");
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 
   it.each([

@@ -146,6 +146,38 @@ describe("released ResetCreditsModal and real connection action hook", () => {
     expect(queryByRole(document.body, "radio")).toBeNull();
     expect(read).not.toHaveBeenCalled();
   });
+  it("reads once on Strict Mode replay and allows an explicit refresh", async () => {
+    await act(async () => root.render(React.createElement(React.StrictMode, null, React.createElement(Harness))));
+    await open();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(getByRole(document.body, "radio").disabled).toBe(false);
+    await click(button("Refresh inventory"));
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+  it.each([
+    ["null row", [null]],
+    ["mixed rows", [card, null]],
+    ["duplicate selection", [card, card]],
+    ["blank identity", [{ ...card, recordId: " " }]],
+    ["oversized identity", [{ ...card, recordId: "x".repeat(513) }]],
+    ["unsafe identity", [{ ...card, recordId: Number.MAX_SAFE_INTEGER + 1 }]],
+    ["unknown type", [{ ...card, type: "OTHER" }]],
+    ["invalid expiry", [{ ...card, expiresAt: "invalid" }]],
+    ["coercible expiry", [{ ...card, expiresAt: [card.expiresAt] }]],
+  ])("clears selection on a malformed inventory (%s) and permits a fresh read", async (_name, cards) => {
+    await open(); await select();
+    fetchMock.mockResolvedValueOnce(reply({ availableCount: cards.length, cards }));
+    await click(button("Refresh inventory"));
+    expect(getByRole(document.body, "alert").textContent).toContain("Could not load");
+    expect(queryByRole(document.body, "radio")).toBeNull();
+    expect(button("Use selected card").disabled).toBe(true);
+    expect(button("Refresh inventory").disabled).toBe(false);
+    await click(button("Refresh inventory"));
+    expect(queryByRole(document.body, "alert")).toBeNull();
+    expect(getByRole(document.body, "radio").checked).toBe(false);
+    expect(button("Use selected card").disabled).toBe(true);
+    expect(fetchMock.mock.calls.filter(([, opts]) => opts?.method === "POST")).toHaveLength(0);
+  });
   it("renders loading, empty, failed load and explicit retry", async () => {
     let finish; fetchMock.mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; }));
     await open(); expect(getByRole(document.body, "status").textContent).toContain("Loading");
@@ -227,6 +259,11 @@ describe("released ResetCreditsModal and real connection action hook", () => {
       handleViewGlmResetCards: viewGlm, handleViewCodexResetCredits: viewCodex, handleViewClaudeResets: viewClaude,
       setResetConfirmState: confirmReset,
     })));
+    const toggle = button("More account actions");
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+    await click(toggle);
+    expect(toggle.getAttribute("aria-expanded")).toBe("true");
+    expect(confirmReset).not.toHaveBeenCalled();
     expect(fetchMock).not.toHaveBeenCalled();
     if (provider === "glm") {
       await click(button("View GLM reset cards")); expect(viewGlm).toHaveBeenCalledExactlyOnceWith(connection);

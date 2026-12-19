@@ -2,12 +2,36 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { getLocaleDirection, normalizeLocale } from "@/i18n/config.js";
 import { reloadTranslations, syncDocumentLocale } from "@/i18n/runtime.js";
+import { getLocaleFromCookie } from "@/i18n/localePreference.js";
 
 afterEach(() => {
+  vi.restoreAllMocks();
   document.cookie = "locale=; path=/; max-age=0";
   document.documentElement.lang = "en";
   document.documentElement.dir = "ltr";
   vi.unstubAllGlobals();
+});
+
+it.each([
+  ["another_locale=vi; locale=pt%2DBR; locale=vi", "pt-BR"],
+  ["locale= zh ", "zh-CN"],
+  ["locale=invalid%", "en"],
+  ["locale=vi=broken", "en"],
+  ["locale=pt%252DBR", "en"],
+  ["other_locale=vi", "en"],
+])("reads the first exact locale preference once from %s", (cookie, expected) => {
+  const read = vi.spyOn(document, "cookie", "get").mockReturnValue(cookie);
+  expect(getLocaleFromCookie()).toBe(expected);
+  expect(read).toHaveBeenCalledTimes(1);
+});
+
+it("allows startup and translation reload when locale access is blocked", async () => {
+  vi.spyOn(document, "cookie", "get").mockImplementation(() => { throw new Error("blocked"); });
+  document.documentElement.lang = "ar";
+  document.documentElement.dir = "rtl";
+  await reloadTranslations();
+  expect(document.documentElement.lang).toBe("en");
+  expect(document.documentElement.dir).toBe("ltr");
 });
 
 it("keeps current rendered text across translation reloads and locale changes", async () => {

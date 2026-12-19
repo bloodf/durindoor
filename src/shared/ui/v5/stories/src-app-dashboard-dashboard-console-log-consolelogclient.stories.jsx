@@ -7,6 +7,7 @@ const meta = { ...originalMeta, title: "V5 review/Pages/operations/ConsoleLogCli
 export default meta;
 export const Streaming = { ...reviewStory(original.Streaming, {"source":"src/app/(dashboard)/dashboard/console-log/ConsoleLogClient.stories.jsx","standalone":false}), tags: ["play-fn"] };
 export const Filtered = { ...reviewStory(original.Filtered, {"source":"src/app/(dashboard)/dashboard/console-log/ConsoleLogClient.stories.jsx","standalone":false}), tags: ["play-fn"] };
+export const NarrowFiltered = { ...reviewStory(original.NarrowFiltered, {"source":"src/app/(dashboard)/dashboard/console-log/ConsoleLogClient.stories.jsx","standalone":false}), tags: ["play-fn"] };
 export const Paused = { ...reviewStory(original.Paused, {"source":"src/app/(dashboard)/dashboard/console-log/ConsoleLogClient.stories.jsx","standalone":false}), tags: ["play-fn"] };
 export const ResumeFromPause = { ...reviewStory(original.ResumeFromPause, {"source":"src/app/(dashboard)/dashboard/console-log/ConsoleLogClient.stories.jsx","standalone":false}), tags: ["play-fn"] };
 export const Empty = { ...reviewStory(original.Empty, {"source":"src/app/(dashboard)/dashboard/console-log/ConsoleLogClient.stories.jsx","standalone":false}), tags: ["play-fn"] };

@@ -25,7 +25,8 @@ export function useConnectionActions({
   setLoading,
   setErrors,
   setLastUpdated,
-  setConnectionsError
+  setConnectionsError,
+  setAccountActionError
 }) {
   const [deletingId, setDeletingId] = useState(null);
   const [togglingId, setTogglingId] = useState(null);
@@ -112,17 +113,16 @@ export function useConnectionActions({
     setResetCreditsState({ connection, loading: false, error: null, data: { kind: "claude", ...resetCredits } });
   }, [setResetCreditsState]);
 
+  // Keep account errors independent of list polling. A rejected reload after a confirmed
+  // change must never suggest repeating the mutation or expose server details.
   const handleDeleteConnection = useCallback(
     async (id) => {
       setDeletingId(id);
+      setAccountActionError?.("");
+      let confirmed = false;
       try {
-        try {
-          await api.del(`/api/providers/${id}`, { defaultHeaders: false });
-        } catch (error) {
-          // An HTTP refusal leaves local state and cache untouched.
-          if (error.body !== undefined) return;
-          throw error;
-        }
+        await api.del(`/api/providers/${id}`, { defaultHeaders: false });
+        confirmed = true;
         setQuotaData((prev) => {
           const next = { ...prev };
           delete next[id];
@@ -156,36 +156,40 @@ export function useConnectionActions({
 
         await reconcileConnectionsPage(fetchConnections, page);
       } catch (error) {
-        console.error("Error deleting connection:", error);
+        setAccountActionError?.(confirmed
+          ? "Change saved. Could not reload accounts."
+          : "Could not delete the account.");
+        if (confirmed || error?.body === undefined) console.error("Error deleting connection:", error);
       } finally {
         setDeletingId(null);
       }
     },
-    [fetchConnections, page, setErrors, setLoading, setQuotaData]
+    [fetchConnections, page, setAccountActionError, setErrors, setLoading, setQuotaData]
   );
 
   const handleToggleConnectionActive = useCallback(
     async (id, isActive) => {
       setTogglingId(id);
+      setAccountActionError?.("");
+      let confirmed = false;
       try {
-        try {
-          await api.put(`/api/providers/${id}`, { isActive });
-        } catch (error) {
-          if (error.body !== undefined) return;
-          throw error;
-        }
+        await api.put(`/api/providers/${id}`, { isActive });
+        confirmed = true;
         setQuotaData((prev) => {
           const next = { ...prev };
           return next;
         });
         await reconcileConnectionsPage(fetchConnections, page);
       } catch (error) {
-        console.error("Error updating connection status:", error);
+        setAccountActionError?.(confirmed
+          ? "Change saved. Could not reload accounts."
+          : isActive ? "Could not enable the account." : "Could not disable the account.");
+        if (confirmed || error?.body === undefined) console.error("Error updating connection status:", error);
       } finally {
         setTogglingId(null);
       }
     },
-    [fetchConnections, page, setQuotaData]
+    [fetchConnections, page, setAccountActionError, setQuotaData]
   );
 
   const handleRefreshToken = useCallback(async (conn) => {

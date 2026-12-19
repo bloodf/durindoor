@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useSyncExternalStore } from "react";
 import { Card } from "@/shared/ui/components/Card.jsx";
 import Button from "@/shared/ui/components/Button.jsx";
 import IconButton from "@/shared/ui/components/IconButton.jsx";
@@ -37,17 +37,21 @@ const errorBodyAsData = (error) => {
   return error.body;
 };
 
+// Origin is constant for this document. Keep the server and hydration snapshots identical.
+const subscribeOrigin = () => () => {};
+const readOrigin = () => window.location.origin;
+const serverOrigin = () => "";
+
 export function TtsExampleCard({ providerId }) {
+  return <TtsPreview key={providerId} providerId={providerId} />;
+}
+
+function TtsPreview({ providerId }) {
   const providerAlias = getProviderAlias(providerId);
   const config = TTS_PROVIDER_CONFIG[providerId] || TTS_PROVIDER_CONFIG["edge-tts"];
 
-  // Voice state
-  const [selectedVoice, setSelectedVoice]     = useState(config.defaultVoiceId || "");
-  const [selectedVoiceName, setSelectedVoiceName] = useState("");
-  const [voiceId, setVoiceId]               = useState(config.defaultVoiceId || ""); // editable voice id (elevenlabs/config providers)
-  // Voices shown below Voice row after language selected
-  const [countryVoices, setCountryVoices]     = useState([]);
-  const [selectedLang, setSelectedLang]       = useState("");
+  const [voiceDraft, setSelectedVoice] = useState(config.defaultVoiceId || "");
+  const [languageDraft, setSelectedLang] = useState("");
   const [selectedModel, setSelectedModel]     = useState(() => {
     const cfgModels = AI_PROVIDERS[providerId]?.ttsConfig?.models;
     if (cfgModels?.length) return cfgModels[0].id;
@@ -79,10 +83,13 @@ export function TtsExampleCard({ providerId }) {
   const [input, setInput]               = useState("Hello, this is a text to speech test.");
   const [apiKey, setApiKey]             = useState("");
   const [useTunnel, setUseTunnel]       = useState(false);
-  const [localEndpoint, setLocalEndpoint]   = useState("");
+  const localEndpoint = useSyncExternalStore(subscribeOrigin, readOrigin, serverOrigin);
   const [tunnelEndpoint, setTunnelEndpoint] = useState("");
   const [responseFormat, setResponseFormat] = useState("mp3"); // mp3 | json
   const [audioUrl, setAudioUrl]         = useState("");
+  useEffect(() => () => {
+    if (audioUrl) URL.revokeObjectURL(audioUrl);
+  }, [audioUrl]);
   const [jsonResponse, setJsonResponse] = useState(null); // Store JSON response
   const [running, setRunning]           = useState(false);
   const [error, setError]               = useState("");
@@ -100,59 +107,33 @@ export function TtsExampleCard({ providerId }) {
   const [languageHint, setLanguageHint]     = useState("");
 
   useEffect(() => {
-    setLocalEndpoint(window.location.origin);
+    let active = true;
     api.get("/api/tunnel/status", ANY_STATUS_READ)
       .catch(errorBodyAsData)
-      .then((d) => { if (d.publicUrl) setTunnelEndpoint(d.publicUrl); })
+      .then((d) => { if (active && d.publicUrl) setTunnelEndpoint(d.publicUrl); })
       .catch(() => {});
+    return () => { active = false; };
+  }, []);
 
-    // Pre-select default voice based on provider config
-    if (config.voiceSource === "hardcoded") {
-      const defaultModel = config.hasModelSelector && config.modelKey
-        ? (getModelsByProviderId(config.modelKey)?.[0]?.id || "")
-        : "";
-      // Use per-model voices if available, else flat list
-      const voices = (config.voicesPerModel && defaultModel)
-        ? (getTtsVoicesForModel(providerId, defaultModel) || [])
-        : getModelsByProviderId(config.voiceKey || providerId).filter((m) => getModelKind(m) === "tts");
-      if (voices.length) {
-        if (config.hasBrowseButton) {
-          // Google TTS: pre-select "en" (English) as default, show as single voice chip
-          const defaultVoice = voices.find((v) => v.id === "en") || voices[0];
-          setSelectedLang(defaultVoice.id);
-          setSelectedVoice(defaultVoice.id);
-          setSelectedVoiceName(defaultVoice.name);
-          setCountryVoices([{ id: defaultVoice.id, name: defaultVoice.name }]);
-        } else {
-          // OpenAI/OpenRouter: set voice chips directly (no language picker)
-          setCountryVoices(voices);
-          setSelectedVoice(voices[0].id);
-          setSelectedVoiceName(voices[0].name || voices[0].id);
-        }
-      }
-    }
-    // api-language (edge-tts, local-device, elevenlabs): NO default load, wait for user to pick language
-    // config (nvidia, hyperbolic, deepgram, huggingface, cartesia, playht, coqui, tortoise, inworld, qwen):
-    // use ttsConfig.models for model selector; voice is empty by default (backend uses provider default)
-  }, [providerId]);
-
-  // Update voices when model changes (voicesPerModel providers)
-  useEffect(() => {
-    if (!config.voicesPerModel || !selectedModel) return;
-    const voices = getTtsVoicesForModel(providerId, selectedModel) || [];
-    setCountryVoices(voices);
-    if (voices.length) {
-      setSelectedVoice(voices[0].id);
-      setSelectedVoiceName(voices[0].name || voices[0].id);
-    }
-  }, [selectedModel]);
+  // Derive the preview from the current model. A compatible voice survives model changes.
+  const hardcoded = config.voiceSource === "hardcoded";
+  const voices = config.voicesPerModel
+    ? getTtsVoicesForModel(providerId, selectedModel) || []
+    : hardcoded ? getModelsByProviderId(config.voiceKey || providerId).filter((m) => getModelKind(m) === "tts") : [];
+  const defaultLanguage = hardcoded && config.hasBrowseButton
+    ? voices.find((v) => v.id === "en") || voices[0] : null;
+  const selectedLang = languageDraft || defaultLanguage?.id || "";
+  const countryVoices = languageDraft ? byLang[languageDraft]?.voices || []
+    : defaultLanguage ? [defaultLanguage] : voices;
+  const selectedVoice = hardcoded && !countryVoices.some((v) => v.id === voiceDraft)
+    ? countryVoices[0]?.id || "" : voiceDraft;
 
   // Open modal — load language list
   const openModal = async () => {
     setModalOpen(true);
     setModalSearch("");
     setModalError("");
-    if (languages.length) return; // already loaded
+    if (modalLoading || languages.length) return; // already loaded
     setModalLoading(true);
     try {
       if (config.voiceSource === "hardcoded") {
@@ -187,13 +168,8 @@ export function TtsExampleCard({ providerId }) {
     setModalOpen(false);
     setSelectedLang(lang.code);
     const voices = byLang[lang.code]?.voices || [];
-    setCountryVoices(voices);
-    // Auto-select first voice
-    if (voices.length) {
-      setSelectedVoice(voices[0].id);
-      setSelectedVoiceName(voices[0].name);
-      if (config.hasVoiceIdInput) setVoiceId(voices[0].id);
-    }
+    const next = voices.find((voice) => voice.id === selectedVoice) || voices[0];
+    setSelectedVoice(next?.id || "");
   };
 
   const filteredLanguages = modalSearch
@@ -204,12 +180,10 @@ export function TtsExampleCard({ providerId }) {
     : languages;
 
   const endpoint = useTunnel ? tunnelEndpoint : localEndpoint;
-  // For ElevenLabs/config-driven: prefer manual voiceId (if any), else fall back to selectedVoice
-  const activeVoiceId = config.hasVoiceIdInput ? (voiceId || selectedVoice) : selectedVoice;
   const modelFull = (() => {
-    if (config.hasModelSelector && selectedModel && activeVoiceId) return `${providerAlias}/${selectedModel}/${activeVoiceId}`;
+    if (config.hasModelSelector && selectedModel && selectedVoice) return `${providerAlias}/${selectedModel}/${selectedVoice}`;
     if (config.hasModelSelector && selectedModel) return `${providerAlias}/${selectedModel}`;
-    if (activeVoiceId) return `${providerAlias}/${activeVoiceId}`;
+    if (selectedVoice) return `${providerAlias}/${selectedVoice}`;
     return "";
   })();
 
@@ -218,9 +192,10 @@ export function TtsExampleCard({ providerId }) {
     if (config.hasLanguageHint && languageHint) b.language = languageHint;
     return b;
   })();
+  // Keep secrets out of the preview and clipboard. Only Run uses the entered key.
   const curlSnippet = `curl -X POST ${endpoint}/v1/audio/speech${responseFormat === "json" ? "?response_format=json" : ""} \\
   -H "Content-Type: application/json" \\
-  -H "Authorization: Bearer ${apiKey || "YOUR_KEY"}" \\
+  -H "Authorization: Bearer YOUR_KEY" \\
   -d '${JSON.stringify(ttsBody)}' \\
   ${responseFormat === "json" ? "" : "--output speech.mp3"}`;
 
@@ -266,10 +241,10 @@ export function TtsExampleCard({ providerId }) {
   return (
     <>
       <Card>
-        <h2 className="mb-4 text-lg font-semibold text-dd-text">Example</h2>
-        <div className="flex flex-col gap-3">
+        <h2 className="mb-2 text-base font-semibold text-dd-text">Example</h2>
+        <div className="flex min-w-0 flex-col gap-2">
           <Row label="Endpoint">
-            <div className="flex flex-col gap-2 sm:flex-row">
+            <div className="flex min-w-0 flex-wrap items-center gap-2">
               <div className="min-w-0 flex-1"><Input aria-label="Endpoint" value={`${endpoint}/v1/audio/speech`} readOnly className="font-mono" /></div>
               {tunnelEndpoint && <Button size="sm" variant={useTunnel ? "primary" : "secondary"} icon="wifi_tethering" onClick={() => setUseTunnel((v) => !v)}>{useTunnel ? "Tunnel" : "Local"}</Button>}
             </div>
@@ -290,28 +265,22 @@ export function TtsExampleCard({ providerId }) {
 
           {config.hasBrowseButton && (
             <Row label="Language">
-              <div className="flex flex-col gap-2 sm:flex-row">
-                <Button size="md" variant="secondary" onClick={openModal} className="flex-1 justify-start font-mono">
-                  {selectedLang ? <span className="text-dd-text">{languages.find((l) => l.code === selectedLang)?.name || selectedLang}</span> : <span className="text-dd-muted">No language selected</span>}
-                </Button>
-                <Button size="md" variant="secondary" icon="language" onClick={openModal} className="shrink-0">Select language</Button>
+              <div className="flex min-w-0 flex-wrap items-center gap-2">
+                <Button size="sm" variant="secondary" icon="language" onClick={openModal}>Select language</Button>
+                {selectedLang && <span className="truncate text-sm">{languages.find((l) => l.code === selectedLang)?.name || selectedLang}</span>}
               </div>
             </Row>
           )}
 
           {countryVoices.length > 0 && (
             <Row label="Voice">
-              <div className="flex flex-wrap gap-1.5">
+              <div className="flex max-h-44 flex-wrap gap-1.5 overflow-auto">
                 {countryVoices.map((v) => (
                   <Chip
                     key={v.id}
                     selected={selectedVoice === v.id}
                     label={`${v.name}${v.gender ? ` · ${v.gender[0].toUpperCase()}` : ""}${v.free_users_allowed === true ? " · Free" : v.free_users_allowed === false ? " · Paid" : ""}`}
-                    onClick={() => {
-                      setSelectedVoice(v.id);
-                      setSelectedVoiceName(v.name);
-                      if (config.hasVoiceIdInput) setVoiceId(v.id);
-                    }}
+                    onClick={() => setSelectedVoice(v.id)}
                   />
                 ))}
               </div>
@@ -321,8 +290,8 @@ export function TtsExampleCard({ providerId }) {
           {config.hasVoiceIdInput && (
             <Row label="Voice ID">
               <div className="relative">
-                <Input aria-label="Voice ID" value={voiceId} onChange={(e) => { setVoiceId(e.target.value); setSelectedVoice(e.target.value); }} placeholder="e.g. CwhRBWXzGAHq8TQ4Fs17" className="pe-12 font-mono" />
-                {voiceId && <IconButton icon="close" label="Clear voice id" size="sm" onClick={() => { setVoiceId(""); setSelectedVoice(""); }} className="absolute end-0 top-1/2 -translate-y-1/2" />}
+                <Input aria-label="Voice ID" value={selectedVoice} onChange={(e) => setSelectedVoice(e.target.value)} placeholder="e.g. CwhRBWXzGAHq8TQ4Fs17" className="pe-12 font-mono" />
+                {selectedVoice && <IconButton icon="close" label="Clear voice id" size="sm" onClick={() => setSelectedVoice("")} className="absolute end-0 top-1/2 -translate-y-1/2" />}
               </div>
             </Row>
           )}
@@ -332,11 +301,7 @@ export function TtsExampleCard({ providerId }) {
               <Select
                 aria-label="Language"
                 value={selectedVoice}
-                onChange={(value) => {
-                  const match = getModelsByProviderId(providerId).filter((m) => getModelKind(m) === "tts").find((m) => m.id === value);
-                  setSelectedVoice(value);
-                  setSelectedVoiceName(match?.name || value);
-                }}
+                onChange={setSelectedVoice}
                 options={getModelsByProviderId(providerId).filter((m) => getModelKind(m) === "tts").map((m) => ({ value: m.id, label: m.name || m.id }))}
               />
             </Row>
@@ -361,7 +326,7 @@ export function TtsExampleCard({ providerId }) {
                 <Button size="sm" variant="primary" icon="play_arrow" loading={running} onClick={handleRun} disabled={!input.trim() || !modelFull}>{running ? "Generating..." : "Run"}</Button>
               </div>
             </div>
-            <pre tabIndex={0} aria-label="Request example" className="overflow-x-auto whitespace-pre-wrap break-all rounded-dd bg-dd-surface-2 p-3 text-xs text-dd-text" role="region">{curlSnippet}</pre>
+            <pre tabIndex={0} aria-label="Request example" className="max-h-44 overflow-auto whitespace-pre-wrap break-all rounded-dd bg-dd-surface-2 p-3 text-xs text-dd-text" role="region">{curlSnippet}</pre>
           </div>
 
           {error && <p role="alert" className="break-words text-xs text-dd-danger">{error}</p>}
@@ -380,21 +345,21 @@ export function TtsExampleCard({ providerId }) {
                   <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2">
                     <span className="text-xs font-semibold uppercase tracking-wider text-dd-muted">JSON Response</span>
                   </div>
-                  <pre tabIndex={0} aria-label="JSON response output" className="overflow-x-auto whitespace-pre-wrap break-all rounded-dd bg-dd-surface-2 p-3 text-xs text-dd-text" role="region">{JSON.stringify({ format: jsonResponse.format, audio: jsonResponse.audio ? `${jsonResponse.audio.substring(0, 100)}...` : "" }, null, 2)}</pre>
+                  <pre tabIndex={0} aria-label="JSON response output" className="max-h-44 overflow-auto whitespace-pre-wrap break-all rounded-dd bg-dd-surface-2 p-3 text-xs text-dd-text" role="region">{JSON.stringify({ format: jsonResponse.format, audio: jsonResponse.audio ? `${jsonResponse.audio.substring(0, 100)}...` : "" }, null, 2)}</pre>
                 </div>
               )}
             </div>
           ) : (
             <div>
               <span className="text-xs font-semibold uppercase tracking-wider text-dd-muted">Response</span>
-              <pre tabIndex={0} aria-label="Example response output" className="mt-1.5 overflow-x-auto whitespace-pre-wrap break-all rounded-dd bg-dd-surface-2 p-3 text-xs text-dd-text" role="region">{DEFAULT_TTS_RESPONSE_EXAMPLE}</pre>
+              <pre tabIndex={0} aria-label="Example response output" className="mt-1.5 max-h-44 overflow-auto whitespace-pre-wrap break-all rounded-dd bg-dd-surface-2 p-3 text-xs text-dd-text" role="region">{DEFAULT_TTS_RESPONSE_EXAMPLE}</pre>
             </div>
           )}
         </div>
       </Card>
 
       <Modal open={modalOpen} onClose={() => setModalOpen(false)} title="Select Language" size="md">
-        <div className="flex flex-col gap-3">
+        <div className="flex min-w-0 flex-col gap-2">
           <Input aria-label="Search language" autoFocus value={modalSearch} onChange={(e) => setModalSearch(e.target.value)} placeholder="Search language..." />
           {modalError && <p role="alert" className="break-words text-xs text-dd-danger">{modalError}</p>}
           {modalLoading ? (

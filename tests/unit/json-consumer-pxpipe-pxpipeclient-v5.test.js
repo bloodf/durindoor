@@ -107,6 +107,7 @@ beforeEach(() => {
 
 afterEach(async () => {
   await act(async () => root.unmount());
+  vi.useRealTimers();
   host.remove();
   document.documentElement.removeAttribute("data-ui");
   root = null;
@@ -131,6 +132,35 @@ const savingsValue = (label) => {
 };
 
 describe("PXPIPE dashboard JSON flows", () => {
+  it("shows elapsed seconds during the first minute", async () => {
+    script[STATUS] = [serve(200, { ...statusPayload(), uptimeMs: 59_999 })];
+    script[STATS] = [serve(200, statsPayload())];
+    script[LOGS] = [serve(200, { events: [] })];
+    script[HEALTH] = [serve(200, { healthy: true, checks: [] })];
+    await mount();
+    expect(statValue("Uptime")).toBe("59s");
+  });
+
+  it("keeps the compact period picker, desktop control and summary in sync", async () => {
+    const payload = statsPayload();
+    payload.windows.all.requests = 555;
+    script[STATUS] = [serve(200, statusPayload())];
+    script[STATS] = [serve(200, payload)];
+    script[LOGS] = [serve(200, { events: [] })];
+    script[HEALTH] = [serve(200, { healthy: true, checks: [] })];
+    await mount();
+    const picker = host.querySelector('[role="combobox"][aria-label="Savings time window"]');
+    expect(picker.textContent).toContain("7 days");
+    await act(async () => picker.click());
+    const options = [...document.querySelectorAll('[role="listbox"][aria-label="Savings time window"] [role="option"]')];
+    expect(options.map((option) => option.firstElementChild.textContent)).toEqual([
+      "Today", "Yesterday", "7 days", "30 days", "All time",
+    ]);
+    await act(async () => options[4].click());
+    expect(statValue("Requests")).toBe("555");
+    expect(host.querySelector('[role="radio"][aria-checked="true"]').textContent).toBe("All time");
+  });
+
   it("pins the wire requests and renders the loaded payload", async () => {
     script[STATUS] = [serve(200, statusPayload())];
     script[STATS] = [serve(200, statsPayload())];
@@ -180,7 +210,8 @@ describe("PXPIPE dashboard JSON flows", () => {
     expect(eventsText()).toBeNull();
     // The stats panel stays empty instead of showing a zeroed window.
     expect(statValue("Requests")).toBe("—");
-    expect(host.textContent).toContain("No savings recorded yet");
+    expect(alertText()).toContain("PXPIPE statistics could not be loaded.");
+    expect(host.textContent).not.toContain("No savings recorded");
     // The health probe failed, so the status card falls back to the status label.
     expect(host.textContent).not.toContain("Healthy");
     expect(host.textContent).toContain("Running");
@@ -213,7 +244,8 @@ describe("PXPIPE dashboard JSON flows", () => {
 
     // An unparsable body is not a payload: the panels stay empty.
     expect(statValue("Requests")).toBe("—");
-    expect(host.textContent).toContain("No savings recorded yet");
+    expect(alertText()).toContain("PXPIPE statistics could not be loaded.");
+    expect(host.textContent).not.toContain("No savings recorded");
     // A 204 carries no body, so the log panel stays empty and asks for a retry.
     expect(eventsText()).toBeNull();
     expect(alertText()).toContain("Transform events could not be loaded.");
@@ -291,6 +323,44 @@ describe("PXPIPE dashboard JSON flows", () => {
     expect(calls).toHaveLength(8);
   });
 
+  it("releases Refresh with available data and ignores a timed-out log read after recovery", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const controls = [];
+    script[STATUS] = [serve(200, statusPayload()), serve(200, statusPayload())];
+    script[STATS] = [serve(200, statsPayload()), serve(200, statsPayload())];
+    script[LOGS] = [pending(controls), serve(200, { events: [event()] })];
+    script[HEALTH] = [serve(200, { healthy: true }), serve(200, { healthy: true })];
+    await mount();
+    expect(refreshButton().disabled).toBe(true);
+    await act(async () => { await vi.advanceTimersByTimeAsync(15_000); });
+    expect(refreshButton().disabled).toBe(false);
+    expect(statValue("Requests")).toBe("12");
+    expect(statValue("Version")).toBe("v1.2.3");
+    expect(host.textContent).toContain("Healthy");
+    expect(alertText()).toContain("Transform events could not be loaded.");
+    expect(calls).toHaveLength(4);
+
+    await act(async () => refreshButton().click());
+    expect(eventsText()).toContain("compressed 2 img");
+    expect(vi.getTimerCount()).toBe(0);
+    await act(async () => controls[0](serve(200, { events: [] })()));
+    expect(eventsText()).toContain("compressed 2 img");
+    expect(alertText()).toBeNull();
+    expect(calls).toHaveLength(8);
+  });
+
+  it("clears the refresh deadline on unmount while a successful body is pending", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    script[STATUS] = [serve(200, statusPayload())];
+    script[STATS] = [serve(200, statsPayload())];
+    script[LOGS] = [serve(200, { events: [] })];
+    script[HEALTH] = [() => reply(200, () => new Promise(() => {}))];
+    await mount();
+    expect(vi.getTimerCount()).toBeGreaterThan(0);
+    await act(async () => root.render(null));
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
   it("clears loading after a rejected read and allows a retry", async () => {
     const controls = [];
     script[STATUS] = [serve(200, statusPayload()), serve(200, statusPayload())];
@@ -312,6 +382,21 @@ describe("PXPIPE dashboard JSON flows", () => {
 
     // The panel's own retry re-runs the read.
     await act(async () => { buttonWith("Retry").click(); });
+    expect(eventsText()).toContain("compressed 2 img");
+    expect(alertText()).toBeNull();
+  });
+
+  it("ignores a stale panel after a second mount effect has loaded fresh data", async () => {
+    const controls = [];
+    script[STATUS] = [serve(200, statusPayload()), serve(200, statusPayload())];
+    script[STATS] = [serve(200, statsPayload()), serve(200, statsPayload())];
+    script[LOGS] = [pending(controls), serve(200, { events: [event()] })];
+    script[HEALTH] = [serve(200, { healthy: true }), serve(200, { healthy: true })];
+    await act(async () => {
+      root.render(React.createElement(React.StrictMode, null, React.createElement(PxpipeClient)));
+    });
+    expect(eventsText()).toContain("compressed 2 img");
+    await act(async () => { controls[0](reply(503, async () => ({ error: "older snapshot" }))); });
     expect(eventsText()).toContain("compressed 2 img");
     expect(alertText()).toBeNull();
   });
@@ -370,4 +455,19 @@ describe("PXPIPE dashboard JSON flows", () => {
     await act(async () => { refreshButton().click(); });
     expect(host.textContent).toContain("PXPIPE status returned invalid JSON");
   });
+});
+
+it("keeps incomplete counts unknown, preserves measured zeroes and folds raw events", async () => {
+  script[STATUS] = [serve(200, statusPayload())];
+  script[STATS] = [serve(200, { windows: { last7d: { compressed: 0, tokensSavedEst: 0 } }, timeline: {}, recent: {} })];
+  script[LOGS] = [serve(200, { events: [event()] })];
+  script[HEALTH] = [serve(200, { healthy: true })];
+  await mount();
+  expect(statValue("Requests")).toBe("—");
+  expect(statValue("Compressed")).toBe("0");
+  expect(savingsValue("Saved")).toBe("0");
+  expect(savingsValue("Reduction")).toBe("—");
+  expect(host.textContent).not.toContain("undefined");
+  expect(host.querySelector("details#logs").open).toBe(false);
+  expect(eventsText()).toContain("compressed 2 img");
 });

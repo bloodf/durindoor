@@ -164,6 +164,21 @@ describe("MCP Gateway production UI", () => {
     expect(save).toHaveBeenCalledOnce();
     expect(save.mock.calls[0][0].args).toBe('["-y","@modelcontextprotocol/server-filesystem","/approved"]');
   });
+  it("keeps one instance save pending and permits retry after a network failure", async () => {
+    let rejectSave;
+    const save = vi.fn(() => new Promise((_, reject) => { rejectSave = reject; }));
+    await act(async () => {
+      root.render(React.createElement(InstanceEditModal, { initial: {}, onClose: vi.fn(), onSave: save }));
+    });
+    const dialog = document.body.querySelector("dialog");
+    const submit = within(dialog).getByRole("button", { name: /Save$/ });
+    await act(async () => { submit.click(); submit.click(); });
+    expect(save).toHaveBeenCalledOnce();
+    expect(submit.disabled).toBe(true);
+    await act(async () => { rejectSave(new Error("network down")); });
+    expect(dialog.textContent).toContain("Could not save this instance");
+    expect(submit.disabled).toBe(false);
+  });
   it("leaves existing instances in custom edit mode", async () => {
     await act(async () => {
       root.render(/* @__PURE__ */ React.createElement(InstanceEditModal, { initial: { id: "existing", slug: "manual", title: "Manual", kind: "http", transport: "http", url: "https://manual.invalid/mcp", args: "[]", env: "{}", headers: "{}", oauth: false, enabled: true }, onClose: vi.fn(), onSave: vi.fn() }));

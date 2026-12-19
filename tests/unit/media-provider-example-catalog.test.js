@@ -119,11 +119,12 @@ it("does not submit a removed or retagged custom model and preserves valid selec
   }
 });
 
-it("keeps a manually entered model when no catalog is available", async () => {
+it("keeps a manually entered model when a catalog arrives later", async () => {
+  let models = [];
   vi.stubGlobal("fetch", vi.fn(async (url) => {
     if (url === "/api/tunnel/status") return Response.json({});
     if (url === "/api/providers/client") return Response.json({ connections: [] });
-    if (url === "/api/models/custom") return Response.json({ models: [] });
+    if (url === "/api/models/custom") return Response.json({ models });
     if (String(url).startsWith("/api/models/auto-sync?")) return Response.json({});
     throw new Error(`Unexpected request: ${url}`);
   }));
@@ -134,6 +135,11 @@ it("keeps a manually entered model when no catalog is available", async () => {
     input.dispatchEvent(new Event("input", { bubbles: true }));
   });
   expect(view.getByRole("region", { name: "Request example" }).textContent).toContain("custom-provider/custom-model");
+  models = [{ id: "different", providerAlias: "custom-provider", kind: "image" }];
+  await act(async () => window.dispatchEvent(new Event("customModelChanged")));
+  expect(view.getByRole("combobox", { name: "Model" }).textContent).toContain("custom-model");
+  expect(view.getByRole("region", { name: "Request example" }).textContent).toContain("custom-provider/custom-model");
+  expect(fetch.mock.calls.every(([, options]) => !options?.method || options.method === "GET")).toBe(true);
 });
 
 it("clears provider-scoped selection across A to B to A", async () => {

@@ -1,4 +1,5 @@
 import React from "react";
+import { loader } from "@monaco-editor/react";
 import { expect, userEvent, within, waitFor } from "storybook/test";
 import { TranslatorWorkspace } from "./TranslatorWorkspace.jsx";
 
@@ -25,6 +26,19 @@ const meta = {
 };
 export default meta;
 
+// Monaco wraps long strings into multiple DOM nodes. Check the exact JSON of
+// the visible editor so neither line wrapping nor a different step can match.
+async function expectEditorJson(canvas, label, expected) {
+  const region = await canvas.findByLabelText(label);
+  await waitFor(() => expect(within(region).getByRole("textbox")).toBeVisible(), { timeout: 20000 });
+  const monaco = await loader.init();
+  await waitFor(() => {
+    const editor = monaco.editor.getEditors().find((entry) => region.contains(entry.getDomNode()));
+    expect(editor).toBeDefined();
+    expect(JSON.parse(editor.getValue())).toEqual(expected);
+  }, { timeout: 20000 });
+}
+
 export const Empty = {};
 export const LoadedRequest = { args: { initialContents: { 1: clientRequest }, initialMeta: { sourceFormat: "OpenAI", targetFormat: "Responses", provider: "codex", model: "gpt-5.2-codex" } } };
 export const ConvertsRequest = {
@@ -34,12 +48,7 @@ export const ConvertsRequest = {
     await expect(canvas.getByRole("button", { name: "Expand OpenAI Intermediate" })).toBeVisible();
     await userEvent.click(await canvas.findByRole("button", { name: "To OpenAI" }));
     await expect(await canvas.findByRole("button", { name: "Collapse OpenAI Intermediate" })).toBeVisible();
-    // Monaco is served locally (.storybook/main.js:25) but takes seconds to boot,
-    // and its textbox is a contenteditable div with no `value` — the rendered
-    // editor text is the real observable payload.
-    const region = await canvas.findByLabelText("OpenAI Intermediate editor");
-    await waitFor(() => expect(within(region).getByRole("textbox")).toBeVisible(), { timeout: 20000 });
-    await waitFor(() => expect(region).toHaveTextContent("gpt-5.2-codex"), { timeout: 20000 });
+    await expectEditorJson(canvas, "OpenAI Intermediate editor", JSON.parse(openAiRequest));
   },
 };
 export const ConvertsToTarget = {
@@ -49,9 +58,9 @@ export const ConvertsToTarget = {
     await userEvent.click(await canvas.findByRole("button", { name: "Expand OpenAI Intermediate" }));
     await userEvent.click(await canvas.findByRole("button", { name: "To Target" }));
     await expect(await canvas.findByRole("button", { name: "Collapse Target Request" })).toBeVisible();
-    const region = await canvas.findByLabelText("Target Request editor");
-    await waitFor(() => expect(within(region).getByRole("textbox")).toBeVisible(), { timeout: 20000 });
-    await waitFor(() => expect(region).toHaveTextContent('"provider": "codex"'), { timeout: 20000 });
+    await expectEditorJson(canvas, "Target Request editor", {
+      body: JSON.parse(targetRequest), provider: "codex", model: "gpt-5.2-codex",
+    });
   },
 };
 export const SendsTargetRequest = {

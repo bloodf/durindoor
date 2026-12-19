@@ -329,3 +329,75 @@ describe("plan models with a typed key", () => {
     expect(text()).not.toContain(FAILED);
   });
 });
+
+describe("picker session and selection", () => {
+  const search = (value) => change('[aria-label="Search models"]', value, "input");
+  const filter = (value) => change('[aria-label="Filter provider"]', value, "change");
+
+  it("matches provider names, published IDs and trimmed combo names without losing the controlled selection", async () => {
+    const onDeselect = vi.fn();
+    await render({ closeOnSelect: false, onDeselect, addedModelValues: ["fixture-combo"], selectedModel: "fx/remote-compat" });
+    await search("  FIXTURE NODE ");
+    expect(section("Fixture Node")).toContain("Remote Compat");
+    await search("fx/remote-compat");
+    const row = document.querySelector('[aria-label="Remote Compat (fx/remote-compat)"]');
+    expect(row.getAttribute("aria-pressed")).toBe("false");
+    await act(async () => row.click());
+    expect(props.onSelect).toHaveBeenCalledWith(expect.objectContaining({ value: "fx/remote-compat", id: "remote-compat" }));
+    await search(" fixture-combo ");
+    expect(button("fixture-combo").getAttribute("aria-pressed")).toBe("true");
+    await act(async () => button("fixture-combo").click());
+    expect(onDeselect).toHaveBeenCalledWith({ id: "fixture-combo", name: "fixture-combo", value: "fixture-combo" });
+    expect(props.onClose).not.toHaveBeenCalled();
+    await filter("combos");
+    await reopen();
+    expect(document.querySelector('[aria-label="Search models"]').value).toBe("");
+    expect(document.querySelector('[aria-label="Filter provider"]').value).toBe("all");
+    expect(section("Fixture Node")).toContain("Remote Compat");
+  });
+
+  it("ignores late node and combo reads from a dismissed session", async () => {
+    const nodes = deferred(), combos = deferred();
+    const defaults = { ...routes };
+    routes[NODES] = () => nodes.promise;
+    routes[COMBOS] = () => combos.promise;
+    await render();
+    routes = defaults;
+    await reopen();
+    await act(async () => {
+      nodes.resolve(reply({ nodes: [] }));
+      combos.resolve(reply({ combos: [] }));
+    });
+    expect(section("Fixture Node")).toContain("Remote Compat");
+    expect(section("Combos")).toContain("fixture-combo");
+  });
+
+  it("deduplicates active reads, skips inactive accounts and drops old results immediately on account changes", async () => {
+    const activeProviders = [{ ...compat, id: "off", isActive: false }, compat, compat, claude, { ...claude, id: "gone", isActive: false }];
+    await render({ activeProviders });
+    await render({ activeProviders: [...activeProviders], selectedModel: "fx/remote-compat" });
+    expect(calls(COMPAT_MODELS)).toHaveLength(1);
+    expect(calls(CLAUDE_MODELS)).toHaveLength(1);
+    expect(calls("/api/providers/off/models")).toHaveLength(0);
+    expect(calls("/api/providers/gone/models")).toHaveLength(0);
+    expect(document.querySelector('[aria-label="Remote Compat (fx/remote-compat)"]').getAttribute("aria-pressed")).toBe("true");
+    const pending = deferred();
+    routes["/api/providers/new/models"] = () => pending.promise;
+    await render({ activeProviders: [{ ...compat, id: "new" }] });
+    expect(text()).not.toContain("Remote Compat");
+    await act(async () => pending.resolve(reply({ models: [{ id: "new-model", name: "New Model" }] })));
+    expect(section("Fixture Node")).toContain("New Model");
+  });
+
+  it("keeps a manually loaded plan when automatic discovery finishes later", async () => {
+    const pending = deferred();
+    routes[COMPAT_MODELS] = () => pending.promise;
+    routes[PLAN_MODELS] = () => reply({ models: [{ id: "private-plan", name: "Private Plan" }] });
+    await render({ activeProviders: [plan, compat] });
+    await change("#plan-connection", plan.id, "change");
+    await change("#plan-key", KEY, "input");
+    await act(async () => button("Load plan models").click());
+    await act(async () => pending.resolve(reply({ models: [] })));
+    expect(text()).toContain("Private Plan");
+  });
+});

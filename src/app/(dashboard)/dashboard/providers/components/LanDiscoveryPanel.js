@@ -4,6 +4,7 @@ import { useState } from "react";
 import api from "@/shared/utils/api.js";
 import PropTypes from "prop-types";
 import { Badge } from "@/shared/components";
+import Disclosure from "@/shared/ui/components/Disclosure.jsx";
 import Button from "@/shared/ui/components/Button.jsx";
 import Input from "@/shared/ui/components/Input.jsx";
 
@@ -66,7 +67,7 @@ async function addCandidate(candidate) {
  * the operator add a found Ollama host or OpenAI-compatible node. Nothing runs
  * until the operator presses Discover.
  */
-export default function LanDiscoveryPanel({ onAdded = null }) {
+export default function LanDiscoveryPanel({ onAdded = null, defaultOpen = true }) {
   const [target, setTarget] = useState("");
   const [portsText, setPortsText] = useState("");
   const [phase, setPhase] = useState("idle"); // idle | scanning | done | disabled | error
@@ -111,15 +112,14 @@ export default function LanDiscoveryPanel({ onAdded = null }) {
   };
 
   return (
-    <section aria-label="LAN discovery" className="flex flex-col gap-3 rounded-dd-lg border border-dd-border p-4">
-      <div>
-        <h2 className="text-lg font-semibold leading-tight sm:text-xl">Discover on LAN</h2>
-        <p className="mt-1 text-sm text-dd-muted">
-          Scan hosts you name, or one CIDR range, for Ollama and OpenAI-compatible endpoints. Nothing is scanned until you press Discover.
-        </p>
-      </div>
+    <Disclosure title="Discover on LAN" icon="lan" defaultOpen={defaultOpen} aria-label="LAN discovery"
+      className="border-y border-dd-border-subtle"
+      summary={phase === "scanning" ? "Scanning…" : phase === "done" ? `${candidates.length} found` : "Ollama or OpenAI compatible"}>
+      <p className="mb-2 text-xs text-dd-muted">
+        Scan hosts you name, or one CIDR range, for Ollama and OpenAI-compatible endpoints. Nothing is scanned until you press Discover.
+      </p>
 
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-[2fr_1fr_auto] sm:items-end">
+      <div className="grid min-w-0 gap-2 sm:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_auto] sm:items-start">
         <Input
           label="Hosts or CIDR"
           value={target}
@@ -134,7 +134,7 @@ export default function LanDiscoveryPanel({ onAdded = null }) {
           placeholder="11434, 1234"
           hint="Leave blank for the default ports."
         />
-        <Button onClick={handleDiscover} loading={phase === "scanning"} disabled={phase === "scanning"} className="w-full sm:w-auto">
+        <Button onClick={handleDiscover} loading={phase === "scanning"} disabled={phase === "scanning"} className="justify-self-start sm:mt-6">
           {phase === "scanning" ? "Scanning…" : "Discover"}
         </Button>
       </div>
@@ -207,10 +207,11 @@ export default function LanDiscoveryPanel({ onAdded = null }) {
           </ul>
         ) : null}
       </div>
-    </section>
+    </Disclosure>
   );
 }
 
 LanDiscoveryPanel.propTypes = {
   onAdded: PropTypes.func,
+  defaultOpen: PropTypes.bool,
 };

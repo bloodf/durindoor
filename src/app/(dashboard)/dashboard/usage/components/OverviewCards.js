@@ -1,13 +1,12 @@
 "use client";
 
 import PropTypes from "prop-types";
-import StatCard from "@/shared/ui/components/StatCard.jsx";
-import { formatCompactToken } from "@/shared/utils/formatCompact";
+import Tooltip from "@/shared/ui/components/Tooltip.jsx";
+import { formatCompactToken, formatUsageCost } from "@/shared/utils/formatCompact";
 import { formatDurationMs, formatTps } from "@/shared/utils/usageFormat";
 
 const fmt = (n) => new Intl.NumberFormat().format(n || 0);
 const compactToken = (n) => formatCompactToken(n || 0);
-const fmtCost = (n) => `$${(n || 0).toFixed(2)}`;
 
 /**
  * Say which requests the speed figure describes. Rows recorded before timing
@@ -29,30 +28,45 @@ function costHint(unknownCostRequests) {
   return `Estimated, not actual billing. Excludes ${fmt(unknown)} request${unknown === 1 ? "" : "s"} with unknown cost`;
 }
 
-export default function OverviewCards({ stats }) {
+function Metric({ label, value, hint, warning }) {
   return (
-    <div data-usage-overview className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-6">
-      <StatCard icon="query_stats" label="Total requests" value={fmt(stats.totalRequests)} />
-      <StatCard
-        icon="input"
-        label="Total input tokens"
-        tone="accent"
-        value={<span role="img" title={compactToken(stats.totalPromptTokens).title} aria-label={compactToken(stats.totalPromptTokens).title}>{compactToken(stats.totalPromptTokens).display}</span>}
-      />
-      <StatCard
-        icon="cached"
-        label="Cached tokens"
-        tone="default"
-        value={<span role="img" title={compactToken(stats.totalCachedTokens).title} aria-label={compactToken(stats.totalCachedTokens).title}>{compactToken(stats.totalCachedTokens).display}</span>}
-      />
-      <StatCard
-        icon="output"
-        label="Output tokens"
-        tone="success"
-        value={<span role="img" title={compactToken(stats.totalCompletionTokens).title} aria-label={compactToken(stats.totalCompletionTokens).title}>{compactToken(stats.totalCompletionTokens).display}</span>}
-      />
-      <StatCard icon="payments" label="Est. cost" tone="warning" value={`~${fmtCost(stats.totalCost)}`} hint={costHint(stats.unknownCostRequests)} />
-      <StatCard icon="speed" label="Output speed" value={`${formatTps(stats.avgTps)} tok/s`} hint={speedHint(stats)} />
+    <div className="flex min-w-0 flex-col gap-1 bg-dd-surface px-3 py-3 @min-[60rem]/metrics:px-4">
+      <dt className="flex min-h-5 items-center gap-1 text-xs font-medium text-dd-muted">
+        <span>{label}</span>
+        {hint ? (
+          <Tooltip content={hint}>
+            <button type="button" aria-label={`About ${label}`}
+              className={`grid size-5 place-items-center rounded hover:bg-dd-surface-2 ${warning ? "text-dd-warning" : "text-dd-subtle"}`}>
+              <span aria-hidden="true" className="material-symbols-outlined text-[16px]">{warning ? "warning" : "info"}</span>
+            </button>
+          </Tooltip>
+        ) : null}
+      </dt>
+      <dd className="dd-tnum break-words text-xl font-semibold leading-tight tracking-tight text-dd-text">
+        <span>{value}</span>
+      </dd>
+    </div>
+  );
+}
+
+function tokenCount(value) {
+  const { display, title } = compactToken(value);
+  return <span role="img" title={title} aria-label={title}>{display}</span>;
+}
+
+/** One responsive strip keeps all six totals in view, including narrow saved layouts. */
+export default function OverviewCards({ stats }) {
+  const cost = formatUsageCost(stats.totalCost);
+  return (
+    <div className="@container/metrics min-w-0">
+      <dl data-usage-overview className="grid min-w-0 grid-cols-2 gap-px overflow-hidden rounded-dd-lg border border-dd-border bg-dd-border-subtle @min-[28rem]/metrics:grid-cols-3 @min-[53rem]/metrics:grid-cols-6">
+        <Metric label="Total requests" value={fmt(stats.totalRequests)} />
+        <Metric label="Input tokens" value={tokenCount(stats.totalPromptTokens)} />
+        <Metric label="Cached tokens" value={tokenCount(stats.totalCachedTokens)} />
+        <Metric label="Output tokens" value={tokenCount(stats.totalCompletionTokens)} />
+        <Metric label="Est. cost" value={/^[<>]/.test(cost) ? cost : `~${cost}`} hint={costHint(stats.unknownCostRequests)} warning={stats.unknownCostRequests > 0} />
+        <Metric label="Output speed" value={<>{formatTps(stats.avgTps)} <small className="text-xs font-medium tracking-normal text-dd-muted">tok/s</small></>} hint={speedHint(stats)} />
+      </dl>
     </div>
   );
 }

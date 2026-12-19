@@ -83,6 +83,7 @@ describe("decolua/9router#4576 - combos page strategy selector", () => {
         }
         return json(structuredClone(server));
       }
+      if (String(url).startsWith("/api/usage/combos")) return json({ rows: [] });
       if (url === "/api/combos") return json({ combos: [{ id: "A", name: "primary", models: [] }] });
       if (String(url).startsWith("/api/providers")) return json({ connections: [] });
       if (String(url).startsWith("/api/connection-groups")) return json({ groups: [] });

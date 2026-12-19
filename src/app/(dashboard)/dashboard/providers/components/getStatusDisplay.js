@@ -1,6 +1,6 @@
 import { Badge } from "@/shared/components";
 
-export default function getStatusDisplay(connected, error, errorCode) {
+export default function getStatusDisplay(connected, error, errorCode, total = 0) {
   const parts = [];
   if (connected > 0) {
     parts.push(
@@ -20,7 +20,7 @@ export default function getStatusDisplay(connected, error, errorCode) {
     );
   }
   if (parts.length === 0) {
-    return <span className="text-dd-muted">No connections</span>;
+    return <span className="text-dd-muted">{total ? `${total} configured · Untested` : "No connections"}</span>;
   }
   return parts;
 }

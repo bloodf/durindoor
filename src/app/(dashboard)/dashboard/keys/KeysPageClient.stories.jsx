@@ -68,6 +68,7 @@ export const KeyLimits = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(await canvas.findByText("API key limits")).toBeVisible();
+    await userEvent.click(canvas.getByText("API key limits"));
     await expect(await canvas.findByText("Requests / minute")).toBeVisible();
     await expect(canvas.getByText("15")).toBeVisible();
   },

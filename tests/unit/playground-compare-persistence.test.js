@@ -63,3 +63,27 @@ it("restores selectors before writing and retains them on a Compare mode remount
   expect(JSON.parse(sessionStorage.getItem(key))).toEqual(expected);
   expect(fetchImpl).not.toHaveBeenCalled();
 });
+
+it("requires a replacement for missing selectors before running all columns", () => {
+  const saved = [{ modelId: "removed", connectionId: "auto" }, { modelId: "codex/a", connectionId: "gone" }];
+  sessionStorage.setItem(key, JSON.stringify(saved));
+  const fetchImpl = vi.fn();
+  mount(fetchImpl);
+  expect(container.textContent).toContain("Saved model unavailable");
+  expect(container.textContent).toContain("Account unavailable");
+  expect([...container.querySelectorAll("button")].find((node) => node.textContent.includes("Run all")).disabled).toBe(true);
+  expect(JSON.parse(sessionStorage.getItem(key))).toEqual(saved);
+  expect(fetchImpl).not.toHaveBeenCalled();
+});
+
+it("distinguishes two providers listing the same live model id", () => {
+  models.push({ ...models[0], providerId: "other", providerName: "Other" });
+  try {
+    mount(vi.fn());
+    expect(container.querySelector('[aria-label="Model for column 1"]').textContent).toContain("Codex");
+    act(() => [...container.querySelectorAll("button")].find((node) => node.textContent.includes("Add model")).click());
+    expect(container.querySelector('[aria-label="Model for column 3"]').textContent).toContain("Other");
+  } finally {
+    models.pop();
+  }
+});

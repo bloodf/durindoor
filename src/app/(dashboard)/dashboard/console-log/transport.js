@@ -1,3 +1,4 @@
+import { isString } from "@/shared/utils/typeChecks.js";
 import { CONSOLE_LOG_CONFIG } from "@/shared/constants/config";
 
 /** Reports confirmed transport state; an empty snapshot is valid only after a successful read. */
@@ -18,6 +19,7 @@ export function startConsoleLogTransport({
   let watchdog = null;
   let pollTimer = null;
   let etag = null;
+  let revision = 0;
   const report = (state, error = "") => { if (!stopped) onStatus({ state, error }); };
   report("connecting");
 
@@ -28,19 +30,22 @@ export function startConsoleLogTransport({
   };
 
   const fetchSnapshot = async () => {
+    // A successful clear invalidates in-flight reads as well as the ETag.
+    // A pre-clear snapshot must never put deleted lines back on screen.
+    const request = revision;
     const headers = etag ? { "If-None-Match": etag } : undefined;
     const response = await fetchImpl("/api/translator/console-logs", {
       cache: "no-store",
       headers,
     });
-    if (stopped) return;
+    if (stopped || request !== revision) return;
     if (response.status === 304) { report(polling ? "polling" : "connecting"); return; }
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
 
     const data = await response.json();
-    if (stopped) return;
+    if (stopped || request !== revision) return;
+    if (!data?.success || !Array.isArray(data.logs)) throw new Error("Invalid console log snapshot");
     etag = response.headers?.get?.("etag") || null;
-    if (!data.success || !Array.isArray(data.logs)) throw new Error("Invalid console log snapshot");
     onSnapshot(data.logs);
     report(polling ? "polling" : "connecting");
   };
@@ -50,7 +55,7 @@ export function startConsoleLogTransport({
     try {
       await fetchSnapshot();
     } catch (error) {
-      report("unavailable", error.message || "Console logs could not be refreshed");
+      report("unavailable", error?.message || "Console logs could not be refreshed");
     }
     if (!stopped && polling) {
       pollTimer = setTimeoutImpl(poll, pollIntervalMs);
@@ -82,16 +87,26 @@ export function startConsoleLogTransport({
     }
     // Open only proves headers arrived. A buffering tunnel sends those and holds
     // the events, so only a first event disarms the watchdog (upstream #2554).
-    source.onopen = () => report("streaming");
+    source.onopen = () => {
+      if (!polling && !stopped) report("connecting");
+    };
     source.onmessage = (event) => {
-      if (stopped) return;
-      clearWatchdog();
-      etag = null;
+      if (stopped || polling) return;
       try {
-        onEvent(JSON.parse(event.data));
+        const message = JSON.parse(event.data);
+        const valid = message?.type === "clear"
+          || (message?.type === "line" && isString(message.line))
+          || (message?.type === "lines" && Array.isArray(message.lines))
+          || (message?.type === "init" && Array.isArray(message.logs));
+        if (!valid) throw new Error("Invalid console log event");
+        clearWatchdog();
+        etag = null;
+        onEvent(message);
         report("streaming");
-      } catch (error) {
-        report("unavailable", error.message || "Invalid console log event");
+      } catch {
+        // A malformed stream is no longer an authoritative view of the ring.
+        // Reconcile through the same polling fallback as a transport failure.
+        void switchToPolling();
       }
     };
     source.onerror = switchToPolling;
@@ -99,12 +114,13 @@ export function startConsoleLogTransport({
   };
 
   const ready = Promise.resolve(fetchSnapshot())
-    .catch((error) => report("unavailable", error.message || "Console logs could not be loaded"))
+    .catch((error) => report("unavailable", error?.message || "Console logs could not be loaded"))
     .finally(startStream);
 
   return {
     ready,
     invalidate() {
+      revision += 1;
       etag = null;
     },
     stop() {

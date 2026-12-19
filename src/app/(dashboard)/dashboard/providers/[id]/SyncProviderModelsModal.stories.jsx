@@ -106,7 +106,7 @@ export const SyncResult = {
   play: async ({ args }) => {
     const dialog = within(await within(document.body).findByRole("dialog", { name: "Sync upstream models" }));
     await expect(await dialog.findByText("2 models discovered from upstream.")).toBeVisible();
-    await userEvent.click(dialog.getByRole("button", { name: "Select visible" }));
+    await userEvent.click(dialog.getByRole("button", { name: "Select all" }));
     await expect(dialog.getByText("2 selected")).toBeVisible();
     await userEvent.click(dialog.getByRole("button", { name: "Add selected" }));
     await waitFor(() => expect(args.onSaved).toHaveBeenCalledTimes(1));
@@ -129,8 +129,8 @@ export const DiscoveryError = {
   },
   play: async () => {
     const dialog = within(await within(document.body).findByRole("dialog", { name: "Sync upstream models" }));
-    await expect(await dialog.findByRole("status")).toHaveTextContent("Upstream catalog returned 502");
-    await expect(dialog.getByText("No matching models.")).toBeVisible();
+    await expect(await dialog.findByText("Upstream catalog returned 502")).toBeVisible();
+    await expect(dialog.queryByText("No matching models.")).toBeNull();
     await expect(dialog.getByRole("button", { name: "Add selected" })).toBeDisabled();
   },
 };
@@ -155,7 +155,16 @@ export const SaveError = {
     const dialog = within(await within(document.body).findByRole("dialog", { name: "Sync upstream models" }));
     await userEvent.click(await dialog.findByRole("checkbox", { name: "gpt-4.1-mini" }));
     await userEvent.click(dialog.getByRole("button", { name: "Add selected" }));
-    await expect(await dialog.findByRole("status")).toHaveTextContent("Could not persist models. Your selection is kept; retry.");
+    await expect(await dialog.findByText("Could not persist models. Your selection is kept; retry.")).toBeVisible();
     await expect(dialog.getByText("1 selected")).toBeVisible();
+  },
+};
+
+export const NoConnections = {
+  args: { connections: [] },
+  play: async () => {
+    const dialog = within(await within(document.body).findByRole("dialog", { name: "Sync upstream models" }));
+    await expect(dialog.getByText("No active connections.")).toBeVisible();
+    await expect(dialog.getByRole("button", { name: "Add selected" })).toBeDisabled();
   },
 };

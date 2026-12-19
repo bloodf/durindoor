@@ -14,8 +14,8 @@ import { isBrowser } from "@/shared/utils/typeChecks";
  * in the production component.
  */
 const SIZES = {
-  sm: "min-h-11 min-w-11 gap-1 px-2.5 text-xs",
-  md: "min-h-11 min-w-11 gap-1.5 px-3 text-[13px]",
+  sm: "min-h-dd-segment-sm min-w-dd-segment-sm gap-1 px-2.5 text-xs",
+  md: "min-h-dd-segment min-w-dd-segment gap-1.5 px-3 text-[13px]",
   lg: "min-h-11 min-w-11 gap-2 px-4 text-sm",
 };
 

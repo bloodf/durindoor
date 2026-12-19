@@ -3,18 +3,18 @@
 import { useState, useEffect, useRef } from "react";
 import { ModelSelectModal, ManualConfigModal, Tooltip } from "@/shared/components";
 import { Card } from "@/shared/ui/components/Card";
+import Disclosure from "@/shared/ui/components/Disclosure.jsx";
 import Button from "@/shared/ui/components/Button";
-import IconButton from "@/shared/ui/components/IconButton";
 import { Badge } from "@/shared/ui/components/Badge";
 import CliOptionSelect from "./CliOptionSelect.js";
 import Image from "next/image";
-import BaseUrlSelect from "./BaseUrlSelect";
-import ApiKeySelect from "./ApiKeySelect";
-import { matchKnownEndpoint } from "./cliEndpointMatch";
+import { CliSettingsActions, CliConnectionFields, CliModelField } from "./CliSettingsFields";
+import { previewCliUrl, useCliAliases, useCliStatus } from "./cliToolState.js";
+import { ensureV1, matchKnownEndpoint } from "./cliEndpointMatch";
 import useSettingsStore from "@/store/settingsStore";
 import DocsLink from "@/shared/components/DocsLink";
-import { loadModelAliases } from "@/shared/utils/modelAliases";
 import api from "@/shared/utils/api";
+import { isBoolean } from "@/shared/utils/typeChecks.js";
 
 const CLOUD_URL = process.env.NEXT_PUBLIC_CLOUD_URL;
 const CLAUDE_SETTINGS_URL = "/api/cli-tools/claude-settings";
@@ -34,6 +34,16 @@ const CONTEXT_OPTIONS = [
   { label: "1M", value: "998000" },
 ];
 
+async function readStatus() {
+  try {
+    return await api.get(CLAUDE_SETTINGS_URL, { ...STRICT_JSON, defaultHeaders: false });
+  } catch (error) {
+    // Claude can return installed settings on non-2xx. A failed read cannot confirm absence.
+    if (isHttpError(error) && error.body?.installed === true) return error.body;
+    throw new Error("Installation status unavailable.");
+  }
+}
+
 export default function ClaudeToolCard({
   tool,
   isExpanded,
@@ -44,6 +54,7 @@ export default function ClaudeToolCard({
   baseUrl,
   hasActiveProviders,
   apiKeys,
+  keyRequired = false,
   cloudEnabled,
   initialStatus,
   tunnelEnabled,
@@ -51,23 +62,25 @@ export default function ClaudeToolCard({
   tailscaleEnabled,
   tailscaleUrl,
 }) {
-  const [claudeStatus, setClaudeStatus] = useState(initialStatus || null);
-  const [checkingClaude, setCheckingClaude] = useState(false);
+  const { status, error: statusError, checking: checkingClaude, refresh: checkClaudeStatus, update: setClaudeStatus } = useCliStatus(initialStatus, isExpanded, readStatus);
+  const claudeStatus = !statusError && isBoolean(status?.installed) ? status : null;
   const [applying, setApplying] = useState(false);
   const [restoring, setRestoring] = useState(false);
   const [message, setMessage] = useState(null);
   const [modalOpen, setModalOpen] = useState(false);
   const [currentEditingAlias, setCurrentEditingAlias] = useState(null);
   const [selectedApiKey, setSelectedApiKey] = useState("");
-  const [modelAliases, setModelAliases] = useState({});
+  const modelAliases = useCliAliases(isExpanded);
   const [showManualConfigModal, setShowManualConfigModal] = useState(false);
   const [customBaseUrl, setCustomBaseUrl] = useState("");
   const settings = useSettingsStore((state) => state.settings);
   const settingsError = useSettingsStore((state) => state.error);
-  const [ccFilterNaming, setCcFilterNaming] = useState(false);
-  const [claudeClassifierCompat, setClaudeClassifierCompat] = useState("off");
+  const ccFilterNaming = settings?.ccFilterNaming === true;
+  const claudeClassifierCompat = ["auto", "always"].includes(settings?.claudeClassifierCompat) ? settings.claudeClassifierCompat : "off";
+  const actionLock = useRef(false);
   const [claudeClassifierCompatLoading, setClaudeClassifierCompatLoading] = useState(false);
-  const [maxContextTokens, setMaxContextTokens] = useState("");
+  const [contextDraft, setMaxContextTokens] = useState(null);
+  const maxContextTokens = contextDraft ?? claudeStatus?.settings?.env?.CLAUDE_CODE_MAX_CONTEXT_TOKENS ?? "";
   const hasInitializedModels = useRef(false);
 
   const getConfigStatus = () => {
@@ -80,43 +93,14 @@ export default function ClaudeToolCard({
 
   const configStatus = getConfigStatus();
 
-  useEffect(() => {
-    if (initialStatus) setClaudeStatus(initialStatus);
-  }, [initialStatus]);
-
-  useEffect(() => {
-    const v = claudeStatus?.settings?.env?.CLAUDE_CODE_MAX_CONTEXT_TOKENS;
-    setMaxContextTokens(v || "");
-  }, [claudeStatus?.settings?.env?.CLAUDE_CODE_MAX_CONTEXT_TOKENS]);
-
-  useEffect(() => {
-    if (isExpanded && !claudeStatus) {
-      checkClaudeStatus();
-      fetchModelAliases();
-    }
-    if (isExpanded) fetchModelAliases();
-  }, [isExpanded]);
-
   useEffect(() => { void useSettingsStore.getState().fetchSettings(); }, []);
 
-  useEffect(() => {
-    if (!settings) return;
-    setCcFilterNaming(!!settings.ccFilterNaming);
-    setClaudeClassifierCompat(["auto", "always"].includes(settings.claudeClassifierCompat) ? settings.claudeClassifierCompat : "off");
-  }, [settings]);
-
-  const handleCcFilterNamingToggle = async (e) => {
-    const value = e.target.checked;
-    const saved = await useSettingsStore.getState().patchSettings({ ccFilterNaming: value });
-    if (saved) setCcFilterNaming(value);
+  const handleCcFilterNamingToggle = (event) => {
+    void useSettingsStore.getState().patchSettings({ ccFilterNaming: event.target.checked });
   };
 
-  // "claudeClassifierCompat" gates a security-relevant default-allow short-
-  // circuit for Claude Code's auto-permission classifier, so the settings
-  // route requires proved dashboard/CLI identity to persist it (see
-  // AUTH_CRITICAL_SETTING_KEYS). An unauthenticated PATCH here is silently
-  // dropped server-side; roll the toggle back if the response is not ok so
-  // this control never displays a mode that was not actually saved.
+  // Only display confirmed classifier settings. The server may reject a change
+  // or omit it from the response if the operator is not authenticated.
   const CLASSIFIER_COMPAT_MODES = ["off", "auto", "always"];
   const CLASSIFIER_COMPAT_STYLES = {
     off: "bg-dd-muted/10 text-dd-muted border-dd-border",
@@ -126,21 +110,13 @@ export default function ClaudeToolCard({
 
   const handleClassifierCompatCycle = async () => {
     const next = CLASSIFIER_COMPAT_MODES[(CLASSIFIER_COMPAT_MODES.indexOf(claudeClassifierCompat) + 1) % CLASSIFIER_COMPAT_MODES.length];
-    const previous = claudeClassifierCompat;
-    setClaudeClassifierCompat(next);
     setClaudeClassifierCompatLoading(true);
     try {
-      const saved = await useSettingsStore.getState().patchSettings({ claudeClassifierCompat: next });
-      if (!saved) throw new Error(useSettingsStore.getState().error);
-      setClaudeClassifierCompat(["auto", "always"].includes(saved.claudeClassifierCompat) ? saved.claudeClassifierCompat : "off");
-    } catch {
-      setClaudeClassifierCompat(previous);
+      await useSettingsStore.getState().patchSettings({ claudeClassifierCompat: next });
     } finally {
       setClaudeClassifierCompatLoading(false);
     }
   };
-
-  const fetchModelAliases = () => loadModelAliases(setModelAliases);
 
   useEffect(() => {
     if (claudeStatus?.installed && !hasInitializedModels.current) {
@@ -159,51 +135,32 @@ export default function ClaudeToolCard({
     }
   }, [claudeStatus, tool.defaultModels, onModelMappingChange]);
 
-  const checkClaudeStatus = async () => {
-    setCheckingClaude(true);
-    try {
-      setClaudeStatus(await api.get(CLAUDE_SETTINGS_URL, { ...STRICT_JSON, defaultHeaders: false }));
-    } catch (error) {
-      // The status payload is rendered whatever the HTTP status was.
-      setClaudeStatus(isHttpError(error) ? error.body : { installed: false, error: error.message });
-    } finally {
-      setCheckingClaude(false);
-    }
-  };
-
-  const getEffectiveBaseUrl = () => {
-    const url = customBaseUrl || baseUrl;
-    return url.endsWith("/v1") ? url : `${url}/v1`;
-  };
-
-  const getDisplayUrl = () => {
-    const url = customBaseUrl || baseUrl;
-    return url.endsWith("/v1") ? url : `${url}/v1`;
-  };
+  const getEffectiveBaseUrl = () => ensureV1(customBaseUrl.trim() || baseUrl);
 
   /**
    * Run a settings write. An HTTP rejection shows the server's `error` or `fallback`.
-   * Network and parse failures, and a JSON `null` rejection body, throw to the caller.
+   * Network and parse failures throw to the caller. An empty error body uses the fallback.
    */
   const writeClaudeSettings = async (send, fallback, onSaved) => {
     try {
       await send();
     } catch (error) {
       if (!isHttpError(error)) throw error;
-      setMessage({ type: "error", text: error.body.error || fallback });
+      setMessage({ type: "error", text: error.body?.error || fallback });
       return;
     }
     onSaved();
   };
 
   const handleApplySettings = async () => {
+    if (actionLock.current || (keyRequired && !selectedApiKey.trim())) return;
+    actionLock.current = true;
     setApplying(true);
     setMessage(null);
     try {
       const env = { ANTHROPIC_BASE_URL: getEffectiveBaseUrl() };
 
-      // Management APIs never return stored secrets; operators paste a saved
-      // credential or use the local no-auth placeholder.
+      // Use only the explicitly supplied credential or the local no-auth placeholder.
       const keyToUse = selectedApiKey?.trim()
         || (!cloudEnabled ? "sk_durindoor" : null);
 
@@ -224,17 +181,20 @@ export default function ClaudeToolCard({
         "Failed to apply settings",
         () => {
           setMessage({ type: "success", text: "Settings applied successfully!" });
-          setClaudeStatus(prev => ({ ...prev, hasBackup: true, settings: { ...prev?.settings, env } }));
+          setClaudeStatus(prev => ({ ...prev, hasBackup: true, has9Router: true, settings: { ...prev?.settings, env } }));
         },
       );
     } catch (error) {
       setMessage({ type: "error", text: error.message });
     } finally {
+      actionLock.current = false;
       setApplying(false);
     }
   };
 
   const handleResetSettings = async () => {
+    if (actionLock.current) return;
+    actionLock.current = true;
     setRestoring(true);
     setMessage(null);
     try {
@@ -243,6 +203,7 @@ export default function ClaudeToolCard({
         "Failed to reset settings",
         () => {
           setMessage({ type: "success", text: "Settings reset successfully!" });
+          setClaudeStatus((previous) => ({ ...previous, has9Router: false, settings: { ...previous?.settings, env: {} } }));
           setMaxContextTokens("");
           tool.defaultModels.forEach((model) => onModelMappingChange(model.alias, model.defaultValue || ""));
           setSelectedApiKey("");
@@ -251,6 +212,7 @@ export default function ClaudeToolCard({
     } catch (error) {
       setMessage({ type: "error", text: error.message });
     } finally {
+      actionLock.current = false;
       setRestoring(false);
     }
   };
@@ -266,10 +228,8 @@ export default function ClaudeToolCard({
 
   // Generate settings.json content for manual copy
   const getManualConfigs = () => {
-    const keyToUse = (selectedApiKey && selectedApiKey.trim())
-      ? selectedApiKey
-      : (!cloudEnabled ? "sk_durindoor" : "<API_KEY_FROM_DASHBOARD>");
-    const env = { ANTHROPIC_BASE_URL: getEffectiveBaseUrl(), ANTHROPIC_AUTH_TOKEN: keyToUse };
+    const keyToUse = "<API_KEY_FROM_DASHBOARD>";
+    const env = { ANTHROPIC_BASE_URL: previewCliUrl(getEffectiveBaseUrl()), ANTHROPIC_AUTH_TOKEN: keyToUse };
     tool.defaultModels.forEach((model) => {
       const targetModel = modelMappings[model.alias];
       if (targetModel && model.envKey) env[model.envKey] = targetModel;
@@ -317,24 +277,16 @@ export default function ClaudeToolCard({
             </div>
           )}
 
-          {!checkingClaude && claudeStatus && !claudeStatus.installed && (
-            <div className="flex flex-col gap-4">
-              <div className="flex flex-col gap-3 p-4 bg-dd-warning/10 border border-dd-warning/30 rounded-dd-lg">
-                <div className="flex items-start gap-3">
-                  <span aria-hidden="true" className="material-symbols-outlined text-dd-warning">warning</span>
-                  <div className="flex-1">
-                    <p className="font-medium text-dd-warning">Claude CLI not detected locally</p>
-                    <p className="text-sm text-dd-muted">Manual configuration is still available if DurinDoor is deployed on a remote server.</p>
-                  </div>
-                </div>
-                <div className="flex items-center gap-2 pl-9">
-                  <Button variant="secondary" size="sm" onClick={() => setShowManualConfigModal(true)} className="!bg-dd-surface !border-dd-warning/40 !text-dd-warning">
-                    <span aria-hidden="true" className="material-symbols-outlined text-[18px] mr-1">content_copy</span>
-                    Manual Config
-                  </Button>
-                  <DocsLink path="integrations/claude-code" label="How to install" />
-                </div>
-              </div>
+          {!checkingClaude && !claudeStatus?.installed && (
+            <div className="flex flex-wrap items-center gap-2">
+              <span role={claudeStatus ? undefined : "alert"} className="min-w-0 flex-[1_1_13rem] text-[13px] text-dd-muted">
+                {claudeStatus ? "Claude CLI not detected locally" : "Installation status unavailable."}
+              </span>
+              {claudeStatus && <DocsLink path="integrations/claude-code" label="How to install" />}
+              <Button size="sm" variant="ghost" icon="refresh" onClick={checkClaudeStatus}>Check again</Button>
+              <Button variant="secondary" size="sm" icon="content_copy" onClick={() => setShowManualConfigModal(true)}>
+                Manual Config
+              </Button>
             </div>
           )}
 
@@ -342,53 +294,29 @@ export default function ClaudeToolCard({
             <>
               <div className="flex flex-col gap-2">
                 {/* Endpoint (selector) */}
-                <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-[8rem_auto_1fr] sm:items-center sm:gap-2">
-                  <span className="text-xs font-semibold text-dd-text sm:text-right sm:text-sm">Select Endpoint</span>
-                  <span aria-hidden="true" className="material-symbols-outlined hidden text-dd-muted text-[14px] sm:inline">arrow_forward</span>
-                  <BaseUrlSelect
-                    value={customBaseUrl || getDisplayUrl()}
-                    onChange={setCustomBaseUrl}
-                    requiresExternalUrl={tool.requiresExternalUrl}
-                    tunnelEnabled={tunnelEnabled}
-                    tunnelPublicUrl={tunnelPublicUrl}
-                    tailscaleEnabled={tailscaleEnabled}
-                    tailscaleUrl={tailscaleUrl}
-                  />
-                </div>
-
-                {/* Current configured */}
-                {claudeStatus?.settings?.env?.ANTHROPIC_BASE_URL && (
-                  <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-[8rem_auto_1fr_auto] sm:items-center sm:gap-2">
-                    <span className="text-xs font-semibold text-dd-text sm:text-right sm:text-sm">Current</span>
-                    <span aria-hidden="true" className="material-symbols-outlined hidden text-dd-muted text-[14px] sm:inline">arrow_forward</span>
-                    <span className="min-w-0 truncate rounded-dd bg-dd-surface-2 px-2 py-2 text-xs text-dd-muted sm:py-1.5">
-                      {claudeStatus.settings.env.ANTHROPIC_BASE_URL}
-                    </span>
-                  </div>
-                )}
-
-                {/* API Key */}
-                <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-[8rem_auto_1fr_auto] sm:items-center sm:gap-2">
-                  <span className="text-xs font-semibold text-dd-text sm:text-right sm:text-sm">API Key</span>
-                  <span aria-hidden="true" className="material-symbols-outlined hidden text-dd-muted text-[14px] sm:inline">arrow_forward</span>
-                  <ApiKeySelect value={selectedApiKey} onChange={setSelectedApiKey} apiKeys={apiKeys} cloudEnabled={cloudEnabled} />
-                </div>
+                <CliConnectionFields
+                  endpoint={customBaseUrl || getEffectiveBaseUrl()}
+                  onEndpointChange={setCustomBaseUrl}
+                  current={claudeStatus?.settings?.env?.ANTHROPIC_BASE_URL}
+                  requiresExternalUrl={tool.requiresExternalUrl}
+                  tunnelEnabled={tunnelEnabled} tunnelPublicUrl={tunnelPublicUrl}
+                  tailscaleEnabled={tailscaleEnabled} tailscaleUrl={tailscaleUrl}
+                  apiKey={selectedApiKey} onKeyChange={setSelectedApiKey}
+                  apiKeys={apiKeys} keyRequired={keyRequired} cloudEnabled={cloudEnabled}
+                />
 
                 {/* Model Mappings */}
                 {tool.defaultModels.map((model) => (
-                  <div key={model.alias} className="grid grid-cols-1 gap-1.5 sm:grid-cols-[8rem_auto_1fr_auto] sm:items-center sm:gap-2">
-                    <span className="text-xs font-semibold text-dd-text sm:text-right sm:text-sm">{model.name}</span>
-                    <span aria-hidden="true" className="material-symbols-outlined hidden text-dd-muted text-[14px] sm:inline">arrow_forward</span>
-                    <div className="relative w-full min-w-0">
-                      <input type="text" aria-label={`${model.name} model`} value={modelMappings[model.alias] || ""} onChange={(e) => onModelMappingChange(model.alias, e.target.value)} placeholder="provider/model-id" className="min-h-11 w-full min-w-0 pl-2 pr-12 rounded-dd border border-dd-border bg-dd-surface text-xs focus:outline-none focus:ring-1 focus-visible:shadow-dd-focus" />
-                      {modelMappings[model.alias] && <IconButton icon="close" label={`Clear ${model.name} model`} size="sm" onClick={() => onModelMappingChange(model.alias, "")} className="absolute right-1 top-1/2 -translate-y-1/2 text-dd-muted hover:text-dd-danger" />}
-                    </div>
-                    <Button onClick={() => openModelSelector(model.alias)} disabled={!hasActiveProviders} className={`min-h-11 w-full rounded-dd border px-2 text-xs transition-colors whitespace-nowrap sm:w-auto sm:shrink-0 ${hasActiveProviders ? "bg-dd-surface border-dd-border text-dd-text hover:border-dd-accent cursor-pointer" : "opacity-50 cursor-not-allowed border-dd-border"}`}>Select Model</Button>
-                  </div>
+                  <CliModelField
+                    key={model.alias} label={model.name}
+                    inputLabel={`${model.name} model`} clearLabel={`Clear ${model.name} model`}
+                    value={modelMappings[model.alias] || ""} onChange={(value) => onModelMappingChange(model.alias, value)}
+                    canPick={hasActiveProviders} onPick={() => openModelSelector(model.alias)}
+                  />
                 ))}
 
-                <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-[8rem_auto_1fr_auto] sm:items-center sm:gap-2">
-                  <span className="text-xs font-semibold text-dd-text sm:text-right sm:text-sm">Context window</span>
+                <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-[7rem_auto_minmax(0,1fr)_auto] sm:items-center sm:gap-2">
+                  <span className="text-xs font-semibold text-dd-text sm:text-right">Context window</span>
                   <span aria-hidden="true" className="material-symbols-outlined hidden text-dd-muted text-[14px] sm:inline">arrow_forward</span>
                   <CliOptionSelect
                     size="sm"
@@ -399,40 +327,42 @@ export default function ClaudeToolCard({
                   />
                 </div>
 
-                {/* CC Filter Naming */}
-                <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-[8rem_auto_1fr_auto] sm:items-center sm:gap-2">
-                  <span className="text-xs font-semibold text-dd-text sm:text-right sm:text-sm">Filter naming</span>
-                  <span aria-hidden="true" className="material-symbols-outlined hidden text-dd-muted text-[14px] sm:inline">arrow_forward</span>
-                  <div className="flex items-center gap-1.5">
-                    <label className="flex min-h-11 flex-1 items-center gap-1.5 cursor-pointer select-none">
-                      <input type="checkbox" checked={ccFilterNaming} onChange={handleCcFilterNamingToggle} className="w-3.5 h-3.5 accent-dd-accent cursor-pointer" />
-                      <span className="text-xs text-dd-muted">Filter naming requests</span>
-                    </label>
-                    <Tooltip text="Intercepts Claude Code's topic-naming requests and returns a fake response locally, saving API tokens.">
-                      <button type="button" aria-label="About filter naming requests" className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-dd outline-none focus-visible:shadow-dd-focus"><span aria-hidden="true" className="material-symbols-outlined text-dd-muted text-[14px] cursor-help">info</span></button>
-                    </Tooltip>
+                <Disclosure title="Claude Code options" icon="tune" summary={`Classifier ${claudeClassifierCompat}`}>
+                  {/* CC Filter Naming */}
+                  <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-[7rem_auto_minmax(0,1fr)_auto] sm:items-center sm:gap-2">
+                    <span className="text-xs font-semibold text-dd-text sm:text-right">Filter naming</span>
+                    <span aria-hidden="true" className="material-symbols-outlined hidden text-dd-muted text-[14px] sm:inline">arrow_forward</span>
+                    <div className="flex items-center gap-1.5">
+                      <label className="flex min-h-dd-control-sm flex-1 items-center gap-1.5 cursor-pointer select-none">
+                        <input type="checkbox" checked={ccFilterNaming} onChange={handleCcFilterNamingToggle} className="w-3.5 h-3.5 accent-dd-accent cursor-pointer" />
+                        <span className="text-xs text-dd-muted">Filter naming requests</span>
+                      </label>
+                      <Tooltip text="Intercepts Claude Code's topic-naming requests and returns a fake response locally, saving API tokens.">
+                        <button type="button" aria-label="About filter naming requests" className="inline-flex min-h-dd-control-sm min-w-dd-control-sm items-center justify-center rounded-dd outline-none focus-visible:shadow-dd-focus"><span aria-hidden="true" className="material-symbols-outlined text-dd-muted text-[14px] cursor-help">info</span></button>
+                      </Tooltip>
+                    </div>
                   </div>
-                </div>
 
-                {/* Claude Code auto-permission classifier compat */}
-                <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-[8rem_auto_1fr_auto] sm:items-center sm:gap-2">
-                  <span className="text-xs font-semibold text-dd-text sm:text-right sm:text-sm">Classifier</span>
-                  <span aria-hidden="true" className="material-symbols-outlined hidden text-dd-muted text-[14px] sm:inline">arrow_forward</span>
-                  <div className="flex items-center gap-1.5">
-                    <span className="text-xs text-dd-muted">Auto-allow classifier</span>
-                    <Tooltip text="Claude Code --permission-mode auto sends an internal security-classifier request. When routed to a cheap model that returns empty content, every gated action (Bash, Edit, WebFetch) fails closed. auto and always detect the security-monitor marker and answer that request locally with a synthetic ALLOW, without calling upstream. off never mutates traffic.">
-                      <button type="button" aria-label="About classifier compat" className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-dd outline-none focus-visible:shadow-dd-focus"><span aria-hidden="true" className="material-symbols-outlined text-dd-muted text-[14px] cursor-help">info</span></button>
-                    </Tooltip>
+                  {/* Claude Code auto-permission classifier compat */}
+                  <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-[7rem_auto_minmax(0,1fr)_auto] sm:items-center sm:gap-2">
+                    <span className="text-xs font-semibold text-dd-text sm:text-right">Classifier</span>
+                    <span aria-hidden="true" className="material-symbols-outlined hidden text-dd-muted text-[14px] sm:inline">arrow_forward</span>
+                    <div className="flex items-center gap-1.5">
+                      <span className="text-xs text-dd-muted">Auto-allow classifier</span>
+                      <Tooltip text="Claude Code --permission-mode auto sends an internal security-classifier request. When routed to a cheap model that returns empty content, every gated action (Bash, Edit, WebFetch) fails closed. auto and always detect the security-monitor marker and answer that request locally with a synthetic ALLOW, without calling upstream. off never mutates traffic.">
+                        <button type="button" aria-label="About classifier compat" className="inline-flex min-h-dd-control-sm min-w-dd-control-sm items-center justify-center rounded-dd outline-none focus-visible:shadow-dd-focus"><span aria-hidden="true" className="material-symbols-outlined text-dd-muted text-[14px] cursor-help">info</span></button>
+                      </Tooltip>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={handleClassifierCompatCycle}
+                      disabled={claudeClassifierCompatLoading}
+                      className={`shrink-0 rounded border px-2 py-1 text-[10px] font-medium uppercase tracking-wide transition-colors disabled:opacity-50 ${CLASSIFIER_COMPAT_STYLES[claudeClassifierCompat]}`}
+                    >
+                      {claudeClassifierCompat}
+                    </button>
                   </div>
-                  <button
-                    type="button"
-                    onClick={handleClassifierCompatCycle}
-                    disabled={claudeClassifierCompatLoading}
-                    className={`shrink-0 rounded border px-2 py-1 text-[10px] font-medium uppercase tracking-wide transition-colors disabled:opacity-50 ${CLASSIFIER_COMPAT_STYLES[claudeClassifierCompat]}`}
-                  >
-                    {claudeClassifierCompat}
-                  </button>
-                </div>
+                </Disclosure>
               </div>
 
               {message && (
@@ -442,17 +372,12 @@ export default function ClaudeToolCard({
                 </div>
               )}
 
-              <div className="grid grid-cols-1 gap-2 sm:flex sm:items-center">
-                <Button variant="primary" size="sm" onClick={handleApplySettings} disabled={!hasActiveProviders} loading={applying}>
-                  <span aria-hidden="true" className="material-symbols-outlined text-[14px] mr-1">save</span>Apply
-                </Button>
-                <Button variant="secondary" size="sm" onClick={handleResetSettings} disabled={!claudeStatus?.has9Router} loading={restoring}>
-                  <span aria-hidden="true" className="material-symbols-outlined text-[14px] mr-1">restore</span>Reset
-                </Button>
-                <Button variant="ghost" size="sm" onClick={() => setShowManualConfigModal(true)}>
-                  <span aria-hidden="true" className="material-symbols-outlined text-[14px] mr-1">content_copy</span>Manual Config
-                </Button>
-              </div>
+              <CliSettingsActions
+                tool={tool} applying={applying} restoring={restoring}
+                onApply={handleApplySettings} onReset={handleResetSettings} onManual={() => setShowManualConfigModal(true)}
+                applyDisabled={!hasActiveProviders || (keyRequired && !selectedApiKey.trim())}
+                resetDisabled={!claudeStatus?.has9Router}
+              />
             </>
           )}
         </div>

@@ -111,4 +111,37 @@ describe("console log transport", () => {
     expect(FakeEventSource.instances[0].closed).toBe(true);
     transport.stop();
   });
+
+  it("rejects a pre-clear snapshot that resolves after invalidation", async () => {
+    let finish;
+    const fetchImpl = vi.fn().mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; }))
+      .mockResolvedValueOnce(snapshotResponse(["current"]));
+    const onSnapshot = vi.fn();
+    const transport = startConsoleLogTransport({ fetchImpl, EventSourceImpl: FakeEventSource, onSnapshot, onEvent: vi.fn() });
+    transport.invalidate();
+    finish(snapshotResponse(["cleared"]));
+    await transport.ready;
+    expect(onSnapshot).not.toHaveBeenCalled();
+    await FakeEventSource.instances[0].fail();
+    expect(fetchImpl.mock.calls[1][1].headers).toBeUndefined();
+    expect(onSnapshot).toHaveBeenCalledWith(["current"]);
+    transport.stop();
+  });
+
+  it("falls back to polling for a malformed event and ignores late stream frames", async () => {
+    const onEvent = vi.fn();
+    const onSnapshot = vi.fn();
+    const fetchImpl = vi.fn().mockResolvedValueOnce(snapshotResponse(["first"]))
+      .mockResolvedValueOnce(snapshotResponse(["last"]));
+    const transport = startConsoleLogTransport({ fetchImpl, EventSourceImpl: FakeEventSource, onSnapshot, onEvent });
+    await transport.ready;
+    const source = FakeEventSource.instances[0];
+    source.onmessage({ data: "null" });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(source.closed).toBe(true);
+    expect(onSnapshot).toHaveBeenLastCalledWith(["last"]);
+    source.emit({ type: "line", line: "late" });
+    expect(onEvent).not.toHaveBeenCalled();
+    transport.stop();
+  });
 });

@@ -50,6 +50,45 @@ afterEach(async () => {
 });
 
 describe("media-providers/[kind] (S17)", () => {
+  it.each([true, false])("shows the created provider even when the write omits the node (returned %s)", async (withBody) => {
+    route.kind = "systemone";
+    const node = { type: "systemone-compatible", prefix: "sample", name: "Sample endpoint", baseUrl: "http://localhost:3000/v1", id: "systemone-compatible-sample" };
+    const row = { id: "sample-embed", name: "Sample Embed" };
+    let committed = false;
+    vi.stubGlobal("fetch", vi.fn(async (url, options) => {
+      if (url === "/api/providers") return ok({ connections: [] });
+      if (url === "/api/provider-nodes/validate") return ok({ valid: true, models: [row] });
+      if (url === "/api/provider-nodes" && options?.method === "POST") {
+        committed = true;
+        return withBody ? ok({ node }) : { ok: true, status: 204, json: async () => { throw new SyntaxError(); } };
+      }
+      if (url === "/api/provider-nodes") return ok({ nodes: committed ? [node] : [] });
+      throw new Error(`Unexpected request: ${url}`);
+    }));
+    await render(React.createElement(MediaProviderKindPage));
+    await settle();
+    await click(button("Add Custom System One"));
+    const enter = async (placeholder, value) => act(async () => {
+      const input = document.querySelector(`input[placeholder="${placeholder}"]`);
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(input, value);
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    const action = (name) => [...document.querySelectorAll("dialog button")].find((el) => el.textContent.trim().endsWith(name));
+    await enter("Local System One", node.name);
+    await enter("systemone-local", node.prefix);
+    await click(action("Check"));
+    await act(async () => document.querySelector("#systemone-node-form").dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })));
+    await settle();
+    if (withBody) {
+      expect(action(row.name)).toBeTruthy();
+      await click(action("Done"));
+    }
+    expect(document.querySelector("dialog[open]")).toBeNull();
+    expect(host.textContent).toContain(node.name);
+    expect(requests().filter(([method]) => method === "POST").map(([, url]) => url))
+      .toEqual(["/api/provider-nodes/validate", "/api/provider-nodes"]);
+  });
+
   it("retries the same kind providers URL after a load failure", async () => {
     let failing = true;
     vi.stubGlobal("fetch", vi.fn(async (url) => {

@@ -1,61 +1,54 @@
 "use client";
 
-import { useState, useEffect } from "react";
-import { LOCALES, LOCALE_COOKIE, normalizeLocale } from "@/i18n/config";
+import { useRef, useState } from "react";
+import { LOCALES, LOCALE_NAMES } from "@/i18n/config";
 import { reloadTranslations } from "@/i18n/runtime";
-import { isBoolean, isUndefined } from "../utils/typeChecks.js";
+import { LOCALE_FLAGS } from "@/shared/constants/locales";
+import { useLocalePreference } from "@/shared/hooks/useLocalePreference.js";
+import { prepareDashboardSearch } from "@/shared/utils/dashboardSearch.js";
+import { isBoolean } from "../utils/typeChecks.js";
 import api from "../utils/api.js";
+import Input from "@/shared/ui/components/Input.jsx";
 import Modal from "@/shared/ui/components/Modal.jsx";
 
-function getLocaleFromCookie() {
-  if (isUndefined(globalThis.document)) return "en";
-  const cookie = document.cookie.
-  split(";").
-  find((c) => c.trim().startsWith(`${LOCALE_COOKIE}=`));
-  const value = cookie ? decodeURIComponent(cookie.split("=")[1]) : "en";
-  return normalizeLocale(value);
-}
+function LanguageOptions({ locale, isPending, onSelect }) {
+  const [query, setQuery] = useState("");
+  const [english] = useState(() => Intl.DisplayNames && new Intl.DisplayNames("en", { type: "language" }));
+  const matches = prepareDashboardSearch(query);
+  const options = LOCALES.filter((id) => matches(LOCALE_NAMES[id], id, english?.of(id)));
 
-// Locale display names and flags - will be translated by runtime i18n
-const getLocaleInfo = (locale) => {
-  const locales = {
-    "en": { name: "English", flag: "🇺🇸" },
-    "vi": { name: "Tiếng Việt", flag: "🇻🇳" },
-    "zh-CN": { name: "简体中文", flag: "🇨🇳" },
-    "zh-TW": { name: "繁體中文", flag: "🇹🇼" },
-    "ja": { name: "日本語", flag: "🇯🇵" },
-    "pt-BR": { name: "Português (Brasil)", flag: "🇧🇷" },
-    "pt-PT": { name: "Português (Portugal)", flag: "🇵🇹" },
-    "ko": { name: "한국어", flag: "🇰🇷" },
-    "es": { name: "Español", flag: "🇪🇸" },
-    "de": { name: "Deutsch", flag: "🇩🇪" },
-    "fr": { name: "Français", flag: "🇫🇷" },
-    "he": { name: "עברית", flag: "🇮🇱" },
-    "ar": { name: "العربية", flag: "🇸🇦" },
-    "ru": { name: "Русский", flag: "🇷🇺" },
-    "pl": { name: "Polski", flag: "🇵🇱" },
-    "cs": { name: "Čeština", flag: "🇨🇿" },
-    "nl": { name: "Nederlands", flag: "🇳🇱" },
-    "tr": { name: "Türkçe", flag: "🇹🇷" },
-    "uk": { name: "Українська", flag: "🇺🇦" },
-    "tl": { name: "Tagalog", flag: "🇵🇭" },
-    "id": { name: "Indonesia", flag: "🇮🇩" },
-    "th": { name: "ไทย", flag: "🇹🇭" },
-    "hi": { name: "हिन्दी", flag: "🇮🇳" },
-    "bn": { name: "বাংলা", flag: "🇧🇩" },
-    "ur": { name: "اردو", flag: "🇵🇰" },
-    "ro": { name: "Română", flag: "🇷🇴" },
-    "sv": { name: "Svenska", flag: "🇸🇪" },
-    "it": { name: "Italiano", flag: "🇮🇹" },
-    "el": { name: "Ελληνικά", flag: "🇬🇷" },
-    "hu": { name: "Magyar", flag: "🇭🇺" },
-    "fi": { name: "Suomi", flag: "🇫🇮" },
-    "da": { name: "Dansk", flag: "🇩🇰" },
-    "no": { name: "Norsk", flag: "🇳🇴" },
-    "fa": { name: "فارسی", flag: "🇮🇷" }
-  };
-  return locales[locale] || { name: locale, flag: "🌐" };
-};
+  return (
+    <>
+      <div className="sticky top-0 z-10 bg-dd-surface pb-2">
+        <Input type="search" size="sm" icon="search" aria-label="Find a language" placeholder="Find a language"
+          value={query} onChange={(event) => setQuery(event.target.value)} disabled={isPending} />
+      </div>
+      <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,11.5rem),1fr))] gap-1" data-i18n-skip="true">
+        {options.map((item) => {
+          const active = locale === item;
+          return (
+            <button
+              type="button"
+              key={item}
+              onClick={() => onSelect(item)}
+              disabled={isPending}
+              aria-pressed={active}
+              className={`flex min-h-10 min-w-0 items-center gap-2 rounded-dd px-2 py-1.5 text-start text-[13px] outline-none transition-colors focus-visible:shadow-dd-focus disabled:opacity-60 ${
+                active ? "bg-dd-accent-soft font-medium text-dd-accent" : "text-dd-text hover:bg-dd-surface-2"
+              }`}
+              title={LOCALE_NAMES[item]}
+            >
+              <span aria-hidden="true" className="text-lg leading-none">{LOCALE_FLAGS[item]}</span>
+              <span className="min-w-0 [overflow-wrap:anywhere]" lang={item} dir="auto">{LOCALE_NAMES[item]}</span>
+              {active && <span aria-hidden="true" className="material-symbols-outlined ms-auto text-sm">check</span>}
+            </button>
+          );
+        })}
+      </div>
+      {!options.length && <p role="status" className="py-4 text-center text-sm text-dd-muted">No matching languages</p>}
+    </>
+  );
+}
 
 /**
  * The message a failed locale switch shows.
@@ -70,7 +63,8 @@ function localeErrorMessage(error) {
 }
 
 export default function LanguageSwitcher({ className = "", isOpen: controlledOpen, onClose, hideTrigger = false }) {
-  const [locale, setLocale] = useState("en");
+  const [locale, setLocale] = useLocalePreference();
+  const switching = useRef(false);
   const [isPending, setIsPending] = useState(false);
   const [internalOpen, setInternalOpen] = useState(false);
   const [error, setError] = useState(null);
@@ -78,16 +72,13 @@ export default function LanguageSwitcher({ className = "", isOpen: controlledOpe
   const isControlled = isBoolean(controlledOpen);
   const isOpen = isControlled ? controlledOpen : internalOpen;
   const setIsOpen = (value, nextLocale = locale) => {
+    if (!value) setError(null);
     if (isControlled) {
       if (!value && onClose) onClose(nextLocale);
     } else {
       setInternalOpen(value);
     }
   };
-
-  useEffect(() => {
-    setLocale(getLocaleFromCookie());
-  }, []);
 
   /**
    * Switch the locale with a status-only POST through the shared JSON client.
@@ -108,7 +99,8 @@ export default function LanguageSwitcher({ className = "", isOpen: controlledOpe
    * the close, and the pending flag is cleared either way.
    */
   const handleSetLocale = async (nextLocale) => {
-    if (nextLocale === locale || isPending) return;
+    if (nextLocale === locale || switching.current) return;
+    switching.current = true;
 
     setIsPending(true);
     setError(null);
@@ -122,6 +114,7 @@ export default function LanguageSwitcher({ className = "", isOpen: controlledOpe
       console.error("Failed to set locale:", err);
       setError(localeErrorMessage(err));
     } finally {
+      switching.current = false;
       setIsPending(false);
     }
   };
@@ -138,9 +131,9 @@ export default function LanguageSwitcher({ className = "", isOpen: controlledOpe
           data-i18n-skip="true"
         >
           <span aria-hidden="true" className="material-symbols-outlined text-[20px]">language</span>
-          <span className="text-sm font-medium">{getLocaleInfo(locale).name}</span>
+          <span className="text-sm font-medium">{LOCALE_NAMES[locale]}</span>
           {/* Decorative flag: the locale name already labels the trigger button. */}
-          <span aria-hidden="true" className="text-lg">{getLocaleInfo(locale).flag}</span>
+          <span aria-hidden="true" className="text-lg">{LOCALE_FLAGS[locale]}</span>
         </button>
       )}
 
@@ -157,31 +150,7 @@ export default function LanguageSwitcher({ className = "", isOpen: controlledOpe
             <span>{error}</span>
           </div>
         ) : null}
-        <div className="grid grid-cols-[repeat(auto-fill,minmax(100px,1fr))] gap-2">
-          {LOCALES.map((item) => {
-            const active = locale === item;
-            const info = getLocaleInfo(item);
-            return (
-              <button
-                type="button"
-                key={item}
-                onClick={() => handleSetLocale(item)}
-                disabled={isPending}
-                aria-pressed={active}
-                className={`flex min-h-11 flex-col items-center justify-center gap-1 rounded-dd px-2 py-3 text-xs font-medium outline-none transition-colors focus-visible:shadow-dd-focus disabled:opacity-60 ${
-                  active
-                    ? "bg-dd-accent-soft text-dd-accent ring-2 ring-dd-accent"
-                    : "text-dd-text hover:bg-dd-surface-2"
-                }`}
-                title={info.name}
-              >
-                <span aria-hidden="true" className="text-2xl leading-none">{info.flag}</span>
-                <span className="line-clamp-2 flex h-8 items-center text-center leading-tight">{info.name}</span>
-                {active && <span aria-hidden="true" className="material-symbols-outlined text-sm">check</span>}
-              </button>
-            );
-          })}
-        </div>
+        {isOpen && <LanguageOptions locale={locale} isPending={isPending} onSelect={handleSetLocale} />}
       </Modal>
     </div>
   );

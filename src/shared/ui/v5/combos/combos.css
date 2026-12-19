@@ -1,4 +1,20 @@
 .v5-combos-page .v5-combo-page-heading { background: transparent; padding: 0; }
+.v5-combo-item { container: combo-item / inline-size; }
+.v5-combo-summary {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(188px, 228px) auto;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+}
+.v5-combo-item:hover { background-color: color-mix(in srgb, var(--dd-surface-2) 50%, transparent); }
+.v5-combo-item .v5-combo-details { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+.v5-combo-item .v5-combo-members { margin-top: 8px; }
+@container combo-item (width < 625px) {
+  .v5-combo-summary { grid-template-columns: minmax(0, 1fr) auto; gap: 6px; padding: 8px 10px; }
+  .v5-combo-summary > :first-child { grid-column: 1 / -1; }
+  .v5-combo-item .v5-combo-details { grid-template-columns: minmax(0, 1fr); }
+}
 .v5-combo-row { padding: 20px 24px; }
 .v5-combo-row-body { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 24px; align-items: start; }
 .v5-combo-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; max-width: 430px; }

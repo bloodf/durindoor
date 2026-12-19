@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const endpoints = vi.hoisted(() => ({ value: { endpoints: [], loading: false } }));
 vi.mock("@/app/(dashboard)/dashboard/endpoint/useEndpointTargets", () => ({ useEndpointTargets: () => endpoints.value }));
 
+import SkillsPage from "@/app/(dashboard)/dashboard/skills/page.js";
 import { revealKeySecret, useSkillTargets } from "../../src/app/(dashboard)/dashboard/skills/useSkillTargets.js";
 
 const ok = (body, status = 200) => new Response(body, { status });
@@ -45,7 +46,7 @@ beforeEach(() => {
   endpoints.value = { endpoints: [], loading: false };
   state = undefined;
   rejections = [];
-  // The hook's load is fire-and-forget, so a rejected body surfaces only here.
+  // Detect any rejection escaping the fire-and-forget effect.
   priorListeners = process.listeners("unhandledRejection");
   process.removeAllListeners("unhandledRejection");
   process.on("unhandledRejection", capture);
@@ -95,26 +96,29 @@ describe("useSkillTargets key list", () => {
     expect(state.loading).toBe(true);
   });
 
-  it.each([401, 500])("ignores a %i response without reading its body", async (status) => {
+  it.each([401, 500])("reports a %i response without reading its body", async (status) => {
     const response = refused(status);
     await mount(async () => response);
     expect(response.json).not.toHaveBeenCalled();
     expect(state.keys).toEqual([]);
     expect(state.loading).toBe(false);
+    expect(state.keysFailed).toBe(true);
     expect(rejections).toEqual([]);
   });
 
-  it("settles quietly when the network fails", async () => {
+  it("reports a network failure", async () => {
     await mount(async () => { throw new TypeError("offline"); });
     expect(state.keys).toEqual([]);
     expect(state.loading).toBe(false);
+    expect(state.keysFailed).toBe(true);
     expect(rejections).toEqual([]);
   });
 
-  it.each(["null", "{}", '{"keys":"nope"}'])("treats the valid success body %s as no keys", async (body) => {
+  it.each(["null", "{}", '{"keys":"nope"}'])("reports the invalid list shape %s", async (body) => {
     await mount(async () => ok(body));
     expect(state.keys).toEqual([]);
     expect(state.loading).toBe(false);
+    expect(state.keysFailed).toBe(true);
     expect(rejections).toEqual([]);
   });
 
@@ -122,12 +126,59 @@ describe("useSkillTargets key list", () => {
     ["malformed", () => ok("<html>")],
     ["empty", () => ok("")],
     ["204", () => ok(null, 204)],
-  ])("rejects the %s success body and still clears loading", async (_name, response) => {
+  ])("handles the %s success body and still clears loading", async (_name, response) => {
     await mount(async () => response());
-    expect(rejections).toHaveLength(1);
-    expect(rejections[0].name).toBe("SyntaxError");
+    expect(rejections).toEqual([]);
     expect(state.keys).toEqual([]);
     expect(state.loading).toBe(false);
+    expect(state.keysFailed).toBe(true);
+  });
+
+  it.each([
+    null, {}, { id: 1, maskedKey: "***" }, { id: " ", maskedKey: "***" },
+    { id: "__none__", maskedKey: "***" }, { id: "bad", maskedKey: "sk-raw" },
+    { id: "bad", maskedKey: "***", name: {} }, { id: "bad", maskedKey: "***", isActive: "false" },
+  ])(
+    "fails closed for invalid rows in an otherwise usable list (%j)", async (row) => {
+      await mount(async () => ok(JSON.stringify({ keys: [{ id: "a", maskedKey: "***" }, row] })));
+      expect(rejections).toEqual([]);
+      expect(state.keys).toEqual([]);
+      expect(state.loading).toBe(false);
+      expect(state.keysFailed).toBe(true);
+    },
+  );
+
+  it("recovers from a rejected body read with masked options", async () => {
+    const fetchMock = await mount(async () => ({
+      ok: true, status: 200, json: async () => { throw new TypeError("read failed"); },
+    }));
+    expect(state.keysFailed).toBe(true);
+    const row = { id: "a", name: "Alpha", maskedKey: "***" };
+    fetchMock.mockResolvedValueOnce(ok(JSON.stringify({ keys: [{ ...row, key: "sk-raw" }] })));
+    await act(async () => state.retryKeys());
+    await flush();
+    expect(state.keysFailed).toBe(false);
+    expect(state.loading).toBe(false);
+    expect(state.keys).toStrictEqual([row]);
+    expect(rejections).toEqual([]);
+  });
+
+  it("retries only the list and distinguishes a valid empty result from failure", async () => {
+    const fetchMock = vi.fn().mockRejectedValueOnce(new Error("private detail"))
+      .mockResolvedValueOnce(ok('{"keys":[]}'));
+    vi.stubGlobal("fetch", fetchMock);
+    await act(async () => root.render(React.createElement(SkillsPage)));
+    await flush();
+    expect(host.textContent).not.toContain("private detail");
+    expect(host.querySelector('[role="alert"]')?.textContent).toContain("Could not load API keys");
+    const retry = host.querySelector('button[aria-label="Retry loading API keys"]');
+    await act(async () => retry.click());
+    await flush();
+    expect(fetchMock.mock.calls).toEqual([["/api/keys"], ["/api/keys"]]);
+    expect(host.querySelector('[role="alert"]')).toBeNull();
+    expect(host.contains(retry)).toBe(false);
+    expect(host.textContent).toContain("No active API keys");
+    expect(rejections).toEqual([]);
   });
 
   it("drops a response that arrives after unmount", async () => {

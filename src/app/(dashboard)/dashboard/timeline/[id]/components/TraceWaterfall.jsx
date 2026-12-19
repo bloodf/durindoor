@@ -91,14 +91,14 @@ export default function TraceWaterfall({ trace, events }) {
                 aria-expanded={expanded}
                 aria-controls={expanded ? detailId : undefined}
                 onClick={() => setOpen((previous) => ({ ...previous, [row.key]: !expanded }))}
-                className="grid min-h-11 w-full grid-cols-[minmax(0,9rem)_minmax(0,1fr)_auto] items-center gap-3 rounded-dd px-2 text-left text-xs outline-none hover:bg-dd-surface-2 focus-visible:shadow-dd-focus sm:grid-cols-[minmax(0,12rem)_minmax(0,1fr)_auto]"
+                className="grid min-h-dd-control w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 py-1.5 rounded-dd px-2 text-left text-xs outline-none hover:bg-dd-surface-2 focus-visible:shadow-dd-focus sm:grid-cols-[minmax(0,12rem)_minmax(0,1fr)_auto]"
               >
                 <span className="flex min-w-0 items-center gap-2">
                   <span aria-hidden="true" className="material-symbols-outlined text-[16px] leading-none text-dd-muted">{expanded ? "expand_more" : "chevron_right"}</span>
                   <span className="truncate font-mono text-dd-text">{row.label}</span>
                   <span className="shrink-0 text-dd-muted">{row.direction}</span>
                 </span>
-                <span aria-hidden="true" className="relative h-3 rounded-full bg-dd-surface-2">
+                <span aria-hidden="true" className="relative col-span-2 row-start-2 h-2 rounded-full bg-dd-surface-2 sm:col-span-1 sm:col-start-2 sm:row-start-1 sm:h-3">
                   <span
                     data-waterfall-bar=""
                     className={`absolute inset-y-0 rounded-full ${DIRECTION_FILL[row.direction] ?? DIRECTION_FILL.system}`}

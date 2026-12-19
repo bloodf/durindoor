@@ -3,6 +3,8 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Card } from "@/shared/ui/components/Card.jsx";
 import Button from "@/shared/ui/components/Button.jsx";
+import ConfirmDialog from "@/shared/ui/components/ConfirmDialog.jsx";
+import Modal from "@/shared/ui/components/Modal.jsx";
 import Input from "@/shared/ui/components/Input.jsx";
 import Select from "@/shared/ui/components/Select.jsx";
 import PageHeader from "@/shared/ui/components/PageHeader.jsx";
@@ -28,6 +30,7 @@ const OVERSCAN_ROWS = 20;
 const DEFAULT_VIEWPORT_HEIGHT = 640;
 const ALL_TAGS = "*";
 
+const LEVELS = ["all", ...CONSOLE_LEVELS];
 const LEVEL_LABELS = { all: "All", error: "Error", warn: "Warn", info: "Info", debug: "Debug" };
 
 const LEVEL_TEXT = {
@@ -80,8 +83,8 @@ function HighlightedText({ text, needle }) {
 
 function LevelChips({ value, counts, onChange }) {
   return (
-    <div role="group" aria-label="Filter by log level" className="flex flex-wrap items-center gap-1.5">
-      {["all", ...CONSOLE_LEVELS].map((level) => {
+    <div role="group" aria-label="Filter by log level" className="hidden flex-wrap items-center gap-1.5 @lg:flex">
+      {LEVELS.map((level) => {
         const active = level === value;
         return (
           <button
@@ -90,7 +93,7 @@ function LevelChips({ value, counts, onChange }) {
             aria-pressed={active}
             onClick={() => onChange(level)}
             className={[
-              "inline-flex min-h-11 min-w-11 items-center gap-1.5 rounded-full border px-2.5 font-mono text-xs outline-none transition-colors focus-visible:shadow-dd-focus",
+              "inline-flex min-h-dd-control-sm min-w-dd-control-sm items-center gap-1.5 rounded-dd border px-2 font-mono text-xs outline-none transition-colors focus-visible:shadow-dd-focus",
               active ? LEVEL_CHIP_ACTIVE[level] : "border-dd-border-subtle bg-dd-surface-2 text-dd-muted hover:border-dd-border hover:text-dd-text",
             ].join(" ")}
           >
@@ -103,7 +106,7 @@ function LevelChips({ value, counts, onChange }) {
   );
 }
 
-function LogRow({ entry, index, needle, wrap, top, onMeasure }) {
+function LogRow({ entry, index, needle, wrap, top, onMeasure, onInspect }) {
   const rowRef = useRef(null);
   useLayoutEffect(() => {
     const element = rowRef.current;
@@ -143,12 +146,14 @@ function LogRow({ entry, index, needle, wrap, top, onMeasure }) {
         ].filter(Boolean).join(" · ")
       : null;
   return (
-    <div
+    <button
+      type="button"
+      onClick={() => onInspect(entry.id)}
       data-console-row={entry.id}
       ref={rowRef}
       style={{ top }}
       className={[
-        "absolute inset-x-0 flex gap-3 px-3 font-mono text-xs leading-6",
+        "absolute inset-x-0 flex w-full cursor-pointer gap-2 px-2 text-start font-mono text-xs leading-6 hover:bg-dd-accent-soft sm:gap-3 sm:px-3",
         wrap ? "min-h-6" : "h-6 overflow-hidden",
         index % 2 === 1 ? "bg-dd-surface-2" : "",
       ].join(" ")}
@@ -168,7 +173,7 @@ function LogRow({ entry, index, needle, wrap, top, onMeasure }) {
           {moreLines.length > 0 ? <span className="shrink-0 text-dd-subtle">+{moreLines.length} lines</span> : null}
         </>
       )}
-    </div>
+    </button>
   );
 }
 
@@ -184,9 +189,12 @@ export default function ConsoleLogClient() {
   const [transport, setTransport] = useState({ state: "connecting", error: "" });
   const [lastAt, setLastAt] = useState(null);
   const [retry, setRetry] = useState(0);
+  const [inspectId, setInspectId] = useState(null);
+  const [confirmClear, setConfirmClear] = useState(false);
   const [clearing, setClearing] = useState(false);
   const [clearError, setClearError] = useState("");
   const clearPending = useRef(false);
+  const clearedByStream = useRef(false);
   const [log, setLog] = useState(EMPTY_CONSOLE_LOG);
   const [frozen, setFrozen] = useState(null);
   const [level, setLevel] = useState("all");
@@ -211,6 +219,7 @@ export default function ConsoleLogClient() {
     setLog(logRef.current);
   }, []);
   const clearLog = useCallback(() => {
+    setInspectId(null);
     applyLog(clearConsoleEntries);
     const nextId = logRef.current.nextId;
     setFrozen((prev) => prev ? { entries: [], nextId } : prev);
@@ -224,7 +233,12 @@ export default function ConsoleLogClient() {
         if (msg.type === "init") applyLog((prev) => reconcileConsoleSnapshot(prev, msg.logs));
         else if (msg.type === "line") applyLog((prev) => appendConsoleLines(prev, [msg.line]));
         else if (msg.type === "lines") applyLog((prev) => appendConsoleLines(prev, msg.lines));
-        else if (msg.type === "clear") clearLog();
+        else if (msg.type === "clear") {
+          // The server can announce a clear before DELETE resolves. Preserve
+          // any lines arriving after that notification.
+          if (clearPending.current) clearedByStream.current = true;
+          clearLog();
+        }
       },
       onSnapshot: (lines) => { setLastAt(new Date()); applyLog((prev) => reconcileConsoleSnapshot(prev, lines)); },
     });
@@ -297,6 +311,7 @@ export default function ConsoleLogClient() {
   const handleClear = async () => {
     if (clearPending.current) return;
     clearPending.current = true;
+    clearedByStream.current = false;
     setClearing(true); setClearError("");
     try {
       await api.del("/api/translator/console-logs", { defaultHeaders: false, skipSuccessBody: true, skipErrorBody: true })
@@ -304,11 +319,13 @@ export default function ConsoleLogClient() {
           throw error?.status === undefined ? error : new Error(`HTTP ${error.status}`);
         });
       transportRef.current?.invalidate();
-      clearLog();
+      if (!clearedByStream.current) clearLog();
     } catch (err) {
-      setClearError(`Console logs were not cleared: ${err.message}. Try Clear again.`);
+      setClearError(`Console logs were not cleared: ${err?.message || "Request failed"}. Try Clear again.`);
     } finally {
-      clearPending.current = false; setClearing(false);
+      clearPending.current = false;
+      setClearing(false);
+      setConfirmClear(false);
     }
   };
 
@@ -327,46 +344,87 @@ export default function ConsoleLogClient() {
   const rows = filtered.slice(start, end);
   const tagOptions = [{ value: ALL_TAGS, label: "All tags" }, ...tags.map((value) => ({ value, label: value }))];
 
+  const inspected = inspectId == null ? null : shown.entries.find((entry) => entry.id === inspectId);
+  // Reset appears only when the same normalized query used for matching is active.
+  const hasFilters = Boolean(needle || tag !== ALL_TAGS || level !== "all");
+  const resetFilters = () => {
+    setSearch("");
+    setTag(ALL_TAGS);
+    setLevel("all");
+  };
+
   return (
-    <div className="min-w-0 space-y-4 text-dd-text">
-      <PageHeader icon="terminal" title="Console Log" subtitle="Live server output" />
+    <div className="min-w-0 space-y-3 text-dd-text">
+      <PageHeader icon="terminal" title="Console Log" subtitle="Select a line to inspect the original message."
+        actions={<>
+          <StatusDot tone={paused ? "neutral" : connected ? "success" : transport.state === "unavailable" ? "danger" : "neutral"}
+            pulse={!paused && connected} label={paused ? "Paused" : transportLabels[transport.state]} />
+          {paused && newCount > 0 && (
+            <span role="status" className="dd-tnum rounded-dd bg-dd-info/10 px-2 py-1 font-mono text-xs text-dd-info">{newCount} new</span>
+          )}
+          <Button size="sm" variant="secondary" icon={paused ? "play_arrow" : "pause"} aria-pressed={paused}
+            onClick={() => (paused ? setFrozen(null) : setFrozen(log))}>{paused ? "Resume" : "Pause"}</Button>
+          {(paused || !following) && <Button size="sm" variant="ghost" icon="vertical_align_bottom" onClick={jumpToLatest}>Jump to latest</Button>}
+        </>} />
       <Card padding={false}>
-        <div className="sticky top-0 z-10 space-y-2 rounded-t-dd-lg border-b border-dd-border-subtle bg-dd-surface px-4 py-3">
-          <div className="flex flex-wrap items-center gap-2">
-            <Input size="sm" icon="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search logs" aria-label="Search console logs" className="min-w-[13rem] flex-1 font-mono" />
-            <Select size="sm" fullWidth={false} className="w-44" value={tag} onChange={setTag} options={tagOptions} aria-label="Filter by tag" />
-            <div className="ml-auto flex flex-wrap items-center gap-2">
-              <StatusDot tone={paused ? "neutral" : connected ? "success" : transport.state === "unavailable" ? "danger" : "neutral"} pulse={!paused && connected} label={paused ? "Paused" : transportLabels[transport.state]} />
-              {paused && newCount > 0 ? (
-                <span role="status" className="dd-tnum inline-flex h-7 items-center rounded-full border border-dd-info bg-dd-info/10 px-2.5 font-mono text-xs text-dd-info">{newCount} new</span>
-              ) : null}
-              <Button size="sm" variant="ghost" icon={paused ? "play_arrow" : "pause"} aria-pressed={paused} onClick={() => (paused ? setFrozen(null) : setFrozen(log))}>{paused ? "Resume" : "Pause"}</Button>
-              {paused || !following ? <Button size="sm" variant="ghost" icon="vertical_align_bottom" onClick={jumpToLatest}>Jump to latest</Button> : null}
+        {/* Size controls to the pane. Both level controls share the same filter and live counts. */}
+        <div className="@container space-y-2 border-b border-dd-border-subtle px-3 py-2.5">
+          <div className="flex min-w-0 flex-wrap items-center gap-2">
+            <div className="min-w-0 flex-1">
+              <Input size="sm" type="search" icon="search" value={search} onChange={(event) => setSearch(event.target.value)}
+                placeholder="Search logs" aria-label="Search console logs" className="font-mono" />
             </div>
+            <div className="order-last grid w-full grid-cols-2 gap-2 @lg:order-none @lg:block @lg:w-40">
+              <Select size="sm" value={tag} onChange={setTag} options={tagOptions} aria-label="Filter by tag" />
+              <Select size="sm" className="@lg:hidden" value={level} onChange={setLevel} aria-label="Filter by log level"
+                options={LEVELS.map((value) => ({ value, label: `${LEVEL_LABELS[value]} ${counts[value]}` }))} />
+            </div>
+            {hasFilters && <Button size="sm" variant="ghost" icon="restart_alt" title="Reset filters" onClick={resetFilters}>
+              <span className="sr-only @lg:not-sr-only">Reset filters</span>
+            </Button>}
+            <span role="status" className="dd-tnum ms-auto text-xs text-dd-muted" aria-label={`${total} of ${shown.entries.length} log lines`}
+              title={`Buffer keeps the latest ${CONSOLE_LOG_CONFIG.maxLines} lines`}>{total}/{shown.entries.length}</span>
           </div>
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
             <LevelChips value={level} counts={counts} onChange={setLevel} />
-            <div className="ml-auto flex flex-wrap items-center gap-2">
-              <Button size="sm" variant="ghost" icon="wrap_text" aria-pressed={wrap} onClick={() => setWrap((value) => !value)}>Wrap lines</Button>
-              <Button size="sm" variant="ghost" icon={copied === "visible" ? "check" : "content_copy"} disabled={total === 0} onClick={() => copy(visibleText(), "visible")}>{copied === "visible" ? "Copied" : "Copy visible"}</Button>
-              <Button size="sm" variant="ghost" icon="download" disabled={total === 0} onClick={() => downloadLog(`${visibleText()}\n`)}>Download .log</Button>
-              <Button size="sm" variant="ghost" icon="delete_sweep" loading={clearing} disabled={clearing} onClick={handleClear}>Clear</Button>
-              <span role="status" className="dd-tnum inline-flex h-7 items-center rounded-dd border border-dd-border-subtle bg-dd-surface-2 px-2 font-mono text-xs text-dd-muted" aria-label={`${total} of ${shown.entries.length} log lines`} title={`Buffer keeps the latest ${CONSOLE_LOG_CONFIG.maxLines} lines`}>{total}/{shown.entries.length}</span>
+            <div className="flex w-full items-center justify-between gap-1 @lg:w-auto">
+              <Button size="sm" variant={wrap ? "secondary" : "ghost"} icon="wrap_text" title="Wrap lines" aria-pressed={wrap}
+                onClick={() => setWrap((value) => !value)}><span className="sr-only @lg:not-sr-only">Wrap lines</span></Button>
+              <Button size="sm" variant="ghost" title={copied === "visible" ? "Copied" : "Copy visible lines"} icon={copied === "visible" ? "check" : "content_copy"} disabled={total === 0}
+                onClick={() => copy(visibleText(), "visible")}><span className="sr-only @lg:not-sr-only">{copied === "visible" ? "Copied" : "Copy visible"}</span></Button>
+              <Button size="sm" variant="ghost" icon="download" disabled={total === 0} title="Download filtered lines"
+                onClick={() => downloadLog(`${visibleText()}\n`)}><span className="sr-only @5xl:not-sr-only">Download .log</span></Button>
+              <Button size="sm" variant="ghost" icon="delete_sweep" loading={clearing} disabled={clearing} title="Clear all server log lines"
+                onClick={() => setConfirmClear(true)}><span className="sr-only @5xl:not-sr-only">Clear</span></Button>
             </div>
           </div>
         </div>
         {transport.error ? <div role="alert" className="flex flex-wrap items-center justify-between gap-2 border-b border-dd-border px-4 py-3 text-sm text-dd-danger"><div className="flex min-w-0 flex-1 items-start gap-2"><MotionIcon name="error" size={18} className="mt-0.5 shrink-0 text-dd-danger" /><p>Log transport unavailable. {transport.error}{lastAt ? ` Last received ${lastAt.toLocaleTimeString()}; retained logs may be stale.` : " No snapshot received."}</p></div><Button size="sm" icon="refresh" variant="secondary" onClick={() => setRetry((value) => value + 1)}>Retry log connection</Button></div> : null}
         {clearError ? <p role="alert" className="px-4 py-2 text-sm text-dd-danger">{clearError}</p> : null}
-        <div ref={viewportRef} role="log" tabIndex={0} aria-label="Console log output" aria-live="polite" onScroll={handleScroll} className="h-[calc(100vh-320px)] min-h-80 overflow-auto bg-dd-surface">
+        <div ref={viewportRef} role="log" tabIndex={0} aria-label="Console log output" aria-live="polite" onScroll={handleScroll} className="h-[calc(100dvh-16rem)] min-h-64 overflow-auto rounded-b-dd-lg bg-dd-surface">
           {total === 0 ? (
             <div className="flex h-full items-center justify-center text-[13px] text-dd-muted">{shown.entries.length === 0 ? lastAt ? "No console logs yet." : transport.state === "unavailable" ? "Console logs unavailable." : "Connecting to console logs…" : "No matching console logs."}</div>
           ) : (
             <div className="relative" style={{ height: layout.height }}>
-              {rows.map((entry, offset) => <LogRow key={entry.id} entry={entry} index={start + offset} needle={needle} wrap={wrap} top={layout.offsets[start + offset]} onMeasure={measureRow} />)}
+              {rows.map((entry, offset) => <LogRow key={entry.id} entry={entry} index={start + offset} needle={needle} wrap={wrap} top={layout.offsets[start + offset]} onMeasure={measureRow} onInspect={setInspectId} />)}
             </div>
           )}
         </div>
       </Card>
+      <Modal open={Boolean(inspected)} title="Log entry" size="lg" onClose={() => setInspectId(null)}
+        footer={<>
+          <Button size="sm" variant="secondary" icon="content_copy" onClick={() => copy(inspected.raw, `line-${inspectId}`)}>
+            {copied === `line-${inspectId}` ? "Copied" : "Copy line"}
+          </Button>
+          <Button size="sm" onClick={() => setInspectId(null)}>Close</Button>
+        </>}>
+        <pre className="max-h-[60dvh] overflow-auto whitespace-pre-wrap break-words rounded-dd bg-dd-surface-2 p-3 font-mono text-xs text-dd-text">
+          {inspected?.raw}
+        </pre>
+      </Modal>
+      <ConfirmDialog open={confirmClear} title="Clear console logs?" confirmLabel="Clear all logs"
+        message="This clears the entire server console buffer, including lines hidden by filters or pause. You cannot undo this."
+        pending={clearing} pendingLabel="Clearing…" onConfirm={handleClear} onCancel={() => setConfirmClear(false)} />
     </div>
   );
 }

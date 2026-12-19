@@ -1,6 +1,7 @@
 "use client";
 
-import { useState, useEffect, useCallback, useMemo } from "react";
+import { isString } from "@/shared/utils/typeChecks.js";
+import { useState, useEffect, useMemo } from "react";
 import {
   AreaChart,
   Area,
@@ -13,34 +14,25 @@ import {
 import PropTypes from "prop-types";
 import { Card, CardContent, CardHeader } from "@/shared/ui/components/Card.jsx";
 import Button from "@/shared/ui/components/Button.jsx";
+import Disclosure from "@/shared/ui/components/Disclosure.jsx";
 import DataTable from "@/shared/ui/components/DataTable.jsx";
 import PageHeader from "@/shared/ui/components/PageHeader.jsx";
-import SegmentedControl from "@/shared/ui/components/SegmentedControl.jsx";
-import StatCard from "@/shared/ui/components/StatCard.jsx";
+import SummaryPeriod from "../SummaryPeriod.jsx";
+import StatCard, { StatGroup } from "@/shared/ui/components/StatCard.jsx";
 import Pagination from "@/shared/ui/components/Pagination.jsx";
 import { Badge } from "@/shared/ui/components/Badge.jsx";
 import { StatusDot } from "@/shared/ui/components/StatusDot.jsx";
 import { usePagination } from "@/shared/hooks/usePagination";
 import api from "@/shared/utils/api";
 import { formatPxpipeEvent, fmtTokens, PXPIPE_REASON_LABELS as REASON_LABELS } from "./formatPxpipeEvent.js";
-import { getPxpipeStatusView, fetchPxpipeStatus } from "./pxpipeStatus.js";
+import { getPxpipeStatusView, fetchPxpipeStatus, formatPxpipeUptime } from "./pxpipeStatus.js";
 
 const ROW_OPTIONS = [10, 25, 50, 100, "all"];
+const REFRESH_TIMEOUT_MS = 15_000;
 
-const WINDOW_TABS = [
-  { value: "today", label: "Today" },
-  { value: "yesterday", label: "Yesterday" },
-  { value: "last7d", label: "7 days" },
-  { value: "last30d", label: "30 days" },
-  { value: "all", label: "All time" },
-];
 
-const fmtUptime = (ms) => {
-  if (!ms || ms <= 0) return "—";
-  const minutes = Math.floor(ms / 60000);
-  const hours = Math.floor(minutes / 60);
-  return hours > 0 ? `${hours}h${String(minutes % 60).padStart(2, "0")}m` : `${minutes}m`;
-};
+const count = (value) => Number.isFinite(value) ? value.toLocaleString() : "—";
+const tokens = (value) => Number.isFinite(value) ? fmtTokens(value) : "—";
 
 function statusDotTone(status, health) {
   const view = getPxpipeStatusView(status, health);
@@ -115,10 +107,33 @@ export default function PxpipeClient({ embedded = false }) {
   const [logs, setLogs] = useState(null);
   const [windowId, setWindowId] = useState("last7d");
   const [loading, setLoading] = useState(true);
+  const [revision, setRevision] = useState(0);
+  const [openLogs, setOpenLogs] = useState(false);
 
-  const refresh = useCallback(async () => {
+  // Preserve direct links to the transform log even when the panel starts closed.
+  useEffect(() => {
+    const syncFragment = () => setOpenLogs(window.location.hash === "#logs");
+    syncFragment();
+    window.addEventListener("hashchange", syncFragment);
+    return () => window.removeEventListener("hashchange", syncFragment);
+  }, []);
+
+  function refresh() {
     setLoading(true);
-    const [statusResult, statsResult, logsResult, healthResult] = await Promise.allSettled([
+    setRevision((current) => current + 1);
+  }
+
+  useEffect(() => {
+    // Some panel reads must remain bare requests. Discard their results if
+    // the dashboard has since moved to another refresh or been unmounted.
+    let current = true;
+    // Bound only the UI wait. A timed-out read keeps its previous data and
+    // loses the race permanently, without changing or retrying the request.
+    let timer;
+    const deadline = new Promise((_, reject) => {
+      timer = setTimeout(() => reject(new Error("PXPIPE refresh timed out")), REFRESH_TIMEOUT_MS);
+    });
+    const reads = [
       // Residual raw read: the status payload contract (the `Cache-Control: no-store`
       // probe and the `error`/`loading` shape) belongs to the neighboring
       // `pxpipeStatus.js` module, so this call keeps its own transport.
@@ -140,57 +155,74 @@ export default function PxpipeClient({ embedded = false }) {
         strictSuccessJson: true,
         parseEmptyJson: true,
       })),
-    ]);
-    if (statusResult.status === "fulfilled" && statusResult.value) setStatus(statusResult.value);
-    if (statsResult.status === "fulfilled") setStats(statsResult.value || null);
-    if (logsResult.status === "fulfilled") setLogs(logsResult.value || null);
-    if (healthResult.status === "fulfilled") setHealth(healthResult.value || null);
-    setLoading(false);
-  }, []);
+    ];
+    Promise.allSettled(reads.map((read) => Promise.race([read, deadline]))).then(([
+      statusResult, statsResult, logsResult, healthResult,
+    ]) => {
+      if (!current) return;
+      clearTimeout(timer);
+      if (statusResult.status === "fulfilled" && statusResult.value) setStatus(statusResult.value);
+      if (statsResult.status === "fulfilled") setStats(statsResult.value || null);
+      if (logsResult.status === "fulfilled") setLogs(logsResult.value || null);
+      if (healthResult.status === "fulfilled") setHealth(healthResult.value || null);
+      setLoading(false);
+    });
+    return () => {
+      current = false;
+      clearTimeout(timer);
+    };
+  }, [revision]);
 
-  useEffect(() => {
-    refresh();
-  }, [refresh]);
-
-  const recent = stats?.recent || [];
-  const events = logs?.events || [];
-  const history = usePagination({ items: recent, pageSize: 25, resetKey: windowId });
+  const recent = Array.isArray(stats?.recent) ? stats.recent.filter(Boolean) : [];
+  const events = Array.isArray(logs?.events) ? logs.events.filter(Boolean) : [];
+  const timeline = Array.isArray(stats?.timeline) ? stats.timeline.filter((point) => isString(point?.date)) : [];
+  const history = usePagination({ items: recent, pageSize: 25 });
   const eventLog = usePagination({ items: events, pageSize: 25 });
   const windowStats = stats?.windows?.[windowId];
+  const statsError = !loading && !stats;
+  const logsError = !loading && !Array.isArray(logs?.events);
   const statusView = getPxpipeStatusView(status || { loading }, health);
   const dotTone = statusDotTone(status, health);
 
   const historyColumns = useMemo(() => [
     { key: "time", label: "Time", render: (event) => event.ts ? new Date(event.ts).toLocaleString() : "—" },
     { key: "model", label: "Model", mono: true, render: (event) => event.provider ? `${event.provider}/${event.model}` : event.model || "—" },
-    { key: "original", label: "Original", align: "right", mono: true, render: (event) => event.applied ? fmtTokens(event.tokensBeforeEst) : "—" },
-    { key: "compressed", label: "Compressed", align: "right", mono: true, render: (event) => event.applied ? fmtTokens(event.tokensAfterEst) : "—" },
-    { key: "saved", label: "Saved", align: "right", mono: true, render: (event) => event.applied ? <span className="text-dd-success">{fmtTokens(event.tokensSavedEst)}</span> : "—" },
+    { key: "original", label: "Original", align: "right", mono: true, render: (event) => event.applied ? tokens(event.tokensBeforeEst) : "—" },
+    { key: "compressed", label: "Compressed", align: "right", mono: true, render: (event) => event.applied ? tokens(event.tokensAfterEst) : "—" },
+    { key: "saved", label: "Saved", align: "right", mono: true, render: (event) => event.applied ? <span className="text-dd-success">{tokens(event.tokensSavedEst)}</span> : "—" },
     { key: "percentage", label: "%", align: "right", mono: true, render: (event) => event.applied ? `${event.savedPct}%` : "—" },
     { key: "duration", label: "Duration", align: "right", mono: true, render: (event) => event.durationMs != null ? `${event.durationMs}ms` : "—" },
     { key: "status", label: "Status", render: (event) => <Badge tone={eventTone(event)} size="sm" title={event.detail || ""}>{event.applied ? "Compressed" : REASON_LABELS[event.reason] || event.reason || "Skipped"}</Badge> },
   ], []);
 
   return (
-    <div className={`min-w-0 space-y-6 text-dd-text${embedded ? "" : " p-4 sm:p-6"}`}>
+    <div className="mx-auto w-full min-w-0 max-w-7xl space-y-4 text-dd-text">
       {!embedded ? (
         <PageHeader
           icon="image"
           title="PXPIPE Dashboard"
           subtitle="Compression activity and estimated token savings."
           actions={<>
-            <a href={`${process.env.NEXT_PUBLIC_BASE_PATH || ""}/dashboard/token-saver/settings`} className="inline-flex min-h-11 items-center rounded-dd px-3 text-[13px] font-medium text-dd-accent outline-none hover:bg-dd-accent-soft focus-visible:shadow-dd-focus">Token Saver settings</a>
-            <Button variant="secondary" icon="refresh" loading={loading} onClick={refresh}>Refresh</Button>
+            <a href={`${process.env.NEXT_PUBLIC_BASE_PATH || ""}/dashboard/token-saver/settings`} className="inline-flex min-h-dd-control-sm items-center rounded-dd px-3 text-[13px] font-medium text-dd-accent outline-none hover:bg-dd-accent-soft focus-visible:shadow-dd-focus">Token Saver settings</a>
+            <Button variant="secondary" size="sm" icon="refresh" loading={loading} onClick={refresh}>Refresh</Button>
           </>}
         />
       ) : (
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <h2 className="text-xl font-semibold tracking-tight text-dd-text">PXPIPE Dashboard</h2>
-          <Button variant="secondary" icon="refresh" loading={loading} onClick={refresh}>Refresh</Button>
+          <h2 className="text-base font-semibold tracking-tight text-dd-text">PXPIPE Dashboard</h2>
+          <Button variant="secondary" size="sm" icon="refresh" loading={loading} onClick={refresh}>Refresh</Button>
         </div>
       )}
 
-      <section aria-label="PXPIPE status summary" className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
+      {(statsError || logsError) && (
+        <div role="alert" className="flex flex-wrap items-center justify-between gap-2 text-[13px] text-dd-danger">
+          <p>{statsError && "PXPIPE statistics could not be loaded. "}{logsError && "Transform events could not be loaded."}</p>
+          <Button size="sm" variant="secondary" onClick={refresh}>Retry</Button>
+        </div>
+      )}
+      <SummaryPeriod heading="Activity summary" label="Savings time window" segmented
+        value={windowId} onChange={setWindowId} />
+      <StatGroup aria-label="PXPIPE status summary">
         <SummaryCard
           icon="monitor_heart"
           label="Status"
@@ -199,114 +231,105 @@ export default function PxpipeClient({ embedded = false }) {
           sub={statusView.error || (status?.enabled ? "Enabled in pipeline" : "Disabled in pipeline")}
         />
         <SummaryCard icon="sell" label="Version" value={status?.version ? `v${status.version}` : "—"} sub="pxpipe-proxy" />
-        <SummaryCard icon="schedule" label="Uptime" value={fmtUptime(status?.uptimeMs)} sub="module loaded" />
-        <SummaryCard icon="receipt_long" label="Requests" value={windowStats ? windowStats.requests.toLocaleString() : "—"} />
-        <SummaryCard icon="compress" label="Compressed" value={windowStats ? windowStats.compressed.toLocaleString() : "—"} tone="success" />
-        <SummaryCard icon="skip_next" label="Bypassed" value={windowStats ? windowStats.bypassed.toLocaleString() : "—"} />
-      </section>
+        <SummaryCard icon="schedule" label="Uptime" value={formatPxpipeUptime(status?.uptimeMs)} sub="module loaded" />
+        <SummaryCard icon="receipt_long" label="Requests" value={count(windowStats?.requests)} />
+        <SummaryCard icon="compress" label="Compressed" value={count(windowStats?.compressed)} tone="success" />
+        <SummaryCard icon="skip_next" label="Bypassed" value={count(windowStats?.bypassed)} />
+      </StatGroup>
 
       <Card padding={false}>
-        <CardHeader
-          icon="savings"
-          title="Token savings (estimated)"
-          subtitle="PXPIPE estimates body size before and after imaging."
-          actions={<SegmentedControl options={WINDOW_TABS} value={windowId} onChange={setWindowId} size="sm" aria-label="Savings time window" />}
-        />
+        <CardHeader icon="savings" title="Token savings (estimated)" />
         <CardContent>
-          <div className="grid grid-cols-2 gap-4 text-center sm:grid-cols-4">
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
             <div>
               <p className="text-xs text-dd-muted">Original tokens</p>
-              <p className="dd-tnum text-lg font-semibold text-dd-text">{windowStats ? fmtTokens(windowStats.tokensBeforeEst) : "—"}</p>
+              <p className="dd-tnum text-lg font-semibold text-dd-text">{tokens(windowStats?.tokensBeforeEst)}</p>
             </div>
             <div>
               <p className="text-xs text-dd-muted">After PXPIPE</p>
-              <p className="dd-tnum text-lg font-semibold text-dd-text">{windowStats ? fmtTokens(windowStats.tokensAfterEst) : "—"}</p>
+              <p className="dd-tnum text-lg font-semibold text-dd-text">{tokens(windowStats?.tokensAfterEst)}</p>
             </div>
             <div>
               <p className="text-xs text-dd-muted">Saved</p>
-              <p className="dd-tnum text-lg font-semibold text-dd-success">{windowStats ? fmtTokens(windowStats.tokensSavedEst) : "—"}</p>
+              <p className="dd-tnum text-lg font-semibold text-dd-success">{tokens(windowStats?.tokensSavedEst)}</p>
             </div>
             <div>
               <p className="text-xs text-dd-muted">Reduction</p>
-              <p className="dd-tnum text-lg font-semibold text-dd-success">{windowStats ? `${windowStats.savedPct}%` : "—"}</p>
+              <p className="dd-tnum text-lg font-semibold text-dd-success">{Number.isFinite(windowStats?.savedPct) ? `${windowStats.savedPct}%` : "—"}</p>
             </div>
           </div>
           <p className="mt-3 text-xs text-dd-muted">
-            Estimates come from body size before and after imaging. Billed Usage-page values remain ground truth. Images generated: {windowStats ? windowStats.imagesGenerated.toLocaleString() : "—"} · Average compression time: {windowStats ? `${windowStats.avgCompressionMs}ms` : "—"} · Errors: {windowStats ? windowStats.errors : "—"}
+            Based on body size before and after imaging. See Usage for billing. Images: {count(windowStats?.imagesGenerated)} · Average compression time: {Number.isFinite(windowStats?.avgCompressionMs) ? `${windowStats.avgCompressionMs}ms` : "—"} · Errors: {count(windowStats?.errors)}
           </p>
         </CardContent>
       </Card>
 
-      <Card padding={false} className="min-w-0">
-        <CardHeader icon="area_chart" title="Tokens saved — last 30 days" subtitle="Daily estimated savings from PXPIPE." />
-        <CardContent>
-          {stats?.timeline?.some((point) => point.tokensSavedEst > 0) ? (
-            <>
-              <div className="h-56" role="img" aria-label="Area chart of PXPIPE tokens saved over the last 30 days">
-                <ResponsiveContainer width="100%" height="100%">
-                  <AreaChart data={stats.timeline} margin={{ top: 8, right: 8, left: 4, bottom: 0 }}>
-                    <rect width="100%" height="100%" fill="var(--dd-surface)" />
-                    <defs>
-                      <linearGradient id="pxpipeTokensFill" x1="0" y1="0" x2="0" y2="1">
-                        <stop offset="0%" stopColor="var(--dd-accent)" stopOpacity={0.14} />
-                        <stop offset="100%" stopColor="var(--dd-accent)" stopOpacity={0.02} />
-                      </linearGradient>
-                    </defs>
-                    <CartesianGrid stroke="var(--dd-border-subtle)" strokeDasharray="3 3" vertical={false} />
-                    <Area type="monotone" dataKey="tokensSavedEst" stroke="var(--dd-accent)" strokeWidth={2} fill="url(#pxpipeTokensFill)" activeDot={{ fill: "var(--dd-accent)", stroke: "var(--dd-surface)", strokeWidth: 2 }} />
-                    <XAxis dataKey="date" axisLine={false} tickLine={false} tick={{ fill: "var(--dd-text-subtle)", fontSize: 11 }} tickMargin={10} tickFormatter={(date) => date.slice(5)} />
-                    <YAxis axisLine={false} tickLine={false} tick={{ fill: "var(--dd-text-subtle)", fontSize: 11 }} tickFormatter={fmtTokens} width={52} />
-                    <Tooltip
-                      cursor={{ stroke: "var(--dd-border)" }}
-                      contentStyle={{ background: "var(--dd-surface-3)", border: "1px solid var(--dd-border)", borderRadius: "var(--dd-radius)", color: "var(--dd-text)", fontSize: 12 }}
-                      formatter={(value) => [value == null ? "No PXPIPE activity" : `${fmtTokens(value)} tokens`, "Tokens saved"]}
-                      labelFormatter={(date) => date}
-                    />
-                  </AreaChart>
-                </ResponsiveContainer>
-              </div>
-              <p className="sr-only">Tokens saved per day: {stats.timeline.map((point) => `${point.date}: ${fmtTokens(point.tokensSavedEst)} tokens`).join("; ")}</p>
-            </>
-          ) : (
-            <div className="flex min-h-32 items-center justify-center text-center text-[13px] text-dd-muted">
-              No savings recorded yet — enable PXPIPE in Token Saver and route a large Claude-format request.
+      {timeline.some((point) => point.tokensSavedEst > 0) ? (
+        <Card padding={false} className="min-w-0">
+          <CardHeader icon="area_chart" title="Estimated tokens saved · Last 30 days" />
+          <CardContent>
+            <div className="h-52" role="img" aria-label="Area chart of PXPIPE tokens saved over the last 30 days">
+              <ResponsiveContainer width="100%" height="100%">
+                <AreaChart data={timeline} margin={{ top: 8, right: 8, left: 4, bottom: 0 }}>
+                  <rect width="100%" height="100%" fill="var(--dd-surface)" />
+                  <defs>
+                    <linearGradient id="pxpipeTokensFill" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="0%" stopColor="var(--dd-accent)" stopOpacity={0.14} />
+                      <stop offset="100%" stopColor="var(--dd-accent)" stopOpacity={0.02} />
+                    </linearGradient>
+                  </defs>
+                  <CartesianGrid stroke="var(--dd-border-subtle)" strokeDasharray="3 3" vertical={false} />
+                  <Area isAnimationActive={false} type="monotone" dataKey="tokensSavedEst" stroke="var(--dd-accent)" strokeWidth={2} fill="url(#pxpipeTokensFill)" activeDot={{ fill: "var(--dd-accent)", stroke: "var(--dd-surface)", strokeWidth: 2 }} />
+                  <XAxis dataKey="date" axisLine={false} tickLine={false} tick={{ fill: "var(--dd-text-subtle)", fontSize: 11 }} tickMargin={10} tickFormatter={(date) => date.slice(5)} />
+                  <YAxis axisLine={false} tickLine={false} tick={{ fill: "var(--dd-text-subtle)", fontSize: 11 }} tickFormatter={fmtTokens} width={52} />
+                  <Tooltip
+                    cursor={{ stroke: "var(--dd-border)" }}
+                    contentStyle={{ background: "var(--dd-surface-3)", border: "1px solid var(--dd-border)", borderRadius: "var(--dd-radius)", color: "var(--dd-text)", fontSize: 12 }}
+                    formatter={(value) => [value == null ? "No PXPIPE activity" : `${fmtTokens(value)} tokens`, "Tokens saved"]}
+                    labelFormatter={(date) => date}
+                  />
+                </AreaChart>
+              </ResponsiveContainer>
             </div>
-          )}
-        </CardContent>
-      </Card>
+            <p className="sr-only">Tokens saved per day: {timeline.map((point) => `${point.date}: ${fmtTokens(point.tokensSavedEst)} tokens`).join("; ")}</p>
+          </CardContent>
+        </Card>
+      ) : !loading && !statsError && timeline.length > 0 ? (
+        <p className="text-[13px] text-dd-muted">No savings recorded in the last 30 days.</p>
+      ) : null}
 
-      <section aria-labelledby="pxpipe-history-title" className="space-y-3">
-        <div>
-          <h2 id="pxpipe-history-title" className="text-lg font-semibold text-dd-text">History</h2>
-          <p className="text-[13px] text-dd-muted">Recent PXPIPE compression decisions.</p>
-        </div>
-        <DataTable
-          columns={historyColumns}
-          rows={history.pageItems}
-          keyFn={eventKey}
-          density="compact"
-          loading={loading}
-          caption="PXPIPE compression history"
-          emptyState={{ icon: "history", title: "No PXPIPE activity yet", message: "Compression decisions appear here after requests pass through the pipeline." }}
-          pagination={{
-            page: history.page,
-            pageCount: history.totalPages,
-            total: history.totalItems,
-            rowsPerPage: history.pageSize,
-            rowsPerPageOptions: ROW_OPTIONS,
-            onPage: history.setPage,
-            onRowsPerPageChange: history.setPageSize,
-            rowsLabel: `Showing ${history.pageItems.length} of ${history.totalItems.toLocaleString()} compression events`,
-          }}
-        />
-      </section>
+      {!statsError && (
+        <section aria-labelledby="pxpipe-history-title" className="space-y-2">
+          <h2 id="pxpipe-history-title" className="text-sm font-semibold text-dd-text">History</h2>
+          <DataTable
+            columns={historyColumns}
+            rows={history.pageItems}
+            keyFn={eventKey}
+            density="compact"
+            loading={loading}
+            caption="PXPIPE compression history"
+            emptyState={{ icon: "history", title: "No PXPIPE activity yet", message: "Compression decisions appear here after requests pass through the pipeline." }}
+            pagination={{
+              page: history.page,
+              pageCount: history.totalPages,
+              total: history.totalItems,
+              rowsPerPage: history.pageSize,
+              rowsPerPageOptions: ROW_OPTIONS,
+              onPage: history.setPage,
+              onRowsPerPageChange: history.setPageSize,
+              rowsLabel: `Showing ${history.pageItems.length} of ${history.totalItems.toLocaleString()} compression events`,
+            }}
+          />
+        </section>
+      )}
 
-      <Card padding={false} id="logs">
-        <CardHeader icon="terminal" title="Transform events" subtitle="Raw events emitted by PXPIPE." />
-        <CardContent>
-          {!loading && !logs ? <div role="alert" className="space-y-2 text-dd-text"><p>Transform events could not be loaded.</p><Button variant="secondary" onClick={refresh}>Retry</Button></div> : events.length ? (
+      {!logsError && (
+        <Disclosure id="logs" icon="terminal" title="Transform events" defaultOpen={openLogs}
+          summary={loading ? "Loading…" : `${events.length} recent events`}
+          className="rounded-dd-lg border border-dd-border bg-dd-surface px-3">
+          {events.length ? (
             <>
-              <pre tabIndex={0} aria-label="PXPIPE transform events" className="min-h-11 max-h-64 overflow-auto rounded-dd bg-dd-surface-2 p-3 font-mono text-xs text-dd-text whitespace-pre-wrap" role="region">
+              <pre tabIndex={0} aria-label="PXPIPE transform events" className="min-h-dd-control-sm max-h-64 overflow-auto rounded-dd bg-dd-surface-2 p-3 font-mono text-xs text-dd-text whitespace-pre-wrap break-words" role="region">
                 {eventLog.pageItems.map(formatPxpipeEvent).join("\n")}
               </pre>
               {eventLog.totalPages > 1 ? (
@@ -325,10 +348,10 @@ export default function PxpipeClient({ embedded = false }) {
               ) : null}
             </>
           ) : (
-            <div className="flex min-h-28 items-center justify-center text-[13px] text-dd-muted">No transform events yet.</div>
+            <div className="text-[13px] text-dd-muted">{loading ? "Loading events…" : "No transform events yet."}</div>
           )}
-        </CardContent>
-      </Card>
+        </Disclosure>
+      )}
     </div>
   );
 }

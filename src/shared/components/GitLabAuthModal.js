@@ -5,7 +5,9 @@ import PropTypes from "prop-types";
 import Modal from "@/shared/ui/components/Modal";
 import Button from "@/shared/ui/components/Button";
 import Input from "@/shared/ui/components/Input";
+import Disclosure from "@/shared/ui/components/Disclosure.jsx";
 import OAuthModal from "./OAuthModal";
+import AuthMethodButton from "./AuthMethodButton.jsx";
 import { isBrowser } from "../utils/typeChecks.js";
 import api from "../utils/api.js";
 
@@ -117,57 +119,32 @@ export default function GitLabAuthModal({
 
   return (
     <Modal surfaceClassName="max-[480px]:max-h-[calc(100dvh-2rem)] max-[480px]:w-full max-[480px]:max-w-none border-dd-border bg-dd-surface shadow-dd-elevated [&>header]:bg-dd-surface-2" open={isOpen} title="Connect GitLab Duo" onClose={handleClose} size="lg">
-      <div className="flex flex-col gap-5">
+      <div className="flex flex-col gap-3">
         {!mode && (
-          <div className="flex flex-col gap-3">
-            <p className="text-[13px] text-dd-muted">
-              Choose how to authenticate with GitLab Duo:
-            </p>
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <button
-                type="button"
-                onClick={() => setMode("oauth")}
-                className="flex flex-col items-start gap-2 rounded-dd border border-dd-border bg-dd-surface-2 p-4 text-left outline-none transition-colors hover:border-dd-accent hover:bg-dd-surface-3 focus-visible:shadow-dd-focus"
-              >
-                <span className="flex size-9 items-center justify-center rounded-dd bg-dd-accent-soft text-dd-accent">
-                  <span className="material-symbols-outlined text-[20px] leading-none" aria-hidden="true">lock_open</span>
-                </span>
-                <p className="text-sm font-medium text-dd-text">OAuth app</p>
-                <p className="text-xs text-dd-muted">Use a GitLab OAuth application</p>
-              </button>
-              <button
-                type="button"
-                onClick={() => setMode("pat")}
-                className="flex flex-col items-start gap-2 rounded-dd border border-dd-border bg-dd-surface-2 p-4 text-left outline-none transition-colors hover:border-dd-accent hover:bg-dd-surface-3 focus-visible:shadow-dd-focus"
-              >
-                <span className="flex size-9 items-center justify-center rounded-dd bg-dd-accent-soft text-dd-accent">
-                  <span className="material-symbols-outlined text-[20px] leading-none" aria-hidden="true">key</span>
-                </span>
-                <p className="text-sm font-medium text-dd-text">Personal access token</p>
-                <p className="text-xs text-dd-muted">Use a GitLab PAT with api scope</p>
-              </button>
-            </div>
+          <div className="divide-y divide-dd-border-subtle">
+            {[
+              ["oauth", "lock_open", "OAuth app", "Use a GitLab application client ID."],
+              ["pat", "key", "Personal access token", "Use a token with api, read_user and ai_features scopes."],
+            ].map(([method, icon, name, description]) => (
+              <AuthMethodButton
+                key={method}
+                icon={icon}
+                title={name}
+                description={description}
+                onClick={() => setMode(method)}
+              />
+            ))}
           </div>
         )}
 
+        {mode && (
+          <Input size="sm" label="GitLab base URL" value={baseUrl} onChange={(e) => setBaseUrl(e.target.value)} placeholder={GITLAB_COM} />
+        )}
+
         {mode === "oauth" && (
-          <div className="flex flex-col gap-4">
-            <p className="text-xs text-dd-muted">
-              Create an OAuth app at{" "}
-              <a
-                href={`${baseUrl.trim() || GITLAB_COM}/-/profile/applications`}
-                target="_blank"
-                rel="noreferrer"
-                className="text-dd-accent underline outline-none focus-visible:shadow-dd-focus"
-              >
-                GitLab applications
-              </a>{" "}
-              with redirect URI{" "}
-              <code className="rounded-dd bg-dd-surface-2 px-1.5 py-0.5 font-mono text-[11px] text-dd-text">{getRedirectUri()}</code>
-            </p>
-            <Input label="GitLab base URL" value={baseUrl} onChange={(e) => setBaseUrl(e.target.value)} placeholder={GITLAB_COM} />
-            <Input label="Client ID" value={clientId} onChange={(e) => setClientId(e.target.value)} placeholder="Your OAuth application client ID" />
-            <Input
+          <div className="flex flex-col gap-3">
+            <Input size="sm" label="Client ID" value={clientId} onChange={(e) => setClientId(e.target.value)} placeholder="Your OAuth application client ID" />
+            <Input size="sm"
               label="Client secret (optional for PKCE)"
               value={clientSecret}
               onChange={(e) => setClientSecret(e.target.value)}
@@ -175,18 +152,33 @@ export default function GitLabAuthModal({
               type="password"
               autoComplete="off"
             />
+            <Disclosure title="Register an OAuth app" icon="help" summary="Redirect URI">
+              <p className="text-xs text-dd-muted">
+                In{" "}
+                <a
+                  href={`${baseUrl.trim() || GITLAB_COM}/-/profile/applications`}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="text-dd-accent underline outline-none focus-visible:shadow-dd-focus"
+                >
+                  GitLab applications
+                </a>
+                , create an app with this redirect URI.
+              </p>
+              <code className="mt-1 block select-all break-all font-mono text-xs text-dd-text">{getRedirectUri()}</code>
+            </Disclosure>
             {error && <p className="text-xs text-dd-danger" role="alert">{error}</p>}
-            <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-              <Button onClick={() => {setMode(null);setError(null);}} variant="ghost">Back</Button>
-              <Button onClick={handleOAuthStart} variant="primary" disabled={!clientId.trim()} icon="lock_open">Authorize</Button>
+            <div className="flex flex-wrap items-center justify-end gap-2">
+              <Button size="sm" onClick={() => {setMode(null);setError(null);}} variant="ghost">Back</Button>
+              <Button size="sm" onClick={handleOAuthStart} variant="primary" disabled={!clientId.trim()} icon="lock_open">Authorize</Button>
             </div>
           </div>
         )}
 
         {mode === "pat" && (
-          <div className="flex flex-col gap-4">
+          <div className="flex flex-col gap-3">
             <p className="text-xs text-dd-muted">
-              Create a PAT at{" "}
+              In{" "}
               <a
                 href={`${baseUrl.trim() || GITLAB_COM}/-/user_settings/personal_access_tokens`}
                 target="_blank"
@@ -194,13 +186,10 @@ export default function GitLabAuthModal({
                 className="text-dd-accent underline outline-none focus-visible:shadow-dd-focus"
               >
                 GitLab access tokens
-              </a>{" "}
-              with scopes: <code className="rounded-dd bg-dd-surface-2 px-1.5 py-0.5 font-mono text-[11px] text-dd-text">api</code>,{" "}
-              <code className="rounded-dd bg-dd-surface-2 px-1.5 py-0.5 font-mono text-[11px] text-dd-text">read_user</code>, and{" "}
-              <code className="rounded-dd bg-dd-surface-2 px-1.5 py-0.5 font-mono text-[11px] text-dd-text">ai_features</code>.
+              </a>
+              , select the <code>api</code>, <code>read_user</code>, and <code>ai_features</code> scopes.
             </p>
-            <Input label="GitLab base URL" value={baseUrl} onChange={(e) => setBaseUrl(e.target.value)} placeholder={GITLAB_COM} />
-            <Input
+            <Input size="sm"
               label="Personal access token"
               value={pat}
               onChange={(e) => setPat(e.target.value)}
@@ -209,9 +198,9 @@ export default function GitLabAuthModal({
               autoComplete="off"
               error={error || undefined}
             />
-            <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-              <Button onClick={() => {setMode(null);setError(null);}} variant="ghost">Back</Button>
-              <Button onClick={handlePATSubmit} variant="primary" disabled={!pat.trim() || loading} loading={loading} icon="key">Connect</Button>
+            <div className="flex flex-wrap items-center justify-end gap-2">
+              <Button size="sm" onClick={() => {setMode(null);setError(null);}} variant="ghost">Back</Button>
+              <Button size="sm" onClick={handlePATSubmit} variant="primary" disabled={!pat.trim() || loading} loading={loading} icon="key">Connect</Button>
             </div>
           </div>
         )}

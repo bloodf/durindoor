@@ -114,6 +114,44 @@ describe("MFA enrollment JSON flow", () => {
     expect(onChanged).toHaveBeenCalledWith({ mfaEnabled: true, mfaBackupCodesRemaining: 2 });
   });
 
+  it.each(["x", "1234567", "12345", "１２３４５６", "123-456", "   "])(
+    "blocks malformed setup input locally (case %#)",
+    async (value) => {
+      transport.mockResolvedValueOnce(json({ secret: SECRET }));
+      await render();
+      await beginSetup();
+      expect(modalButton("Verify and enable").disabled).toBe(true);
+      expect(alertText()).toBe("");
+
+      await fill(codeField(), value);
+      expect(codeField().value).toBe(value);
+      expect(modalButton("Verify and enable").disabled).toBe(true);
+      expect(alertText()).toBe("Enter exactly 6 digits (0–9).");
+      await submit();
+      expect(transport.mock.calls.length).toBe(1);
+      expect(onChanged).not.toHaveBeenCalled();
+    },
+  );
+
+  it("keeps spaces and leading zeros on correction and displays the enable API error", async () => {
+    transport
+      .mockResolvedValueOnce(json({ secret: SECRET }))
+      .mockResolvedValueOnce(json({ error: "Code expired" }, 400));
+    await render();
+    await beginSetup();
+    await fill(codeField(), "1234567");
+    const pasted = " 001 234 ";
+    await fill(codeField(), pasted);
+    expect(alertText()).toBe("");
+    expect(modalButton("Verify and enable").disabled).toBe(false);
+    await submit();
+    expect(JSON.parse(transport.mock.calls[1][1].body).code).toBe(pasted);
+    expect(alertText()).toBe("Code expired");
+    await fill(codeField(), "123456");
+    expect(alertText()).toBe("");
+    expect(transport).toHaveBeenCalledTimes(2);
+  });
+
   it("renders the server error for a rejected setup and keeps the wizard on the password step", async () => {
     transport.mockResolvedValueOnce(json({ error: "Invalid password" }, 401));
     await render();

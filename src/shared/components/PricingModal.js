@@ -1,15 +1,16 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { getDefaultPricing, formatCost } from "open-sse/providers/pricing.js";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { getDefaultPricing } from "open-sse/providers/pricing.js";
 import Modal from "@/shared/ui/components/Modal.jsx";
 import Button from "@/shared/ui/components/Button.jsx";
 import Input from "@/shared/ui/components/Input.jsx";
-import DataTable from "@/shared/ui/components/DataTable.jsx";
+import Pagination from "@/shared/ui/components/Pagination.jsx";
 import EmptyState from "@/shared/ui/components/EmptyState.jsx";
 import ConfirmDialog from "@/shared/ui/components/ConfirmDialog.jsx";
 import MotionIcon from "@/shared/ui/v5/motion/MotionIcon.jsx";
 import api from "@/shared/utils/api";
+import { isRecord } from "@/shared/utils/typeChecks";
 
 const PRICING_FIELDS = [
   { key: "input", label: "Input" },
@@ -19,76 +20,99 @@ const PRICING_FIELDS = [
   { key: "cache_creation", label: "Cache creation" },
 ];
 
-function PricingCell({ provider, model, field, value, onChange }) {
-  return (
-    <Input
-      type="number"
-      step="0.01"
-      min="0"
-      size="sm"
-      value={value ?? 0}
-      onChange={(event) => onChange(provider, model, field, event.target.value)}
-      aria-label={`${model} ${field} rate`}
-      className="min-w-11 text-end font-mono dd-tnum"
-    />
-  );
+// Preserve the client distinction between HTTP bodies and transport errors.
+function requestError(failure, action) {
+  const fallback = `Failed to ${action} pricing`;
+  try {
+    return (failure.body === undefined ? failure.message : failure.body.error) || fallback;
+  } catch (error) {
+    return error.message || fallback;
+  }
 }
 
+const PAGE_SIZE = 10;
+
+// A successful HTTP read can still carry a broken table. Never let a
+// malformed provider or model appear as editable zero-valued rates.
+function isRateTable(data) {
+  return isRecord(data) && Object.values(data).every((models) => isRecord(models) &&
+    Object.values(models).every((rates) => isRecord(rates) && PRICING_FIELDS.every(({ key }) =>
+      !Object.hasOwn(rates, key) || (Number.isFinite(rates[key]) && rates[key] >= 0))));
+}
+
+function invalidRate(value) {
+  return value === "" || !Number.isFinite(Number(value)) || Number(value) < 0;
+}
+
+// A new session owns its reads, drafts and confirmation on every open.
 export default function PricingModal({ isOpen, onClose, onSave }) {
+  return isOpen ? <PricingEditor onClose={onClose} onSave={onSave} /> : null;
+}
+
+function PricingEditor({ onClose, onSave }) {
+  const [query, setQuery] = useState("");
+  const [page, setPage] = useState(1);
+  const [focusDraft, setFocusDraft] = useState(null);
+  const [drafts, setDrafts] = useState(new Map());
+  const [loadFailed, setLoadFailed] = useState(false);
+  const request = useRef(null);
+  const writing = useRef(false);
   const [pricingData, setPricingData] = useState({});
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [resetOpen, setResetOpen] = useState(false);
   const [error, setError] = useState(null);
 
-  useEffect(() => {
-    if (isOpen) loadPricing();
-  }, [isOpen]);
-
-  /**
-   * A success body is parsed strictly, 204/205 included. An unreadable rejection
-   * body becomes {}, while a JSON null one stays null and fails on property access.
-   */
-  const loadPricing = async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      let data;
-      try {
-        data = await api.get("/api/pricing", {
-          defaultHeaders: false,
-          strictSuccessJson: true,
-          parseEmptyJson: true,
-          jsonParseFallback: {},
-        });
-      } catch (failure) {
-        // Only HTTP rejections carry a body; network and parse failures do not.
-        if (failure.body === undefined) throw failure;
-        setPricingData(getDefaultPricing());
-        setError(failure.body.error || "Failed to load pricing");
+  function loadPricing() {
+    const id = Symbol();
+    request.current = id;
+    api.get("/api/pricing", {
+      defaultHeaders: false,
+      strictSuccessJson: true,
+      parseEmptyJson: true,
+      jsonParseFallback: {},
+    }).then((data) => {
+      if (id !== request.current) return;
+      if (!isRateTable(data)) {
+        setPricingData({});
+        setLoadFailed(true);
+        setError("Invalid pricing data. Reload the rates to continue.");
         return;
       }
       setPricingData(data);
-    } catch (loadError) {
-      console.error("Failed to load pricing:", loadError);
+      setLoadFailed(false);
+      setPage(1);
+      setQuery("");
+    }).catch((failure) => {
+      if (id !== request.current) return;
       setPricingData(getDefaultPricing());
-      setError(loadError.message || "Failed to load pricing");
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const handlePricingChange = (provider, model, field, value) => {
-    const numValue = parseFloat(value);
-    if (Number.isNaN(numValue) || numValue < 0) return;
-    setPricingData((prev) => {
-      const next = { ...prev };
-      if (!next[provider]) next[provider] = {};
-      if (!next[provider][model]) next[provider][model] = {};
-      next[provider][model][field] = numValue;
-      return next;
+      setLoadFailed(true);
+      setError(requestError(failure, "load"));
+    }).finally(() => {
+      if (id === request.current) setLoading(false);
     });
-  };
+  }
+
+  useEffect(() => {
+    loadPricing();
+    return () => { request.current = null; };
+  }, []);
+
+  // Filtering and paging affect rendering only. Even hidden drafts must validate.
+  const rows = useMemo(() => Object.keys(pricingData).sort().flatMap((provider) =>
+    Object.keys(pricingData[provider] || {}).sort().map((model) => ({ provider, model }))
+  ), [pricingData]);
+  const search = query.trim().toLowerCase();
+  const matches = rows.filter(({ provider, model }) => `${provider} ${model}`.toLowerCase().includes(search));
+  const visible = matches.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
+  const invalid = [...drafts.values()].find(({ value }) => invalidRate(value));
+  const locked = loading || loadFailed || saving;
+  const cannotSave = locked || resetOpen || Boolean(invalid) || !rows.length;
+
+  function edit(provider, model, field, value) {
+    const key = JSON.stringify([provider, model, field]);
+    setDrafts((prev) => new Map(prev).set(key, { provider, model, field, value }));
+  }
 
   /**
    * An accepted save settles at the response headers: the unused success body is never
@@ -97,27 +121,29 @@ export default function PricingModal({ isOpen, onClose, onSave }) {
    * fails on property access. A transport failure keeps its own message.
    */
   const handleSave = async () => {
+    if (cannotSave || writing.current) return;
+    writing.current = true;
+    const id = request.current;
     setSaving(true);
     setError(null);
     try {
-      try {
-        await api.patch("/api/pricing", pricingData, {
-          skipSuccessBody: true,
-          parseEmptyJson: true,
-          jsonParseFallback: {},
-        });
-      } catch (failure) {
-        // Only HTTP rejections carry a body; network and parse failures do not.
-        if (failure.body === undefined) throw failure;
-        setError(failure.body.error || "Failed to save pricing");
-        return;
+      const payload = { ...pricingData };
+      for (const { provider, model, field, value } of drafts.values()) {
+        const models = payload[provider];
+        payload[provider] = { ...models, [model]: { ...models[model], [field]: Number(value) } };
       }
+      await api.patch("/api/pricing", payload, {
+        skipSuccessBody: true,
+        parseEmptyJson: true,
+        jsonParseFallback: {},
+      });
+      if (id !== request.current) return;
       onSave?.();
       onClose?.();
-    } catch (saveError) {
-      console.error("Failed to save pricing:", saveError);
-      setError(saveError.message || "Failed to save pricing");
+    } catch (failure) {
+      setError(requestError(failure, "save"));
     } finally {
+      writing.current = false;
       setSaving(false);
     }
   };
@@ -130,106 +156,138 @@ export default function PricingModal({ isOpen, onClose, onSave }) {
    * fails on property access. A transport failure keeps its own message.
    */
   const handleReset = async () => {
+    if (!resetOpen || locked || writing.current) return;
+    writing.current = true;
     setSaving(true);
     setError(null);
     try {
-      let payload;
-      try {
-        payload = await api.del("/api/pricing", {
-          defaultHeaders: false,
-          parseEmptyJson: true,
-          jsonParseFallback: {},
-        });
-      } catch (failure) {
-        // Only HTTP rejections carry a body; network and parse failures do not.
-        if (failure.body === undefined) throw failure;
-        setError(failure.body.error || "Failed to reset pricing");
-        setResetOpen(false);
-        return;
+      const payload = await api.del("/api/pricing", {
+        defaultHeaders: false,
+        parseEmptyJson: true,
+        jsonParseFallback: {},
+      });
+      if (payload != null && !isRateTable(payload)) {
+        setError("The reset succeeded, but the new rates could not be read. Reload to continue.");
+        setLoadFailed(true);
+        setPricingData({});
+      } else {
+        setPricingData(payload && Object.keys(payload).length ? payload : getDefaultPricing());
       }
-      setPricingData(payload && Object.keys(payload).length ? payload : getDefaultPricing());
-      setResetOpen(false);
-    } catch (resetError) {
-      console.error("Failed to reset pricing:", resetError);
-      setError(resetError.message || "Failed to reset pricing");
-      setResetOpen(false);
+      setDrafts(new Map());
+      setQuery("");
+      setPage(1);
+    } catch (failure) {
+      setError(requestError(failure, "reset"));
     } finally {
+      writing.current = false;
+      setResetOpen(false);
       setSaving(false);
     }
   };
 
-  if (!isOpen) return null;
-
-  const allProviders = Object.keys(pricingData).sort();
-  const rows = allProviders.flatMap((provider) => {
-    const models = Object.keys(pricingData[provider] || {}).sort();
-    return models.map((model) => ({ provider, model, ...pricingData[provider][model] }));
-  });
-
-  const columns = [
-    { key: "provider", label: "Provider", rowHeader: true, render: (row) => <span className="font-mono text-[13px] text-dd-text">{row.provider}</span> },
-    { key: "model", label: "Model", render: (row) => <span className="font-mono text-[13px] text-dd-text">{row.model}</span> },
-    ...PRICING_FIELDS.map((field) => ({
-      key: field.key,
-      label: field.label,
-      align: "right",
-      mono: true,
-      render: (row) => <PricingCell provider={row.provider} model={row.model} field={field.key} value={row[field.key]} onChange={handlePricingChange} />,
-    })),
-  ];
-
   return (
     <>
       <Modal
-        open={isOpen}
+        open
         onClose={onClose}
         title="Pricing Configuration"
-        size="lg"
+        size="xl"
         pending={saving}
         footer={
           <>
-            <Button variant="danger" onClick={() => setResetOpen(true)} disabled={saving} loading={saving && resetOpen}>Reset to defaults</Button>
-            <div className="ml-auto flex items-center gap-2">
-              <Button variant="ghost" onClick={onClose} disabled={saving}>Cancel</Button>
-              <Button variant="primary" onClick={handleSave} loading={saving}>Save changes</Button>
+            <Button variant="ghost" size="sm" icon="restart_alt" title="Reset to defaults" aria-label="Reset to defaults"
+              className="me-auto hover:text-dd-danger" onClick={() => setResetOpen(true)} disabled={locked || resetOpen} loading={saving && resetOpen}>
+              <span className="max-sm:sr-only">Reset to defaults</span>
+            </Button>
+            <div className="flex flex-wrap items-center justify-end gap-1.5">
+              <Button variant="ghost" size="sm" onClick={onClose} disabled={saving}>Cancel</Button>
+              <Button variant="primary" size="sm" onClick={handleSave} disabled={cannotSave} loading={saving && !resetOpen}>Save<span className="max-[420px]:sr-only"> changes</span></Button>
             </div>
           </>
         }
       >
-        <div className="flex min-w-0 flex-col gap-4">
+        <div className="flex min-w-0 flex-col gap-2">
           {error ? (
             <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-dd border border-dd-danger bg-dd-danger/10 px-3 py-2 text-[13px] text-dd-danger">
               <span className="flex items-start gap-2">
                 <MotionIcon name="error" size={16} className="mt-0.5 shrink-0" />
-                <span>{error}</span>
+                <span className="[overflow-wrap:anywhere]">{error}{loadFailed && rows.length > 0 && " · Defaults shown read-only."}</span>
               </span>
-              <Button variant="secondary" size="sm" icon="refresh" onClick={loadPricing} disabled={loading || saving}>
-                Retry
-              </Button>
+              {loadFailed && (
+                <Button variant="secondary" size="sm" icon="refresh" onClick={() => { setLoading(true); setError(null); loadPricing(); }} disabled={loading || saving}>
+                  Retry
+                </Button>
+              )}
             </div>
           ) : null}
-          <aside className="rounded-dd-lg border border-dd-border-subtle bg-dd-surface-2 px-3 py-2 text-[13px] text-dd-muted">
-            <p className="font-medium text-dd-text">Pricing rates format</p>
-            <p className="mt-1">All rates are in <strong className="text-dd-text">dollars per million tokens</strong> ($/1M tokens). Example: an input rate of <span className="font-mono text-dd-text">2.50</span> means <span className="font-mono text-dd-text">{formatCost(2.5)}</span> per 1,000,000 input tokens.</p>
-          </aside>
+          {invalid && (
+            <div role="alert" className="text-dd-danger [overflow-wrap:anywhere]">
+              Enter a number of zero or more for {invalid.provider} / {invalid.model} ({invalid.field}).
+              <Button size="sm" variant="ghost" onClick={() => {
+                setQuery("");
+                setFocusDraft(invalid);
+                setPage(1 + Math.floor(rows.findIndex((row) => row.provider === invalid.provider && row.model === invalid.model) / PAGE_SIZE));
+              }}>Show rate</Button>
+            </div>
+          )}
+          <p className="text-xs text-dd-muted">Rates in <strong className="text-dd-text">USD per million tokens</strong>. Save includes edits to hidden models.</p>
           {loading ? (
             <div role="status" aria-live="polite" className="flex min-w-0 items-center gap-2 px-3 py-6 text-xs text-dd-muted">
               <MotionIcon name="progress_activity" size={18} className="animate-spin text-dd-muted" />
               <span>Loading pricing data…</span>
             </div>
-          ) : rows.length === 0 ? (
+          ) : loadFailed && !rows.length ? null : rows.length === 0 ? (
             <EmptyState icon="payments" title="No pricing data available" message="Add a provider to configure model rates." />
           ) : (
-            <DataTable
-              framed={false}
-              columns={columns}
-              rows={rows}
-              keyFn={(row) => `${row.provider}:${row.model}`}
-              caption="Pricing rates per provider and model"
-              ariaLabel="Pricing rates per provider and model"
-              density="compact"
-              getRowLabel={(row) => `${row.provider} ${row.model}`}
-            />
+            <>
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="min-w-0 flex-1 basis-48">
+                  <Input type="search" size="sm" icon="search" aria-label="Filter by provider or model"
+                    placeholder="Filter by provider or model" value={query}
+                    onChange={(event) => { setQuery(event.target.value); setPage(1); }} />
+                </div>
+                <span role="status" className="text-xs text-dd-muted dd-tnum">{matches.length} of {rows.length} models</span>
+                {query && <Button size="sm" variant="ghost" onClick={() => { setQuery(""); setPage(1); }}>Clear filter</Button>}
+              </div>
+              {matches.length > PAGE_SIZE && (
+                <Pagination page={page} pageCount={Math.ceil(matches.length / PAGE_SIZE)} onPage={setPage} />
+              )}
+              {!matches.length && <p className="py-4 text-dd-muted">No matching models.</p>}
+              <div key={JSON.stringify([page, search])} className="max-h-[44vh] min-w-0 divide-y divide-dd-border-subtle overflow-y-auto px-1">
+                {visible.map(({ provider, model }) => (
+                  <div key={JSON.stringify([provider, model])} role="group" aria-label={`${provider} ${model}`}
+                    className="grid min-w-0 gap-2 py-2 md:grid-cols-[minmax(0,1.8fr)_repeat(5,minmax(0,1fr))] md:items-center">
+                    <div className="font-mono text-xs [overflow-wrap:anywhere]">
+                      <div className="text-dd-muted">{provider}</div>
+                      <div className="text-dd-text">{model}</div>
+                    </div>
+                    <div className="grid grid-cols-2 gap-2 sm:grid-cols-5 md:contents">
+                      {PRICING_FIELDS.map(({ key, label }) => {
+                        const draft = drafts.get(JSON.stringify([provider, model, key]));
+                        return (
+                          <label key={key} className="min-w-0 text-xs text-dd-muted">
+                            {label}
+                            <Input
+                              ref={draft && draft === focusDraft ? (node) => {
+                                if (node) {
+                                  node.focus();
+                                  setFocusDraft(null);
+                                }
+                              } : undefined}
+                              type="number" inputMode="decimal" min="0" step="any" size="sm"
+                              disabled={locked || resetOpen} aria-label={`${model} ${key} rate`}
+                              aria-invalid={draft && invalidRate(draft.value)}
+                              value={draft?.value ?? pricingData[provider][model]?.[key] ?? 0}
+                              onChange={(event) => edit(provider, model, key, event.target.value)}
+                              className="min-w-0 text-end font-mono dd-tnum" />
+                          </label>
+                        );
+                      })}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </>
           )}
         </div>
       </Modal>

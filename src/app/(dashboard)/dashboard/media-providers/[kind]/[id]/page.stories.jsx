@@ -4,13 +4,16 @@ import MediaProviderDetailPage from "./page.js";
 
 const baseRoutes = {
   "GET /api/tunnel/status": { body: {}, status: 200 },
-  "GET /api/providers": { body: { connections: [{ id: "openai-1", provider: "openai", isActive: true, testStatus: "success" }] }, status: 200 },
+  "GET /api/providers": { body: { connections: [{ id: "openai-1", provider: "openai", name: "Production", priority: 1, isActive: true, testStatus: "success" }] }, status: 200 },
+  "GET /api/settings": { body: { providerStrategies: {} } },
+  "GET /api/proxy-pools": { body: { proxyPools: [] } },
+  "GET /api/models/alias": { body: { aliases: {} } },
   "GET /api/providers/client": { body: { connections: [] }, status: 200 },
   "GET /api/models/custom": { body: { models: [] }, status: 200 },
   "POST /api/v1/embeddings": { body: { object: "list", data: [{ object: "embedding", index: 0, embedding: [0.002301, -0.019212, 0.004815, -0.031249, 0.022918] }], model: "openai/text-embedding-3-small", usage: { prompt_tokens: 9, total_tokens: 9 } }, status: 200 },
 };
 
-export default {
+const meta = {
   title: "Production/media/ProviderDetail",
   component: MediaProviderDetailPage,
   parameters: {
@@ -22,6 +25,8 @@ export default {
     },
   },
 };
+
+export default meta;
 
 // Page-level coverage:
 //   - Header, badges, ProviderLogo: covered here.

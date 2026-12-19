@@ -9,7 +9,7 @@ vi.mock("recharts", () => {
   const group = ({ children }) => React.createElement("div", null, children);
   const leaf = () => null;
   return {
-    AreaChart: group, Area: leaf, XAxis: leaf, YAxis: leaf, CartesianGrid: leaf,
+    AreaChart: ({ children }) => React.createElement("svg", null, children), Area: leaf, XAxis: leaf, YAxis: leaf, CartesianGrid: leaf,
     Tooltip: leaf, ResponsiveContainer: group, Legend: leaf, BarChart: group,
     Bar: leaf, LineChart: group, Line: leaf,
   };
@@ -121,7 +121,7 @@ afterEach(async () => {
 describe("PXPIPE dashboard JSON flows", () => {
   it("reads the four PXPIPE resources over the shared JSON client and renders the parsed payloads", async () => {
     const transport = createTransport({
-      [STATUS_URL]: () => response({ installed: true, running: true, version: "2.1.0" }),
+      [STATUS_URL]: () => response({ installed: true, running: true, version: "2.1.0", uptimeMs: 15_300 }),
       [STATS_URL]: () => response({
         timeline: [{ date: "2026-12-01", tokensSavedEst: 600 }],
         recent: [{
@@ -166,9 +166,72 @@ describe("PXPIPE dashboard JSON flows", () => {
     expect(container.textContent).not.toContain("Loading PXPIPE");
     expect(container.textContent).not.toContain("could not be refreshed");
     expect(container.textContent).toContain("4,321");
+    expect(container.textContent).toContain("Uptime 15s");
     expect(container.textContent).toContain("Healthy");
     expect(container.textContent).toContain("openai/gpt-5");
     expect(container.textContent).toContain("compressed 2 img");
+  });
+
+  it("keeps all five windows and a titled refresh action when savings stands alone", async () => {
+    const stats = windowPayload(4);
+    stats.windows.today = { ...stats.windows.last7d, tokensSavedEst: 312 };
+    const transport = createTransport({
+      [STATUS_URL]: () => response({ installed: true }),
+      [STATS_URL]: () => response(stats),
+      [LOGS_URL]: () => response({ events: [] }),
+      [HEALTH_URL]: () => response({ healthy: true }),
+    });
+    await render({ renderSections: (sections) => sections["pxpipe-savings"] });
+    await transport.release();
+    expect(container.textContent.match(/body size/g)).toHaveLength(1);
+    expect(container.textContent).toContain("Usage for billed tokens");
+    const refresh = container.querySelector('button[aria-label="Refresh PXPIPE savings"]');
+    expect(refresh.title).toBe("Refresh PXPIPE savings");
+    const picker = container.querySelector('button[aria-label="Savings time window"]');
+    await act(async () => picker.click());
+    const options = [...document.querySelectorAll('[role="option"]')];
+    expect(options.map((option) => option.firstElementChild.textContent)).toEqual(["Today", "Yesterday", "7 days", "30 days", "All time"]);
+    await act(async () => options[0].click());
+    expect(container.textContent).toContain("312");
+    expect(transport.callsFor(STATS_URL)).toHaveLength(1);
+  });
+
+  it("keeps usable rows and partial counts when optional feeds are malformed", async () => {
+    const transport = createTransport({
+      [STATUS_URL]: () => response({ running: true }),
+      [STATS_URL]: () => response({
+        windows: { last7d: { requests: 456 } },
+        recent: "invalid",
+        timeline: [null, { date: 42 }, { date: "2026-12-01", tokensSavedEst: 15 }],
+      }),
+      [LOGS_URL]: () => response({ events: [null, { ts: "invalid" }, { model: "valid-row" }] }),
+      [HEALTH_URL]: () => response({ healthy: true }),
+    });
+    await render();
+    await transport.release();
+    expect(container.textContent).toContain("456");
+    expect(container.textContent).toContain("No PXPIPE activity yet");
+    expect(container.textContent).toContain("2026-12-01: 15 tokens");
+    expect(container.querySelector("pre").textContent).toBe("valid-row skipped");
+  });
+
+  it("retains history during a refresh and marks stale rows only after failure", async () => {
+    const transport = createTransport({
+      [STATUS_URL]: () => response({ running: true }),
+      [STATS_URL]: (batch) => batch ? response(null, { status: 503 }) : response({ recent: [{ model: "saved-row" }] }),
+      [LOGS_URL]: () => response({ events: {} }),
+      [HEALTH_URL]: () => response({ healthy: true }),
+    });
+    await render({ renderSections: (sections) => sections["pxpipe-history"] });
+    await transport.release();
+    const refresh = container.querySelector('button[aria-label="Refresh PXPIPE history"]');
+    await act(async () => refresh.click());
+    expect(refresh.disabled).toBe(true);
+    expect(container.textContent).toContain("saved-row");
+    expect(container.querySelector('[role="alert"]')).toBeNull();
+    await transport.release(1);
+    expect(container.querySelector('[role="alert"]').textContent).toContain("retained measurements may be stale");
+    expect(container.textContent).toContain("saved-row");
   });
 
   it("keeps one failure label per resource and never renders the rejected payload", async () => {

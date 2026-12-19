@@ -88,13 +88,19 @@ describe("profile list read", () => {
     expect(text()).not.toContain("Loading profiles…");
   });
 
-  it("shows the empty state only for a parsed object without profiles", async () => {
-    fetch.mockImplementationOnce(async () => json({}));
+  it("shows the empty state only for an explicit empty list", async () => {
+    fetch.mockImplementationOnce(async () => json({ profiles: [] }));
     await render();
     expect(text()).toContain("No profiles yet");
   });
 
   it.each([
+    ["missing list", () => json({}), LOAD_FAILED],
+    ["non-array list", () => json({ profiles: {} }), LOAD_FAILED],
+    ["null row", () => json({ profiles: [null] }), LOAD_FAILED],
+    ["duplicate row", () => json({ profiles: [profile, profile] }), LOAD_FAILED],
+    ["invalid command", () => json({ profiles: [{ ...profile, command: {} }] }), LOAD_FAILED],
+    ["invalid context", () => json({ profiles: [{ ...profile, contextWindow: {} }] }), "Context window"],
     ["server error body", () => json({ error: "Read refused" }, 500), "Read refused"],
     ["error body without a message", () => json({}, 500), LOAD_FAILED],
     ["string error body", () => json("nope", 502), LOAD_FAILED],
@@ -111,7 +117,11 @@ describe("profile list read", () => {
     expect(alertText()).toContain(message);
     expect(text()).not.toContain("No profiles yet");
     expect(text()).not.toContain("Loading profiles…");
+    expect(button("Add profile").disabled).toBe(true);
+    await click(button("Add profile"));
+    expect(document.querySelector("form")).toBeNull();
     await click(button("Retry profiles"));
+    expect(button("Add profile").disabled).toBe(false);
     expect(alertText()).toBe("");
     expect(text()).toContain("codex -p work");
   });
@@ -213,6 +223,7 @@ describe("profile mutations", () => {
       body: JSON.stringify({ name: "work" }),
     }]);
     expect(text()).toContain("Profile deleted.");
+    expect(text()).toContain("Restart or reopen Codex manually");
     expect(text()).toContain("No profiles yet");
   });
 
@@ -227,13 +238,47 @@ describe("profile mutations", () => {
     ["network failure", () => { throw new TypeError("Failed to fetch"); }, "Failed to fetch"],
   ];
 
-  it.each(failures)("keeps the draft on a save %s and allows resubmitting", async (_label, response, message) => {
+  it("prevents accidental replacement and validates within the active form", async () => {
+    await render();
+    await click(button("Add profile"));
+    const name = inputForLabel("Profile name");
+    const model = inputForLabel("Profile model");
+    await setInputValue(name, "WORK");
+    await setInputValue(model, "p/new");
+    await submit();
+    expect(alertText()).toContain("already exists");
+    await setInputValue(name, "config");
+    await submit();
+    expect(alertText()).toContain("reserved");
+    await setInputValue(name, "new");
+    await setInputValue(model, "   ");
+    await submit();
+    expect(document.querySelector('form [role="alert"]').textContent).toContain("model ID");
+    expect(fetch).toHaveBeenCalledTimes(1);
+    await click(document.querySelector('[aria-label="Close"]'));
+    expect(alertText()).toBe("");
+    await openEdit();
+    expect(alertText()).toBe("");
+  });
+
+  it.each([
+    ...failures,
+    ["missing profile", () => json({}), SAVE_FAILED],
+    ["null profile", () => json({ profile: null }), SAVE_FAILED],
+    ["wrong name", () => json({ profile: { ...profile, name: "other" } }), SAVE_FAILED],
+    ["invalid model", () => json({ profile: { ...profile, model: {} } }), SAVE_FAILED],
+    ["empty model", () => json({ profile: { ...profile, model: "" } }), SAVE_FAILED],
+    ["explicit failure", () => json({ success: false, profile }), SAVE_FAILED],
+  ])("keeps the draft on a save %s and allows resubmitting", async (_label, response, message) => {
     await render();
     await openEdit();
     fetch.mockImplementationOnce(async () => response());
     await submit();
     expect(alertText()).toContain(message);
     expect(document.querySelector("form")).toBeTruthy();
+    expect(document.querySelectorAll('[role="alert"]')).toHaveLength(1);
+    expect(document.querySelector('form [role="alert"]')).toBeTruthy();
+    expect(text()).toContain("codex -p work");
     expect(text()).not.toContain("Profile saved.");
     expect(button("Save profile").disabled).toBe(false);
     fetch.mockImplementationOnce(async () => json({ profile }));
@@ -247,9 +292,12 @@ describe("profile mutations", () => {
     await click(document.querySelector('[aria-label="Delete profile work"]'));
     fetch.mockImplementationOnce(async () => response());
     await click(button("Delete profile"));
-    expect(text()).toContain(message);
+    expect(document.querySelector('[role="document"] [role="alert"]').textContent).toContain(message);
     expect(text()).toContain("codex -p work");
     expect(text()).not.toContain("Profile deleted.");
     expect(button("Delete profile").disabled).toBe(false);
+    await click(button("Cancel"));
+    expect(alertText()).toBe("");
+    expect(button("Retry profiles")).toBeUndefined();
   });
 });

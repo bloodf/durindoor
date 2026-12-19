@@ -105,6 +105,61 @@ const failAllReads = () => {
 };
 
 describe("mitm page reads", () => {
+  it("keeps the warning and tools visible when optional lists have invalid shapes", async () => {
+    failAllReads();
+    routes.set(PROVIDERS, json(200, { connections: {} }));
+    routes.set(KEYS, json(200, { keys: "invalid" }));
+    await mount();
+    expect(host.textContent).toContain("risk account bans");
+    expect(toolProviders("antigravity")).toEqual([]);
+    expect(serverKeys()).toEqual([]);
+  });
+
+  it("keeps valid rows and the warning when optional lists contain malformed entries", async () => {
+    failAllReads();
+    const invalid = [null, false, "bad", [], {}, { provider: 1, id: 1 }, { provider: " ", id: " " }];
+    routes.set(PROVIDERS, json(200, { connections: [...invalid, { provider: "openai-compatible-valid" }] }));
+    routes.set(KEYS, json(200, { keys: [...invalid, { id: "valid" }] }));
+
+    await mount();
+
+    expect(host.textContent).toContain("risk account bans");
+    expect(toolProviders("antigravity")).toEqual(["openai-compatible-valid"]);
+    expect(toolHasActiveProviders("antigravity")).toBe(true);
+    expect(serverKeys()).toEqual([{ id: "valid" }]);
+    expect(JSON.parse(toolCard("antigravity").dataset.apiKeys)).toEqual(serverKeys());
+  });
+
+  it("ignores late optional results from the first StrictMode effect", async () => {
+    failAllReads();
+    const first = Promise.withResolvers();
+    const stale = new Map([
+      [PROVIDERS, json(200, { connections: [{ provider: "openai-compatible-old" }] })],
+      [KEYS, json(200, { keys: [{ id: "old" }] })],
+      [ALIASES, json(200, { aliases: { old: "old" } })],
+    ]);
+    routes.set(PROVIDERS, json(200, { connections: [{ provider: "openai-compatible-new" }] }));
+    routes.set(KEYS, json(200, { keys: [{ id: "new" }] }));
+    routes.set(ALIASES, json(200, { aliases: { new: "new" } }));
+    fetchMock.mockImplementation(async (url) => {
+      if (!stale.has(url)) return routes.get(url);
+      const response = stale.get(url);
+      stale.delete(url);
+      await first.promise;
+      return response;
+    });
+
+    await act(async () => {
+      root.render(React.createElement(React.StrictMode, null, React.createElement(MitmPageClient)));
+    });
+    expect(serverKeys()).toEqual([{ id: "new" }]);
+    await act(async () => { first.resolve(); });
+
+    expect(toolProviders("antigravity")).toEqual(["openai-compatible-new"]);
+    expect(serverKeys()).toEqual([{ id: "new" }]);
+    expect(toolAliases("antigravity")).toEqual({ new: "new" });
+  });
+
   it("loads providers, keys, aliases and the cloud flag into the page", async () => {
     routes.set(PROVIDERS, json(200, {
       connections: [{ provider: "openai-compatible-node1" }, { provider: "openai-compatible-node2", isActive: false }],

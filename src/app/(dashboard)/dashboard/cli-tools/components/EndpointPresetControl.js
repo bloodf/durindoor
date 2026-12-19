@@ -1,6 +1,8 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useHydrated } from "@/shared/hooks/useHydrated.js";
+import { persistEndpointPresets, readSavedPresets } from "./BaseUrlSelect.js";
 import CliOptionSelect from "./CliOptionSelect.js";
 import Button from "@/shared/ui/components/Button.jsx";
 import IconButton from "@/shared/ui/components/IconButton.jsx";
@@ -11,7 +13,6 @@ import {
   knownKeysForSecretMatch,
   readEndpointPresets,
   resolveEndpointPresetSecret,
-  writeEndpointPresets,
 } from "./cliEndpointPresets";
 
 function presetKeyLabel(preset) {
@@ -33,12 +34,20 @@ export default function EndpointPresetControl({
   onBaseUrlChange,
   onApiKeyChange,
 }) {
-  const [presets, setPresets] = useState([]);
+  const hydrated = useHydrated();
+  const [presets, setPresets] = useState(readSavedPresets);
+  const revision = useRef(0);
+  const saving = useRef(null);
   const [selectedName, setSelectedName] = useState("");
   const [saveOpen, setSaveOpen] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
 
-  useEffect(() => { setPresets(readEndpointPresets()); }, []);
+  const [error, setError] = useState("");
+  useEffect(() => {
+    // Keep the existing legacy migration out of render.
+    readEndpointPresets();
+    return () => { revision.current += 1; };
+  }, []);
 
   const selectedPreset = useMemo(
     () => presets.find((preset) => preset.name === selectedName) || null,
@@ -47,28 +56,37 @@ export default function EndpointPresetControl({
   const options = useMemo(
     () => [
       { value: "", label: "Manual / current endpoint" },
-      ...presets.map((preset) => ({
+      ...(hydrated ? presets : []).map((preset) => ({
         value: preset.name,
         label: `${preset.name} — ${preset.baseUrl} (${presetKeyLabel(preset)})`,
       })),
     ],
-    [presets],
+    [presets, hydrated],
   );
 
   const handleSelect = async (name) => {
+    const operation = ++revision.current;
+    setError("");
     setSelectedName(name);
     const preset = presets.find((item) => item.name === name);
     if (!preset) return;
-    onBaseUrlChange(preset.baseUrl);
     const secret = await resolveEndpointPresetSecret(preset);
+    if (operation !== revision.current) return;
+    // Apply both draft fields together, and only for the latest selection.
+    onBaseUrlChange(preset.baseUrl);
     onApiKeyChange(secret);
   };
 
   const handleSaveSubmit = async (name) => {
+    if (saving.current === revision.current) return;
     const trimmedBaseUrl = (baseUrl || "").trim();
     const trimmedApiKey = (apiKey || "").trim();
     if (!trimmedBaseUrl || !trimmedApiKey) { setSaveOpen(false); return; }
-    const knownKeys = await knownKeysForSecretMatch(trimmedApiKey, apiKeys);
+    const operation = ++revision.current;
+    saving.current = operation;
+    const knownKeys = await knownKeysForSecretMatch(trimmedApiKey, apiKeys)
+      .finally(() => { if (saving.current === operation) saving.current = null; });
+    if (operation !== revision.current) return;
     const nextPreset = buildEndpointPreset(
       { name: name.trim(), baseUrl: trimmedBaseUrl, apiKey: trimmedApiKey },
       knownKeys,
@@ -76,19 +94,28 @@ export default function EndpointPresetControl({
     if (!nextPreset) { setSaveOpen(false); return; }
     const nextPresets = [...presets.filter((preset) => preset.name !== nextPreset.name), nextPreset]
       .sort((a, b) => a.name.localeCompare(b.name));
+    setSaveOpen(false);
+    if (!persistEndpointPresets(nextPresets)) {
+      setError("Couldn’t save this preset in this browser.");
+      return;
+    }
+    setError("");
     setPresets(nextPresets);
     setSelectedName(nextPreset.name);
-    writeEndpointPresets(nextPresets);
-    setSaveOpen(false);
   };
 
   const handleDelete = () => {
     if (!selectedPreset) return;
+    revision.current += 1;
     const nextPresets = presets.filter((preset) => preset.name !== selectedPreset.name);
+    setConfirmDelete(false);
+    if (!persistEndpointPresets(nextPresets)) {
+      setError("Couldn’t delete this preset in this browser.");
+      return;
+    }
+    setError("");
     setPresets(nextPresets);
     setSelectedName("");
-    writeEndpointPresets(nextPresets);
-    setConfirmDelete(false);
   };
 
   const canSave = Boolean(baseUrl && apiKey);
@@ -108,6 +135,7 @@ export default function EndpointPresetControl({
       {selectedPreset ? (
         <IconButton icon="delete" label={`Delete preset ${selectedPreset.name}`} size="sm" onClick={() => setConfirmDelete(true)} />
       ) : null}
+      {error && <span role="alert" className="w-full text-xs text-dd-danger">{error}</span>}
       <PromptDialog
         open={saveOpen}
         title="Save preset"
@@ -115,7 +143,7 @@ export default function EndpointPresetControl({
         defaultValue={selectedPreset?.name || defaultPresetName((baseUrl || "").trim())}
         submitLabel="Save preset"
         onSubmit={handleSaveSubmit}
-        onCancel={() => setSaveOpen(false)}
+        onCancel={() => { revision.current += 1; setSaveOpen(false); }}
       />
       <ConfirmDialog open={confirmDelete} title={`Delete preset "${selectedPreset?.name || ""}"?`} message="This removes the saved endpoint from this browser." confirmLabel="Delete" tone="danger" onConfirm={handleDelete} onCancel={() => setConfirmDelete(false)} />
     </div>

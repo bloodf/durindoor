@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import fs from "node:fs";
 import { APP_CONFIG } from "@/shared/constants/config";
 import { getDataDir } from "@/lib/dataDir";
+import { getActiveEngine, getAdapterSync } from "@/lib/db/driver.js";
 import { DATA_FILE } from "@/lib/db/paths";
 import { getActiveRequests, getRecentLogs } from "@/lib/db/index.js";
 import { getMonitoringUsage } from "@/lib/db/repos/monitoringUsageRepo.js";
@@ -38,19 +39,32 @@ export async function GET() {
     generatedAt: new Date().toISOString(),
     latencyMs: Date.now() - startedAt,
     version: APP_CONFIG?.version || "unknown",
-    runtime,
+    runtime: { ...runtime, ...collectStorage() },
     activity: { today: usage.today, successRate: usage.successRate, recent },
     health: usage.health,
   });
 }
 
-/** Runtime status: DB file, data dir, and requests currently in flight. */
+function collectStorage() {
+  const storage = { dbEngine: null, dbPath: "", dbSizeBytes: 0, dbSizeLabel: "-" };
+  try {
+    // Wait for existing reads above. The selector defaults to SQLite before an adapter is ready.
+    getAdapterSync();
+    const engine = getActiveEngine();
+    if (engine === "postgres" || engine === "sqlite") storage.dbEngine = engine;
+    if (engine === "sqlite") {
+      storage.dbPath = DATA_FILE;
+      storage.dbSizeBytes = fs.statSync(DATA_FILE).size;
+      storage.dbSizeLabel = formatBytes(storage.dbSizeBytes);
+    }
+  } catch { /* adapter or local file unavailable */ }
+  return storage;
+}
+
+/** Runtime status and requests currently in flight. */
 async function collectRuntime() {
   const out = {
     dataDir: "",
-    dbPath: "",
-    dbSizeBytes: 0,
-    dbSizeLabel: "-",
     activeRequests: 0,
     activeDetail: [],
     pending: 0,
@@ -67,10 +81,7 @@ async function collectRuntime() {
 
   try {
     out.dataDir = getDataDir();
-    out.dbPath = DATA_FILE;
-    out.dbSizeBytes = fs.statSync(DATA_FILE).size;
-    out.dbSizeLabel = formatBytes(out.dbSizeBytes);
-  } catch { /* db file may not exist yet */ }
+  } catch { /* data directory unavailable */ }
 
   try {
     // getActiveRequests() returns { activeRequests, activeSessions,

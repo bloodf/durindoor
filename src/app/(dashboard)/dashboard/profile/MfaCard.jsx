@@ -52,6 +52,9 @@ export default function MfaCard({ mfaEnabled, mfaBackupCodesRemaining, onChanged
   const [error, setError] = useState("");
   const [pending, setPending] = useState(false);
 
+  // Ignore spacing only for setup validation. Send the original code unchanged.
+  const validSetupCode = step === STEP_VERIFY && /^[0-9]{6}$/.test(code.replace(/\s/g, ""));
+
   function closeWizard() {
     setWizardOpen(false);
     setStep(STEP_PASSWORD);
@@ -88,6 +91,7 @@ export default function MfaCard({ mfaEnabled, mfaBackupCodesRemaining, onChanged
 
   async function handleVerifyAndEnable(e) {
     e.preventDefault();
+    if (pending || !validSetupCode) return;
     setPending(true);
     setError("");
     try {
@@ -220,12 +224,13 @@ export default function MfaCard({ mfaEnabled, mfaBackupCodesRemaining, onChanged
               label="6-digit code"
               placeholder="000000"
               value={code}
-              onChange={(e) => setCode(e.target.value)}
-              error={error || undefined}
+              disabled={pending}
+              onChange={(e) => { setCode(e.target.value); setError(""); }}
+              error={code && !validSetupCode ? "Enter exactly 6 digits (0–9)." : error || undefined}
               required
               autoFocus
             />
-            <Button type="submit" variant="primary" loading={pending} disabled={!code}>Verify and enable</Button>
+            <Button type="submit" variant="primary" loading={pending} disabled={!validSetupCode}>Verify and enable</Button>
           </form>
         ) : null}
 

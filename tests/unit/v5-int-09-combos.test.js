@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import React, { act } from "react";
 import { createRoot } from "react-dom/client";
+import { fireEvent, within } from "@testing-library/dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import CombosPage from "../../src/app/(dashboard)/dashboard/combos/page.js";
 
@@ -12,13 +13,13 @@ const flush = () => new Promise((resolve) => setTimeout(resolve, 40));
 const click = async (el) => { expect(el).toBeTruthy(); await act(async () => { el.click(); await flush(); }); };
 const button = (name) => [...document.querySelectorAll("button")].find((el) => el.textContent.includes(name));
 const render = async () => { await act(async () => { root.render(React.createElement(CombosPage)); await flush(); }); };
-function mockFetch({ reject = false, empty = false } = {}) {
+function mockFetch({ reject = false, empty = false, inventory = [combo] } = {}) {
   return vi.fn(async (url, options) => {
     if (options?.method === "PUT" && reject) return failure("Rejected");
-    if (url === "/api/combos") return ok({ combos: empty ? [] : [combo] });
+    if (url === "/api/combos") return ok({ combos: empty ? [] : inventory });
     if (url === "/api/providers") return ok({ connections: [{ id: "conn", provider: "openai", name: "Account", isActive: true }] });
     if (url === "/api/connection-groups") return ok({ groups: [] });
-    if (url === "/api/usage/combos") return ok({ rows: [] });
+    if (String(url).startsWith("/api/usage/combos")) return ok({ rows: [] });
     return ok();
   });
 }
@@ -26,6 +27,43 @@ beforeEach(() => { globalThis.IS_REACT_ACT_ENVIRONMENT = true; document.document
 afterEach(async () => { await act(async () => root.unmount()); host.remove(); delete document.documentElement.dataset.ui; vi.unstubAllGlobals(); });
 
 describe("combos", () => {
+  it("filters on any member and scopes bulk actions to the results", async () => {
+    vi.stubGlobal("fetch", mockFetch({ inventory: [combo, { id: "two", name: "backup", models: ["openai/a", "google/second"] }] }));
+    await render();
+    const ui = within(host);
+    const search = ui.getByRole("searchbox");
+    await click(ui.getByRole("checkbox", { name: "Select primary" }));
+    await act(async () => fireEvent.input(search, { target: { value: " SECOND " } }));
+    expect(ui.queryByText("primary")).toBeNull();
+    expect(ui.getByText("backup")).toBeTruthy();
+    expect(ui.queryByRole("button", { name: "Delete (1)" })).toBeNull();
+    await click(ui.getByRole("checkbox", { name: "Select all (1)" }));
+    await click(ui.getByRole("button", { name: "Delete (1)" }));
+    await click(within(document.querySelector("dialog")).getByRole("button", { name: "Delete" }));
+    expect(fetch.mock.calls.filter(([, options]) => options?.method === "DELETE").map(([url]) => url)).toEqual(["/api/combos/two"]);
+    await click(ui.getByRole("button", { name: "Clear search" }));
+    expect(ui.getByText("primary")).toBeTruthy();
+    expect(ui.getByRole("checkbox", { name: "Select primary" }).checked).toBe(false);
+  });
+  it("loads group and provider options once, reveals details on demand and skips unchanged timeouts", async () => {
+    vi.stubGlobal("fetch", mockFetch());
+    await render();
+    for (const route of ["/api/providers", "/api/connection-groups"]) {
+      expect(fetch.mock.calls.filter(([url]) => url === route)).toHaveLength(1);
+    }
+    const details = host.querySelector('[aria-label="Details for primary"]');
+    expect(details.getAttribute("aria-expanded")).toBe("false");
+    expect(host.querySelector('[aria-label="Model members"]')).toBeNull();
+    await click(details);
+    expect(details.getAttribute("aria-expanded")).toBe("true");
+    expect(host.querySelector('[aria-label="Model members"]').textContent).toContain("openai/a");
+    const input = host.querySelector('[aria-label="Timeout for primary"]');
+    await act(async () => fireEvent.input(input, { target: { value: "00" } }));
+    await act(async () => fireEvent.keyDown(input, { key: "Enter" }));
+    await click(details);
+    expect(details.getAttribute("aria-expanded")).toBe("false");
+    expect(fetch.mock.calls.filter(([, options]) => options?.method === "PATCH")).toHaveLength(0);
+  });
   it("sends the same strategy PATCH", async () => {
     vi.stubGlobal("fetch", mockFetch()); await render();
     await click(host.querySelector('[aria-label="Strategy for primary"]'));
@@ -62,6 +100,7 @@ describe("retained drafts", () => {
   });
   it("retains a rejected clear and retries the same allow-list", async () => {
     vi.stubGlobal("fetch", mockFetch({ reject: true })); await render();
+    await click(host.querySelector('[aria-label="Details for primary"]'));
     await click(button("Clear (unrestrict)"));
     expect(host.textContent).toContain("Your change is retained for retry");
     await click(button("Retry"));
@@ -78,6 +117,7 @@ describe("strategy queue", () => {
     const writes = [];
     const fallback = mockFetch();
     vi.stubGlobal("fetch", vi.fn(async (url, options) => {
+      if (String(url).startsWith("/api/usage/combos")) return ok({ rows: [] });
       if (url === "/api/combos" && !options?.method) return ok({ combos: [combo, { ...combo, id: "two", name: "secondary" }] });
       if (url === "/api/settings" && !options?.method && ++settingsReads === 2) {
         await new Promise((resolve) => { releaseRead = resolve; });
@@ -111,6 +151,7 @@ describe("strategy queue", () => {
     const writes = [];
     const fallback = mockFetch();
     vi.stubGlobal("fetch", vi.fn(async (url, options) => {
+      if (String(url).startsWith("/api/usage/combos")) return ok({ rows: [] });
       if (url === "/api/combos") return ok({ combos: [combo, { ...combo, id: "two", name: "secondary" }] });
       if (options?.method === "PATCH") {
         writes.push(JSON.parse(options.body));

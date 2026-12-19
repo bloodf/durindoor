@@ -1,10 +1,11 @@
 // @vitest-environment happy-dom
 import React, { act } from "react";
+import { loadModelAliases } from "@/shared/utils/modelAliases";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import DeepSeekTuiToolCard from "@/app/(dashboard)/dashboard/cli-tools/components/DeepSeekTuiToolCard.js";
 
-vi.mock("@/shared/utils/modelAliases", () => ({ loadModelAliases: (set) => set({}) }));
+vi.mock("@/shared/utils/modelAliases", () => ({ loadModelAliases: vi.fn((set) => set({})) }));
 vi.mock("@/shared/components", () => ({ ModelSelectModal: () => null, ManualConfigModal: () => null }));
 vi.mock("next/image", () => ({ default: () => null }));
 vi.mock("@/app/(dashboard)/dashboard/cli-tools/components/BaseUrlSelect", () => ({ default: () => null }));
@@ -18,7 +19,9 @@ const response = (body, init = {}) => new Response(body, init);
 const button = (label) => [...host.querySelectorAll("button")].find((item) => item.textContent.includes(label));
 async function click(label) { await act(async () => button(label).click()); }
 async function render(initialStatus = status) {
-  host = document.createElement("div"); document.body.append(host); root = createRoot(host);
+  if (!root) {
+    host = document.createElement("div"); document.body.append(host); root = createRoot(host);
+  }
   await act(async () => root.render(React.createElement(DeepSeekTuiToolCard, {
     tool: { name: "DeepSeek", description: "" }, isExpanded: true, initialStatus,
     onToggle: () => {}, apiKeys: [], activeProviders: [],
@@ -86,4 +89,15 @@ describe("DeepSeek dashboard JSON flows", () => {
     expect(host.textContent).toContain("DeepSeek TUI not detected locally");
     expect(host.textContent).not.toContain("Checking DeepSeek TUI...");
   });
+});
+
+it("loads aliases once and keeps a cleared model through a later status update", async () => {
+  loadModelAliases.mockClear();
+  fetch.mockResolvedValueOnce(response(JSON.stringify(status)));
+  await render(null);
+  await act(async () => host.querySelector('[aria-label="Clear model"]').click());
+  await render({ ...status });
+  expect(host.querySelector('input[aria-label="Model ID"]').value).toBe("");
+  expect(button("Apply").disabled).toBe(true);
+  expect(loadModelAliases).toHaveBeenCalledTimes(1);
 });

@@ -3,9 +3,12 @@
 import { requestSettings } from "@/store/settingsStore";
 
 import { useParams, notFound, useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import Image from "next/image";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { Card } from "@/shared/ui/components/Card.jsx";
+import Disclosure from "@/shared/ui/components/Disclosure.jsx";
+import { updateComboStrategy } from "@/shared/utils/comboStrategy";
 import Button from "@/shared/ui/components/Button.jsx";
 import IconButton from "@/shared/ui/components/IconButton.jsx";
 import Input from "@/shared/ui/components/Input.jsx";
@@ -56,9 +59,21 @@ function getListingHref(kind) {
   return `/dashboard/media-providers/${kind}`;
 }
 
+// Start only on Run.
+function startPreviewTimer() {
+  const start = performance.now();
+  return () => Math.round(performance.now() - start);
+}
+
 export default function ComboDetailPage() {
   const { id } = useParams();
+  return <ComboEditor key={id} id={id} />;
+}
+
+function ComboEditor({ id }) {
   const router = useRouter();
+  const generation = useRef(null);
+  const [saving, setSaving] = useState(false);
   const [combo, setCombo] = useState(null);
   const [loading, setLoading] = useState(true);
   const [name, setName] = useState("");
@@ -69,6 +84,9 @@ export default function ComboDetailPage() {
   const [logs, setLogs] = useState([]);
   const [testing, setTesting] = useState(false);
   const [testResult, setTestResult] = useState(null);
+  useEffect(() => () => {
+    if (testResult?.blobUrl) URL.revokeObjectURL(testResult.blobUrl);
+  }, [testResult]);
   const [testError, setTestError] = useState("");
   const [apiKey, setApiKey] = useState("");
   const [connections, setConnections] = useState([]);
@@ -80,32 +98,39 @@ export default function ComboDetailPage() {
   // Raw reads on purpose: every status arrives first, then bodies parse one at a
   // time in this order, so a late malformed body keeps what is already shown.
   // The shared client parses eagerly and would change that.
-  const fetchAll = async () => {
-    try {
-      const [comboRes, settingsRes, logsRes, connsRes, aliasesRes] = await Promise.all([
+  const fetchAll = useCallback(() => {
+    const read = Symbol();
+    generation.current = read;
+    return Promise.all([
       fetch(`/api/combos/${id}`, { cache: "no-store" }),
       requestSettings({ cache: "no-store" }),
       fetch("/api/usage/logs", { cache: "no-store" }),
       fetch("/api/providers", { cache: "no-store" }),
-      fetch("/api/models/alias", { cache: "no-store" })]
-      );
-      if (aliasesRes.ok) setModelAliases((await aliasesRes.json()).aliases || {});
-      if (connsRes.ok) setConnections(filterActiveConnections((await connsRes.json()).connections));
-      if (!comboRes.ok) {setCombo(null);setLoading(false);return;}
+      fetch("/api/models/alias", { cache: "no-store" }),
+    ]).then(async ([comboRes, settingsRes, logsRes, connsRes, aliasesRes]) => {
+      const aliases = aliasesRes.ok ? (await aliasesRes.json()).aliases : {};
+      const connections = connsRes.ok ? (await connsRes.json()).connections : [];
+      if (read !== generation.current) return;
+      setModelAliases(aliases || {});
+      setConnections(filterActiveConnections(connections));
+      if (!comboRes.ok) {setCombo(null);return;}
       const c = await comboRes.json();
+      if (read !== generation.current) return;
       setCombo(c);
       setName(c.name);
       setProviders(c.models || []);
       const s = settingsRes.ok ? await settingsRes.json() : {};
+      if (read !== generation.current) return;
       setRoundRobin(s.comboStrategies?.[c.name]?.fallbackStrategy === "round-robin");
       const allLogs = logsRes.ok ? await logsRes.json() : [];
+      if (read !== generation.current) return;
       setLogs(allLogs.filter((l) => isString(l) && l.includes(c.name)).slice(0, 50));
-    } catch {/* noop */}
-    setLoading(false);
-  };
+    }).catch(() => {}).finally(() => {
+      if (read === generation.current) setLoading(false);
+    });
+  }, [id]);
 
-  // eslint-disable-next-line react-hooks/set-state-in-effect
-  useEffect(() => {fetchAll();}, [id]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { fetchAll(); return () => { generation.current = null; }; }, [fetchAll]);
 
   const validateName = (v) => {
     if (!v.trim()) {setNameError("Name is required");return false;}
@@ -144,30 +169,42 @@ export default function ComboDetailPage() {
   const handleSaveName = async () => {
     if (!validateName(name)) return;
     if (name === combo.name) return;
-    const ok = await saveCombo({ name });
-    if (ok) await fetchAll();
+    setSaving(true);
+    try {
+      if (await saveCombo({ name })) await fetchAll();
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  // Commit the visible order only after acknowledgement. A failed move can be retried.
+  const saveOrder = async (next) => {
+    if (saving) return;
+    setSaving(true);
+    try {
+      if (await saveCombo({ models: next })) setProviders(next);
+    } finally {
+      setSaving(false);
+    }
   };
 
   const handleAddModel = async (model) => {
     const value = model?.value || model;
     if (!value || providers.includes(value)) return;
     const next = [...providers, value];
-    setProviders(next);
-    await saveCombo({ models: next });
+    await saveOrder(next);
   };
 
   const handleDeselectModel = async (model) => {
     const value = model?.value || model;
     if (!value || !providers.includes(value)) return;
     const next = providers.filter((p) => p !== value);
-    setProviders(next);
-    await saveCombo({ models: next });
+    await saveOrder(next);
   };
 
   const handleRemoveProvider = async (idx) => {
     const next = providers.filter((_, i) => i !== idx);
-    setProviders(next);
-    await saveCombo({ models: next });
+    await saveOrder(next);
   };
 
   const handleMove = async (idx, dir) => {
@@ -175,22 +212,31 @@ export default function ComboDetailPage() {
     const swap = idx + dir;
     if (swap < 0 || swap >= next.length) return;
     [next[idx], next[swap]] = [next[swap], next[idx]];
-    setProviders(next);
-    await saveCombo({ models: next });
+    await saveOrder(next);
   };
 
   const handleToggleRoundRobin = async (enabled) => {
-    setRoundRobin(enabled);
-    const settingsRes = await requestSettings({ cache: "no-store" });
-    const s = settingsRes.ok ? await settingsRes.json() : {};
-    const updated = { ...(s.comboStrategies || {}) };
-    if (enabled) updated[combo.name] = { fallbackStrategy: "round-robin" };else
-    updated[combo.name] = null;
-    await requestSettings({
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ comboStrategies: updated })
-    });
+    setSaving(true);
+    try {
+      const response = await requestSettings({ cache: "no-store" });
+      if (!response.ok) throw new Error();
+      const settings = await response.json();
+      const strategies = updateComboStrategy(settings.comboStrategies || {}, combo.name, {
+        fallbackStrategy: enabled ? "round-robin" : "inherit",
+      });
+      const saved = await requestSettings({
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ comboStrategies: { [combo.name]: strategies[combo.name] } }),
+      });
+      if (!saved.ok) throw new Error();
+      setRoundRobin(enabled);
+      setSaveError("");
+    } catch {
+      setSaveError("Could not update round robin. Try again.");
+    } finally {
+      setSaving(false);
+    }
   };
 
   const handleDelete = async () => {
@@ -223,16 +269,14 @@ export default function ComboDetailPage() {
     setTesting(true);
     setTestResult(null);
     setTestError("");
-    if (testResult?.audioUrl) {try {URL.revokeObjectURL(testResult.audioUrl);} catch {}}
-    if (testResult?.imageUrl?.startsWith("blob:")) {try {URL.revokeObjectURL(testResult.imageUrl);} catch {}}
-    const start = Date.now();
+    const elapsed = startPreviewTimer();
     try {
       const path = EXAMPLE_PATHS[combo.kind];
       const body = EXAMPLE_BODIES[combo.kind](combo.name);
       const headers = { "Content-Type": "application/json" };
       if (apiKey) headers["Authorization"] = `Bearer ${apiKey}`;
       const res = await fetch(`/api${path}`, { method: "POST", headers, body: JSON.stringify(body) });
-      const latencyMs = Date.now() - start;
+      const latencyMs = elapsed();
       if (!res.ok) {
         const d = await res.json().catch(() => ({}));
         setTestError(d?.error?.message || d?.error || `HTTP ${res.status}`);
@@ -243,13 +287,15 @@ export default function ComboDetailPage() {
       // Binary image
       if (ctype.startsWith("image/")) {
         const blob = await res.blob();
-        setTestResult({ imageUrl: URL.createObjectURL(blob), latencyMs });
+        const blobUrl = URL.createObjectURL(blob);
+        setTestResult({ imageUrl: blobUrl, blobUrl, latencyMs });
         return;
       }
       // Binary audio
       if (ctype.startsWith("audio/") || ctype === "application/octet-stream") {
         const blob = await res.blob();
-        setTestResult({ audioUrl: URL.createObjectURL(blob), latencyMs });
+        const blobUrl = URL.createObjectURL(blob);
+        setTestResult({ audioUrl: blobUrl, blobUrl, latencyMs });
         return;
       }
       // JSON — could be image (data[0].b64_json/url) or generic
@@ -261,8 +307,9 @@ export default function ComboDetailPage() {
       setTestResult({ json: JSON.stringify(maskB64(data), null, 2), imageUrl, latencyMs });
     } catch (e) {
       setTestError(e.message || "Network error");
+    } finally {
+      setTesting(false);
     }
-    setTesting(false);
   };
 
   // Mask large b64_json strings to keep JSON view readable
@@ -285,47 +332,51 @@ export default function ComboDetailPage() {
   const examplePath = EXAMPLE_PATHS[combo.kind];
   const exampleBody = combo.kind && EXAMPLE_BODIES[combo.kind] ? EXAMPLE_BODIES[combo.kind](combo.name) : null;
   const curlExample = examplePath ?
-  `curl -X POST http://localhost:20128${examplePath} \\\n  -H "Content-Type: application/json" \\\n  -H "Authorization: Bearer ${apiKey || "YOUR_KEY"}" \\\n  -d '${JSON.stringify(exampleBody)}'` :
+  `curl -X POST ${window.location.origin}${examplePath} \\\n  -H "Content-Type: application/json" \\\n  -H "Authorization: Bearer YOUR_KEY" \\\n  -d '${JSON.stringify(exampleBody)}'` :
   "";
   const backHref = getListingHref(combo.kind);
 
   return (
-    <div className="mx-auto flex w-full max-w-7xl min-w-0 flex-col gap-6 text-dd-text">
+    <div className="mx-auto flex w-full max-w-7xl min-w-0 flex-col gap-3 text-dd-text">
       {deleteError && <p role="alert" className="rounded-dd border border-dd-danger/30 bg-dd-danger/10 px-4 py-3 text-[13px] text-dd-danger">{deleteError}</p>}
       {saveError && <p role="alert" className="rounded-dd border border-dd-danger/30 bg-dd-danger/10 px-4 py-3 text-[13px] text-dd-danger">{saveError}</p>}
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex min-w-0 items-center gap-3">
           <Link href={backHref} aria-label={`Back to ${kindLabel} providers`} className="flex min-h-11 min-w-11 items-center justify-center rounded-dd text-dd-muted outline-none hover:text-dd-accent focus-visible:shadow-dd-focus"><span aria-hidden="true" className="material-symbols-outlined">arrow_back</span></Link>
           <span aria-hidden="true" className="flex size-11 items-center justify-center rounded-dd bg-dd-accent-soft text-dd-accent"><span aria-hidden="true" className="material-symbols-outlined">layers</span></span>
-          <div className="min-w-0"><p className="text-xs text-dd-muted">{kindLabel} Combo</p><code className="block truncate text-lg font-semibold text-dd-text">{combo.name}</code></div>
+          <div className="min-w-0"><p className="text-xs text-dd-muted">{kindLabel} Combo</p><code className="block truncate text-base font-semibold text-dd-text">{combo.name}</code></div>
         </div>
-        <Button variant="danger" icon="delete" onClick={() => setShowDeleteConfirm(true)}>Delete</Button>
+        <Button disabled={saving} size="sm" variant="danger" icon="delete" onClick={() => setShowDeleteConfirm(true)}>Delete</Button>
       </div>
 
       <Card>
-        <h2 className="mb-3 text-lg font-semibold text-dd-text">Settings</h2>
-        <div className="flex flex-col gap-4">
+        <div className="grid min-w-0 items-center gap-3 lg:grid-cols-2">
           <div>
-            <Input label="Combo Name" value={name} onChange={(e) => {setName(e.target.value);validateName(e.target.value);}} onBlur={handleSaveName} error={nameError} />
-            <p className="mt-1 text-[11px] text-dd-subtle">Only letters, numbers, -, _ and .</p>
+            <Input label="Combo Name" value={name} onChange={(e) => {setName(e.target.value);validateName(e.target.value);}} disabled={saving} error={nameError} />
+            {name !== combo.name && (
+              <div className="mt-1 flex flex-wrap gap-1">
+                <Button size="sm" variant="primary" disabled={saving || !!nameError} onClick={handleSaveName}>Save name</Button>
+                <Button size="sm" variant="ghost" disabled={saving} onClick={() => { setName(combo.name); setNameError(""); }}>Discard</Button>
+              </div>
+            )}
           </div>
           <div className="flex items-center justify-between">
             <div>
               <p className="text-[13px] font-medium text-dd-text">Round Robin</p>
               <p className="text-xs text-dd-muted">Rotate providers across requests instead of strict fallback order.</p>
             </div>
-            <Toggle aria-label="Round Robin" checked={roundRobin} onChange={handleToggleRoundRobin} />
+            <Toggle disabled={saving} aria-label="Round Robin" checked={roundRobin} onChange={handleToggleRoundRobin} />
           </div>
         </div>
       </Card>
 
       <Card>
-        <div className="mb-3 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
           <div>
-            <h2 className="text-lg font-semibold text-dd-text">Providers</h2>
+            <h2 className="text-base font-semibold text-dd-text">Providers</h2>
             <p className="text-xs text-dd-muted">Tried in order (top-down) or rotated when round-robin is on.</p>
           </div>
-          <Button size="sm" variant="primary" icon="add" onClick={() => setShowPicker(true)}>Add Provider</Button>
+          <Button size="sm" variant="primary" icon="add" disabled={saving} onClick={() => setShowPicker(true)}>Add Provider</Button>
         </div>
         {providers.length === 0 ? (
           <EmptyState icon="layers" title="No providers yet" message="Add a provider to build this combo." />
@@ -343,9 +394,9 @@ export default function ComboDetailPage() {
                     {model && <code className="block truncate text-[11px] text-dd-muted">{model}</code>}
                   </div>
                   <div className="flex items-center gap-0.5">
-                    <IconButton size="sm" icon="arrow_upward" label="Move up" onClick={() => handleMove(idx, -1)} disabled={idx === 0} />
-                    <IconButton size="sm" icon="arrow_downward" label="Move down" onClick={() => handleMove(idx, 1)} disabled={idx === providers.length - 1} />
-                    <IconButton size="sm" icon="close" label="Remove provider" onClick={() => handleRemoveProvider(idx)} />
+                    <IconButton size="sm" icon="arrow_upward" label="Move up" onClick={() => handleMove(idx, -1)} disabled={saving || idx === 0} />
+                    <IconButton size="sm" icon="arrow_downward" label="Move down" onClick={() => handleMove(idx, 1)} disabled={saving || idx === providers.length - 1} />
+                    <IconButton size="sm" icon="close" label="Remove provider" disabled={saving} onClick={() => handleRemoveProvider(idx)} />
                   </div>
                 </div>
               );
@@ -356,14 +407,16 @@ export default function ComboDetailPage() {
 
       {combo.kind && examplePath && (
         <Card>
-          <div className="mb-3 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <h2 className="text-lg font-semibold text-dd-text">Test Example</h2>
-            <Button size="sm" variant="primary" icon="play_arrow" onClick={handleTest} disabled={testing || providers.length === 0}>
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+            <h2 className="text-base font-semibold text-dd-text">Test Example</h2>
+            <Button size="sm" variant="primary" icon="play_arrow" onClick={handleTest} disabled={saving || testing || providers.length === 0}>
               {testing ? "Running..." : "Run"}
             </Button>
           </div>
           <Input type="password" label="API key secret" value={apiKey} onChange={(event) => setApiKey(event.target.value)} autoComplete="off" placeholder="Paste a saved API key secret" className="font-mono" />
-          <pre tabIndex={0} aria-label="API request example" className="mt-3 overflow-x-auto whitespace-pre-wrap break-all rounded-dd bg-dd-surface-2 p-3 text-xs text-dd-text" role="region">{curlExample}</pre>
+          <Disclosure title="cURL example" icon="code">
+            <pre tabIndex={0} aria-label="API request example" className="mt-3 max-h-44 overflow-auto whitespace-pre-wrap break-all rounded-dd bg-dd-surface-2 p-3 text-xs text-dd-text" role="region">{curlExample}</pre>
+          </Disclosure>
           {testError && <p role="alert" className="mt-3 break-words text-xs text-dd-danger">{testError}</p>}
           {testResult && (
             <div className="mt-3 flex flex-col gap-3">
@@ -375,7 +428,7 @@ export default function ComboDetailPage() {
                       <span aria-hidden="true" className="material-symbols-outlined text-[14px]">download</span>Download
                     </a>
                   </div>
-                  <img src={testResult.imageUrl} alt="Generated" className="max-w-full rounded-dd border border-dd-border" />
+                  <Image unoptimized width={512} height={512} loading="eager" src={testResult.imageUrl} alt="Generated" className="h-auto w-auto max-w-full rounded-dd border border-dd-border" />
                 </div>
               )}
               {testResult.audioUrl && (
@@ -394,14 +447,13 @@ export default function ComboDetailPage() {
         </Card>
       )}
 
-      <Card>
-        <h2 className="mb-3 text-lg font-semibold text-dd-text">Usage Logs</h2>
+      <Disclosure title="Usage Logs" summary={logs.length} icon="history">
         {logs.length === 0 ? (
           <p className="text-xs italic text-dd-muted">No usage yet.</p>
         ) : (
           <pre tabIndex={0} aria-label="Connection logs" className="max-h-[400px] overflow-auto whitespace-pre-wrap rounded-dd bg-dd-surface-2 p-3 text-[11px] text-dd-text" role="region">{logs.join("\n")}</pre>
         )}
-      </Card>
+      </Disclosure>
 
       <ModelSelectModal
         isOpen={showPicker}

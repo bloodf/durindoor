@@ -1,10 +1,12 @@
 "use client";
 
 import api from "@/shared/utils/api";
+import { isBoolean, isRecord, isString } from "@/shared/utils/typeChecks.js";
 
-import { useState, useCallback, useEffect, useId, useMemo, useRef } from "react";
+import { useState, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef } from "react";
 import PropTypes from "prop-types";
 import { Card, Button, Modal, ConfirmModal } from "@/shared/components";
+import IconButton from "@/shared/ui/components/IconButton.jsx";
 import { getModelsByProviderId, getModelKind } from "@/shared/constants/models";
 import { getProviderAlias, getProviderModelsFetcher } from "@/shared/constants/providers";
 import { fetchSuggestedModels } from "@/shared/utils/providerModelsFetcher";
@@ -21,67 +23,63 @@ import useModelProbeErrors from "../[id]/hooks/useModelProbeErrors.js";
  */
 const REQUIRE_JSON = { strictJson: true, parseEmptyJson: true };
 
+const hasText = (value) => isString(value) && value.trim().length > 0;
+const isNamedRow = (row) => isRecord(row) && hasText(row.id) && (row.name == null || isString(row.name));
+const isConnection = (row) => isNamedRow(row) && hasText(row.provider)
+  && (row.isActive === undefined || isBoolean(row.isActive));
+const isCustomModel = (row) => isNamedRow(row) && hasText(row.providerAlias)
+  && (row.kind == null || hasText(row.kind)) && (row.type == null || hasText(row.type));
+
+// A partial first load can show usable rows. Never replace a confirmed list, even an empty one.
+function applyRows(input, valid, setRows) {
+  if (!Array.isArray(input)) return false;
+  const rows = input.filter(valid);
+  const complete = rows.length === input.length;
+  setRows((previous) => complete ? rows : previous ?? rows);
+  return complete;
+}
+
 // ── ModelRow ───────────────────────────────────────────────────
 export function ModelRow({ model, fullModel, copied, onCopy, testStatus, deleteStatus, isCustom, isFree, onDeleteAlias, onTest, isTesting, testDisabled, checkbox }) {
   const borderColor = deleteStatus === "deleting" ? "border-dd-warning/40" : testStatus === "ok" ? "border-dd-success/40" : testStatus === "error" ? "border-dd-danger/40" : testStatus === "testing" ? "border-dd-info/40" : "border-dd-border";
   const iconClass = deleteStatus === "deleting" ? "text-dd-warning" : testStatus === "ok" ? "text-dd-success" : testStatus === "error" ? "text-dd-danger" : "text-dd-muted";
 
+  const removing = deleteStatus === "deleting";
+  const status = removing ? "Removing…" : isTesting || testStatus === "testing" ? "Testing…" :
+    testStatus === "ok" ? "Passed" : testStatus === "error" ? "Failed" : testStatus === "skipped" ? "Skipped" : "Not tested";
+  const hasCopy = copied === `model-${model.id}`;
+
   return (
-    <div className={`group px-3 py-2 rounded-lg border ${borderColor} hover:bg-dd-surface-2/50`}>
-      <div className="flex items-center gap-2">
+    <div className={`group @container min-w-0 rounded-dd border px-2.5 py-1.5 ${borderColor} hover:bg-dd-surface-2/50`}>
+      <div className="grid min-w-0 grid-cols-[auto_minmax(0,1fr)] items-center gap-x-2 gap-y-0.5 @sm:grid-cols-[auto_minmax(0,1fr)_auto]">
         {checkbox}
-        <span className={`material-symbols-outlined text-base ${iconClass}`}>
-          {deleteStatus === "deleting" ? "delete" : testStatus === "ok" ? "check_circle" : testStatus === "error" ? "cancel" : testStatus === "skipped" ? "info" : "smart_toy"}
-        </span>
-        <div className="flex min-w-0 flex-col gap-1">
-          <code className="break-all text-xs text-dd-muted font-mono bg-dd-surface-2 px-1.5 py-0.5 rounded">{fullModel}</code>
-          {model.name && <span className="text-xs text-dd-subtle italic pl-1">{model.name}</span>}
+        <div className="min-w-0">
+          <code className="block break-all font-mono text-xs text-dd-text" title={fullModel}>{fullModel}</code>
+          {model.name && model.name !== model.id && <span className="block break-words text-xs text-dd-muted">{model.name}</span>}
         </div>
-        <span role="status" className="text-xs text-dd-muted">
-          {testStatus === "testing" ? "Testing…" : testStatus === "ok" ? "Passed" : testStatus === "error" ? "Failed" : testStatus === "skipped" ? "Skipped" : "Not tested"}
-        </span>
-        {onTest && (
-          <div className="relative group/btn">
-            <button
-              type="button"
-              aria-label={isTesting ? `Testing ${model.id}` : `Test ${model.id}`}
-              onClick={onTest}
-              disabled={isTesting || testDisabled}
-              className={`-m-2 inline-flex size-11 items-center justify-center rounded text-dd-muted transition-opacity hover:bg-dd-surface-2 hover:text-dd-accent ${isTesting ? "opacity-100" : "opacity-0 group-hover:opacity-100"}`}
-            >
-              <span aria-hidden="true" className={`material-symbols-outlined text-sm ${isTesting ? "animate-spin motion-reduce:animate-none" : ""}`}>
-                {isTesting ? "progress_activity" : "science"}
-              </span>
-            </button>
-            <span className="pointer-events-none absolute mt-1 top-5 left-1/2 -translate-x-1/2 text-[10px] text-dd-muted whitespace-nowrap opacity-0 group-hover/btn:opacity-100 transition-opacity">
-              {isTesting ? "Testing..." : "Test"}
+        <div className="col-span-2 flex flex-wrap items-center justify-between gap-x-2 @sm:col-span-1">
+          <div className={`flex items-center gap-1 text-xs ${iconClass}`}>
+            <span aria-hidden="true" className="material-symbols-outlined text-base">
+              {removing ? "delete" : testStatus === "ok" ? "check_circle" : testStatus === "error" ? "cancel" : testStatus === "skipped" ? "info" : "smart_toy"}
             </span>
+            <span role="status">{status}</span>
+            {isFree && <span className="text-[10px] font-semibold text-dd-success">FREE</span>}
           </div>
-        )}
-        <div className="relative group/btn">
-          <button
-            type="button"
-            aria-label={copied === `model-${model.id}` ? `${model.id} copied` : `Copy ${model.id}`}
-            onClick={() => onCopy(fullModel, `model-${model.id}`)}
-            className="-m-2 inline-flex size-11 items-center justify-center rounded text-dd-muted hover:bg-dd-surface-2 hover:text-dd-accent"
-          >
-            <span aria-hidden="true" className="material-symbols-outlined text-sm">{copied === `model-${model.id}` ? "check" : "content_copy"}</span>
-          </button>
-          <span className="pointer-events-none absolute mt-1 top-5 left-1/2 -translate-x-1/2 text-[10px] text-dd-muted whitespace-nowrap opacity-0 group-hover/btn:opacity-100 transition-opacity">
-            {copied === `model-${model.id}` ? "Copied!" : "Copy"}
-          </span>
+          <div className="ms-auto flex shrink-0 items-center">
+            {onTest && (
+              <IconButton size="sm" icon={isTesting ? "progress_activity" : "science"}
+                label={isTesting ? `Testing ${model.id}` : `Test ${model.id}`}
+                onClick={onTest} disabled={isTesting || testDisabled || removing} />
+            )}
+            <IconButton size="sm" icon={hasCopy ? "check" : "content_copy"}
+              label={hasCopy ? `${model.id} copied` : `Copy ${model.id}`}
+              onClick={() => onCopy(fullModel, `model-${model.id}`)} />
+            {isCustom && (
+              <IconButton size="sm" icon="delete" label={`Remove custom model ${model.id}`}
+                disabled={removing} onClick={onDeleteAlias} className="hover:text-dd-danger" />
+            )}
+          </div>
         </div>
-        {isFree && <span className="text-[10px] font-bold text-dd-success bg-dd-success/10 px-1.5 py-0.5 rounded">FREE</span>}
-        {isCustom && (
-          <button
-            type="button"
-            aria-label={`Remove custom model ${model.id}`}
-            onClick={onDeleteAlias}
-            className="p-0.5 hover:bg-dd-danger/10 rounded text-dd-muted hover:text-dd-danger opacity-0 group-hover:opacity-100 transition-opacity ml-auto"
-          >
-            <span aria-hidden="true" className="material-symbols-outlined text-sm">close</span>
-          </button>
-        )}
       </div>
     </div>
   );
@@ -104,41 +102,41 @@ ModelRow.propTypes = {
 };
 
 // ── AddCustomModelModal ────────────────────────────────────────
-function AddCustomModelModal({ isOpen, onSave, onClose }) {
+function AddCustomModelModal({ isOpen, onSave, onClose, saving, error }) {
   const modelIdInputId = useId();
   const [modelId, setModelId] = useState("");
 
-  const handleSave = () => {
-    if (!modelId.trim()) return;
-    onSave(modelId.trim());
-    setModelId("");
-  };
-
   return (
-    <Modal isOpen={isOpen} title="Add Custom Model" onClose={onClose}>
-      <div className="flex flex-col gap-4">
+    <Modal isOpen={isOpen} title="Add Custom Model" onClose={() => { if (!saving) onClose(); }}>
+      <form className="flex flex-col gap-3" onSubmit={(event) => {
+        event.preventDefault();
+        if (!saving && modelId.trim()) onSave(modelId.trim());
+      }}>
         <div>
-          <label htmlFor={modelIdInputId} className="text-xs text-dd-muted mb-1 block">Model ID</label>
+          <label htmlFor={modelIdInputId} className="mb-1 block text-xs text-dd-muted">Model ID</label>
           <input
             id={modelIdInputId}
-            className="w-full px-3 py-2 text-sm border border-dd-border rounded-lg bg-dd-surface focus:outline-none focus:border-dd-accent"
+            className="w-full rounded-dd border border-dd-border bg-dd-surface px-3 py-2 text-sm focus:border-dd-accent focus:outline-none"
             value={modelId}
+            disabled={saving}
             onChange={(e) => setModelId(e.target.value)}
-            onKeyDown={(e) => e.key === "Enter" && handleSave()}
             placeholder="e.g. tts-1-hd"
             autoFocus
           />
         </div>
-        <div className="flex gap-2">
-          <Button onClick={handleSave} fullWidth disabled={!modelId.trim()}>Add</Button>
-          <Button onClick={onClose} variant="ghost" fullWidth>Cancel</Button>
+        {error && <p role="alert" className="break-words text-xs text-dd-danger">{error}</p>}
+        <div className="flex justify-end gap-2">
+          <Button type="button" size="sm" onClick={onClose} variant="ghost" disabled={saving}>Cancel</Button>
+          <Button type="submit" size="sm" disabled={saving || !modelId.trim()}>{saving ? "Adding…" : "Add"}</Button>
         </div>
-      </div>
+      </form>
     </Modal>
   );
 }
 
 AddCustomModelModal.propTypes = {
+  saving: PropTypes.bool,
+  error: PropTypes.string,
   isOpen: PropTypes.bool.isRequired,
   onSave: PropTypes.func.isRequired,
   onClose: PropTypes.func.isRequired,
@@ -151,10 +149,11 @@ export default function ModelsCard(props) {
   return <ModelsCardContext key={JSON.stringify([props.providerId, props.kindFilter, props.providerAliasOverride])} {...props} />;
 }
 
-function ModelsCardContext({ providerId, kindFilter, providerAliasOverride }) {
+function ModelsCardContext({ providerId, kindFilter, providerAliasOverride, accounts }) {
   const { copied, copy } = useCopyToClipboard();
   const [modelAliases, setModelAliases] = useState({});
-  const [customModels, setCustomModels] = useState([]);
+  const [customModels, setCustomModels] = useState(null);
+  const [listError, setListError] = useState("");
   const [modelTestResults, setModelTestResults] = useState({});
   const [testingModelIds, setTestingModelIds] = useState(() => new Set());
   const [testingBulk, setTestingBulk] = useState(false);
@@ -162,7 +161,11 @@ function ModelsCardContext({ providerId, kindFilter, providerAliasOverride }) {
   const [batchError, setBatchError] = useState("");
   const [probeConnectionId, setProbeConnectionId] = useState("");
   const [showAddCustomModel, setShowAddCustomModel] = useState(false);
-  const [connections, setConnections] = useState([]);
+  const [savingModel, setSavingModel] = useState("");
+  const [modelError, setModelError] = useState("");
+  const addingRef = useRef(false);
+  const removingRef = useRef(new Set());
+  const [allConnections, setConnections] = useState(null);
   const [confirmState, setConfirmState] = useState(null);
   const [bulkDeleting, setBulkDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState("");
@@ -170,64 +173,70 @@ function ModelsCardContext({ providerId, kindFilter, providerAliasOverride }) {
   const abortControllerRef = useRef(null);
   const confirmFiredRef = useRef(false);
 
-  useEffect(() => {
-    return () => { abortControllerRef.current?.abort(); abortControllerRef.current = null; };
-  }, []);
-
   const [suggestedModels, setSuggestedModels] = useState([]);
 
   const providerAlias = providerAliasOverride || getProviderAlias(providerId);
   const effectiveType = kindFilter || "llm";
+  // When an account editor is present, its confirmed choices also drive tests.
+  // Standalone, OAuth and no-auth views still resolve their own accounts.
+  const managedAccounts = accounts !== undefined;
 
-  const refreshGeneration = useRef(0);
+  const refreshGeneration = useRef(null);
   /**
    * A readable HTTP error skips only its own list. An unreadable body or network failure keeps
    * all three; JSON null throws on access, keeping that list and the ones applied after it.
    */
   const fetchData = useCallback(async () => {
-    const generation = ++refreshGeneration.current;
+    const generation = Symbol();
+    refreshGeneration.current = generation;
     const read = (url, options) => api.get(url, { ...options, ...REQUIRE_JSON, defaultHeaders: false })
       .catch((error) => { if (error.status) return undefined; throw error; });
     try {
       const [aliasData, connData, customData] = await Promise.all([
         read("/api/models/alias"),
-        read("/api/providers", { cache: "no-store" }),
+        managedAccounts ? undefined : read("/api/providers", { cache: "no-store" }),
         read("/api/models/custom", { cache: "no-store" }),
       ]);
       if (generation !== refreshGeneration.current) return;
-      if (aliasData !== undefined) setModelAliases(aliasData.aliases || {});
-      if (connData !== undefined) setConnections((connData.connections || []).filter((c) => c.provider === providerId));
-      if (customData !== undefined) setCustomModels(customData.models || []);
-    } catch (e) { console.log("ModelsCard fetch error:", e); }
-  }, [providerId]);
+      const failed = [];
+      const aliases = aliasData === undefined ? undefined : aliasData.aliases;
+      if (isRecord(aliases) && Object.entries(aliases).every(([key, value]) => hasText(key) && hasText(value))) {
+        setModelAliases(aliases);
+      } else failed.push("aliases");
+      if (!managedAccounts && (connData === undefined || !applyRows(connData.connections, isConnection, setConnections))) failed.push("accounts");
+      if (customData === undefined || !applyRows(customData.models, isCustomModel, setCustomModels)) failed.push("custom models");
+      setListError(failed.length ? `Could not load all ${failed.join(", ")}.` : "");
+    } catch (e) {
+      if (generation !== refreshGeneration.current) return;
+      console.log("ModelsCard fetch error:", e);
+      setListError("Could not load model data.");
+    }
+  }, [managedAccounts]);
 
-  useEffect(() => { fetchData(); return () => { refreshGeneration.current++; }; }, [fetchData]);
-
+  // The keyed parent starts a new catalog when provider or type changes.
+  // Allow Strict Mode to retire its first mount before issuing any reads.
   useEffect(() => {
     let cancelled = false;
-    setSuggestedModels([]);
-    const fetcher = getProviderModelsFetcher(providerId, effectiveType);
-    if (fetcher) fetchSuggestedModels(fetcher).then((models) => { if (!cancelled) setSuggestedModels(models); });
-    return () => { cancelled = true; };
-  }, [providerId, effectiveType]);
+    queueMicrotask(() => {
+      if (cancelled) return;
+      fetchData();
+      const fetcher = getProviderModelsFetcher(providerId, effectiveType);
+      if (fetcher) fetchSuggestedModels(fetcher).then((models) => {
+        if (!cancelled && Array.isArray(models)) setSuggestedModels(models.filter(isNamedRow));
+      }).catch(() => { /* The primary catalog works without suggestions. */ });
+    });
+    return () => {
+      cancelled = true;
+      refreshGeneration.current = null;
+    };
+  }, [providerId, effectiveType, fetchData]);
 
+  const connections = ((managedAccounts ? accounts : allConnections) ?? [])
+    .filter((connection) => isConnection(connection) && connection.provider === providerId);
   const activeConnections = connections.filter((connection) => connection.isActive !== false);
   const activeConnectionId = activeConnections.find((connection) => connection.id === probeConnectionId)?.id || activeConnections[0]?.id;
 
-  useEffect(() => {
-    setModelTestResults({});
-    setTestingModelIds(new Set());
-    setTestingBulk(false);
-    setBatchMessage("");
-    setBatchError("");
-    abortControllerRef.current?.abort();
-    abortControllerRef.current = null;
-  }, [activeConnectionId]);
-
-  useEffect(() => {
-    setModelTestResults({});
-    setTestingModelIds(new Set());
-    setTestingBulk(false);
+  useLayoutEffect(() => () => {
     abortControllerRef.current?.abort();
     abortControllerRef.current = null;
   }, [activeConnectionId]);
@@ -263,21 +272,46 @@ function ModelsCardContext({ providerId, kindFilter, providerAliasOverride }) {
     } catch (e) { console.log("delete alias error:", e); }
   };
 
+  // A rejected write is retryable with the same draft. A failed refresh after
+  // a successful write is a read error and must never repeat the mutation.
   const handleAddCustomModel = async (modelId) => {
+    if (addingRef.current || bulkDeleting) return;
+    addingRef.current = true;
+    setSavingModel(modelId);
+    setModelError("");
     try {
       await api.post("/api/models/custom", { providerAlias, id: modelId, type: effectiveType });
+      setShowAddCustomModel(false);
       await fetchData();
       window.dispatchEvent(new CustomEvent("customModelChanged"));
-    } catch (e) { console.log("add custom model error:", e); }
+    } catch {
+      setModelError("Could not add the model. Check the model ID and try again.");
+    } finally {
+      addingRef.current = false;
+      setSavingModel("");
+    }
   };
 
   const handleDeleteCustomModel = async (modelId) => {
+    if (bulkDeleting || removingRef.current.has(modelId)) return;
+    removingRef.current.add(modelId);
+    setModelError("");
+    setDeleteStatus((previous) => ({ ...previous, [modelId]: "deleting" }));
     try {
       const params = new URLSearchParams({ providerAlias, id: modelId, type: effectiveType });
       await api.del(`/api/models/custom?${params}`, { defaultHeaders: false });
       await fetchData();
       window.dispatchEvent(new CustomEvent("customModelChanged"));
-    } catch (e) { console.log("delete custom model error:", e); }
+    } catch {
+      setModelError(`Could not remove ${modelId}. Try again.`);
+    } finally {
+      removingRef.current.delete(modelId);
+      setDeleteStatus((previous) => {
+        const next = { ...previous };
+        delete next[modelId];
+        return next;
+      });
+    }
   };
 
   const handleTestModel = async (modelId) => {
@@ -305,57 +339,59 @@ function ModelsCardContext({ providerId, kindFilter, providerAliasOverride }) {
     } finally { if (isCurrentProbe(modelId)) setTestingModelIds((prev) => { const next = new Set(prev); next.delete(modelId); return next; }); }
   };
 
-  // Built-in models — filter by kindFilter if provided
-  const allBuiltIn = getModelsByProviderId(providerId);
-  const builtInModels = kindFilter
-    ? allBuiltIn.filter((m) => {
-        if (m.kinds) return m.kinds.includes(kindFilter);
-        return getModelKind(m, "llm") === kindFilter;
-      })
-    : allBuiltIn;
+  const builtInModels = useMemo(() => {
+    const catalog = getModelsByProviderId(providerId);
+    if (!kindFilter) return catalog;
+    return catalog.filter((model) => model.kinds
+      ? model.kinds.includes(kindFilter)
+      : getModelKind(model, "llm") === kindFilter);
+  }, [providerId, kindFilter]);
 
-  // Custom models for this provider + kind, dedupe vs built-in
-  const myCustomModels = customModels.filter(
-    (m) => m.providerAlias === providerAlias
-      && getModelKind(m, "llm") === effectiveType
-      && !builtInModels.some((b) => b.id === m.id)
-  );
-
-  // The media surface can change provider/kind without changing its alias.
-  const { error: testError, recordError: recordProbeError, isCurrent: isCurrentProbe } = useModelProbeErrors(
-    providerAlias, activeConnectionId, [...builtInModels, ...myCustomModels].map((model) => model.id),
-    JSON.stringify([providerId, effectiveType]),
-  );
-
-  const probeInventory = JSON.stringify([...builtInModels, ...myCustomModels].map((model) => model.id).sort());
-  useEffect(() => {
-    const ids = new Set(JSON.parse(probeInventory));
-    setTestingModelIds((previous) => new Set([...previous].filter((id) => ids.has(id))));
-    setModelTestResults((previous) => Object.fromEntries(Object.entries(previous).filter(([id]) => ids.has(id))));
-  }, [probeInventory]);
-
-  const displayModels = builtInModels;
-  const suggestedNotAdded = suggestedModels.filter((model) =>
-    !builtInModels.some((item) => item.id === model.id) && !myCustomModels.some((item) => item.id === model.id)
-  );
-
-  const keyedCustomModels = useMemo(() =>
-    myCustomModels.map(m => ({ ...m, _key: `${m.providerAlias}:${m.id}:${m.type}` })),
-    [myCustomModels]
-  );
+  const keyedCustomModels = useMemo(() => {
+    const registered = new Set(builtInModels.map((model) => model.id));
+    return (customModels ?? []).filter((model) => model.providerAlias === providerAlias
+      && getModelKind(model, "llm") === effectiveType && !registered.has(model.id))
+      .map((model) => ({ ...model, _key: `${model.providerAlias}:${model.id}:${model.type}` }));
+  }, [customModels, builtInModels, providerAlias, effectiveType]);
   const keyedModels = useMemo(() => [
-    ...displayModels.map((model) => ({ ...model, providerAlias, type: kindFilter || getModelKind(model, "llm"), _key: `builtin:${model.id}` })),
+    ...builtInModels.map((model) => ({ ...model, providerAlias, type: kindFilter || getModelKind(model, "llm"), _key: `builtin:${model.id}` })),
     ...keyedCustomModels,
-  ], [displayModels, providerAlias, kindFilter, keyedCustomModels]);
-  const { selectedIds, selectedItems, allSelected, toggleItem, toggleAll, clearSelection, setSelectedIds } = useMultiSelect(keyedModels, "_key");
-  const selectedCustomCount = selectedItems.filter((model) => keyedCustomModels.some((custom) => custom._key === model._key)).length;
+  ], [builtInModels, providerAlias, kindFilter, keyedCustomModels]);
+
+  // Never paint another account's probe results, even for a single frame.
+  // Keep results for surviving IDs when only the inventory changes.
+  const probeIds = useMemo(() => keyedModels.map((model) => model.id), [keyedModels]);
+  const { error: testError, recordError: recordProbeError, isCurrent: isCurrentProbe } = useModelProbeErrors(
+    providerAlias, activeConnectionId, probeIds, JSON.stringify([providerId, effectiveType]),
+  );
+  const inventory = useMemo(() => JSON.stringify([...probeIds].sort()), [probeIds]);
+  const [probeScope, setProbeScope] = useState({ account: activeConnectionId, inventory });
+  const availableIds = useMemo(() => new Set(probeIds), [probeIds]);
+  if (probeScope.account !== activeConnectionId || probeScope.inventory !== inventory) {
+    setProbeScope({ account: activeConnectionId, inventory });
+    if (probeScope.account !== activeConnectionId) {
+      setModelTestResults({});
+      setTestingModelIds(new Set());
+      setTestingBulk(false);
+      setBatchMessage("");
+      setBatchError("");
+    } else {
+      setTestingModelIds((previous) => new Set([...previous].filter((id) => availableIds.has(id))));
+      setModelTestResults((previous) => Object.fromEntries(Object.entries(previous).filter(([id]) => availableIds.has(id))));
+    }
+  }
+  const suggestedNotAdded = suggestedModels.filter((model) => !availableIds.has(model.id));
+  const { selectedItems, allSelected, toggleItem, toggleAll, clearSelection, setSelectedIds } = useMultiSelect(keyedModels, "_key");
+  const selectedIds = selectedItems.map((model) => model._key);
+  const selectedCustomCount = selectedItems.filter((model) => keyedCustomModels.includes(model)).length;
+  const removing = Object.keys(deleteStatus).length > 0;
 
   const selectedItemsRef = useRef(selectedItems);
   useEffect(() => { selectedItemsRef.current = selectedItems; }, [selectedItems]);
 
   /** Keep failed custom-model deletions visible in the confirmation for retry. */
   const handleBulkDelete = () => {
-    if (bulkDeleting || selectedCustomCount === 0) return;
+    if (bulkDeleting || removing || selectedCustomCount === 0) return;
     if (testingBulk) return;
     setDeleteError("");
     setConfirmState({
@@ -382,7 +418,7 @@ function ModelsCardContext({ providerId, kindFilter, providerAliasOverride }) {
           if (ok > 0) {
             selectedItemsRef.current = currentSelected.filter((model) => !deletedKeys.has(model._key));
             setSelectedIds((previous) => previous.filter((id) => !deletedKeys.has(id)));
-            setCustomModels((previous) => previous.filter((model) => !deletedKeys.has(`${model.providerAlias}:${model.id}:${model.type}`)));
+            setCustomModels((previous) => previous?.filter((model) => !deletedKeys.has(`${model.providerAlias}:${model.id}:${model.type}`)));
             window.dispatchEvent(new CustomEvent("customModelChanged"));
           }
           await fetchData();
@@ -550,34 +586,39 @@ function ModelsCardContext({ providerId, kindFilter, providerAliasOverride }) {
   return (
     <>
       <Card>
-        <div className="flex items-center justify-between mb-4">
-          <h2 className="text-lg font-semibold">Models{kindFilter ? ` — ${kindFilter.toUpperCase()}` : ""}</h2>
+        <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-sm font-semibold">Models{kindFilter ? ` · ${kindFilter.toUpperCase()}` : ""}</h2>
+          <Button type="button" size="sm" variant="secondary" icon="add"
+            disabled={Boolean(savingModel) || bulkDeleting}
+            onClick={() => { setModelError(""); setShowAddCustomModel(true); }}>Add Model</Button>
         </div>
-        <p role="status" aria-live="polite" className="text-xs text-dd-danger mb-3 break-words">{testError}</p>
+        <p role="status" aria-live="polite" className="mb-2 break-words text-xs text-dd-danger empty:hidden">{testError}</p>
+        {!showAddCustomModel && modelError && <p role="alert" className="mb-2 break-words text-xs text-dd-danger">{modelError}</p>}
 
-        <label className="mb-3 flex flex-wrap items-center gap-2 text-xs text-dd-muted">
-          Probe account
-          <select aria-label="Probe account" value={activeConnectionId || ""} onChange={(event) => setProbeConnectionId(event.target.value)} className="rounded border border-dd-border bg-dd-surface px-2 py-1 text-dd-text">
-            {activeConnections.length === 0 && <option value="">No active account</option>}
-            {activeConnections.map((connection) => <option key={connection.id} value={connection.id}>{connection.name || connection.id}</option>)}
-          </select>
-        </label>
-        <p role="status" aria-live="polite" className="mb-2 text-xs text-dd-muted">{batchMessage}</p>
-        {batchError && <p role="alert" className="mb-3 break-words text-xs text-dd-danger">{batchError}</p>}
-        {keyedModels.length > 0 && (
-          <div className="mb-3 flex flex-wrap items-center gap-2">
-            <label className="flex items-center gap-1.5 text-xs text-dd-muted cursor-pointer">
-              <input
-                type="checkbox"
-                checked={allSelected}
-                onChange={toggleAll}
-                disabled={testingBulk || bulkDeleting}
-                className="size-4 rounded border-dd-border"
-              />
+        {listError && (
+          <p role="alert" className="mb-3 text-xs text-dd-danger">
+            {listError} <button type="button" className="underline" onClick={fetchData}>Retry</button>
+          </p>
+        )}
+        <div className="mb-2 flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+          <label className="flex min-w-0 max-w-full flex-wrap items-center gap-2 text-xs text-dd-muted">
+            Probe account
+            <select aria-label="Probe account" value={activeConnectionId || ""} onChange={(event) => setProbeConnectionId(event.target.value)}
+              className="min-h-dd-control-sm min-w-0 max-w-full rounded-dd border border-dd-border bg-dd-surface px-2 py-1 text-dd-text">
+              {activeConnections.length === 0 && <option value="">{accounts === null ? "Accounts unavailable" : "No active account"}</option>}
+              {activeConnections.map((connection) => <option key={connection.id} value={connection.id}>{connection.name || connection.id}</option>)}
+            </select>
+          </label>
+          {keyedModels.length > 0 && (
+            <label className="flex cursor-pointer items-center gap-1.5 text-xs text-dd-muted">
+              <input type="checkbox" checked={allSelected} onChange={toggleAll}
+                disabled={testingBulk || bulkDeleting} className="size-4 rounded border-dd-border" />
               {allSelected ? "Unselect all" : "Select all"}
             </label>
-          </div>
-        )}
+          )}
+        </div>
+        <p role="status" aria-live="polite" className="mb-2 text-xs text-dd-muted empty:hidden">{batchMessage}</p>
+        {batchError && <p role="alert" className="mb-2 break-words text-xs text-dd-danger">{batchError}</p>}
 
         {selectedIds.length > 0 && (
           <div className="mb-4 flex flex-wrap items-center gap-2 rounded-lg border border-dd-accent/30 bg-dd-accent-soft px-3 py-2">
@@ -593,7 +634,7 @@ function ModelsCardContext({ providerId, kindFilter, providerAliasOverride }) {
                   Test Selected ({selectedIds.length})
                 </Button>
               )}
-              <Button size="sm" variant="secondary" icon="delete" onClick={handleBulkDelete} disabled={bulkDeleting || testingBulk || selectedCustomCount === 0}>
+              <Button size="sm" variant="secondary" icon="delete" onClick={handleBulkDelete} disabled={removing || bulkDeleting || testingBulk || selectedCustomCount === 0}>
                 Delete Selected ({selectedCustomCount})
               </Button>
               <Button size="sm" variant="ghost" onClick={clearSelection} disabled={testingBulk || bulkDeleting}>
@@ -603,8 +644,8 @@ function ModelsCardContext({ providerId, kindFilter, providerAliasOverride }) {
           </div>
         )}
 
-        <div className="flex flex-wrap gap-3">
-          {displayModels.map((model) => {
+        <div className="grid min-w-0 grid-cols-[repeat(auto-fill,minmax(min(100%,24rem),1fr))] gap-2">
+          {builtInModels.map((model) => {
             const fullModel = `${providerAlias}/${model.id}`;
             const existingAlias = Object.entries(modelAliases).find(([, m]) => m === fullModel)?.[0];
             return (
@@ -619,9 +660,9 @@ function ModelsCardContext({ providerId, kindFilter, providerAliasOverride }) {
                 onDeleteAlias={() => handleDeleteAlias(existingAlias)}
                 testStatus={modelTestResults[model.id]}
                 deleteStatus={deleteStatus[model.id]}
-                onTest={connections.length > 0 ? () => handleTestModel(model.id) : undefined}
+                onTest={activeConnectionId ? () => handleTestModel(model.id) : undefined}
                 isTesting={testingModelIds.has(model.id) || modelTestResults[model.id] === "testing"}
-                testDisabled={testingBulk}
+                testDisabled={testingBulk || bulkDeleting}
                 isFree={model.isFree}
                 checkbox={<input type="checkbox" aria-label={`Select ${model.id}`} checked={selectedIds.includes(`builtin:${model.id}`)} onChange={() => toggleItem(`builtin:${model.id}`)} disabled={testingBulk || bulkDeleting} className="size-4 shrink-0 rounded border-dd-border" />}
               />
@@ -639,9 +680,9 @@ function ModelsCardContext({ providerId, kindFilter, providerAliasOverride }) {
                 onDeleteAlias={() => handleDeleteCustomModel(model.id)}
                 testStatus={modelTestResults[model.id]}
                 deleteStatus={deleteStatus[model.id]}
-                onTest={connections.length > 0 ? () => handleTestModel(model.id) : undefined}
+                onTest={activeConnectionId ? () => handleTestModel(model.id) : undefined}
                 isTesting={testingModelIds.has(model.id) || modelTestResults[model.id] === "testing"}
-                testDisabled={testingBulk}
+                testDisabled={testingBulk || bulkDeleting}
                 isCustom
                 checkbox={
                   <input
@@ -656,13 +697,6 @@ function ModelsCardContext({ providerId, kindFilter, providerAliasOverride }) {
               />
           ))}
 
-          <button
-            onClick={() => setShowAddCustomModel(true)}
-            className="flex items-center gap-1.5 px-3 py-2 rounded-lg border border-dashed border-dd-border text-xs text-dd-muted hover:text-dd-accent hover:border-dd-accent/40 transition-colors"
-          >
-            <span className="material-symbols-outlined text-sm">add</span>
-            Add Model
-          </button>
         </div>
         {suggestedNotAdded.length > 0 && (
           <div className="mt-4">
@@ -670,22 +704,24 @@ function ModelsCardContext({ providerId, kindFilter, providerAliasOverride }) {
             <div className="flex flex-wrap gap-2">
               {suggestedNotAdded.map((model) => (
                 <button key={model.id} type="button" onClick={() => handleAddCustomModel(model.id)}
-                  className="rounded-lg border border-dd-border px-3 py-2 text-xs text-dd-muted hover:border-dd-accent hover:text-dd-accent"
-                  title={model.name}>{model.id}</button>
+                  disabled={Boolean(savingModel) || bulkDeleting}
+                  className="max-w-full break-all rounded-dd border border-dd-border px-2.5 py-1.5 text-xs text-dd-muted hover:border-dd-accent hover:text-dd-accent disabled:opacity-50"
+                  title={model.name}>{savingModel === model.id ? "Adding…" : model.id}</button>
               ))}
             </div>
           </div>
         )}
       </Card>
 
-      <AddCustomModelModal
-        isOpen={showAddCustomModel}
-        onSave={async (modelId) => {
-          await handleAddCustomModel(modelId);
-          setShowAddCustomModel(false);
-        }}
-        onClose={() => setShowAddCustomModel(false)}
-      />
+      {showAddCustomModel && (
+        <AddCustomModelModal
+          isOpen
+          saving={Boolean(savingModel)}
+          error={modelError}
+          onSave={handleAddCustomModel}
+          onClose={() => { setModelError(""); setShowAddCustomModel(false); }}
+        />
+      )}
 
       <ConfirmModal
         isOpen={!!confirmState}
@@ -702,6 +738,7 @@ function ModelsCardContext({ providerId, kindFilter, providerAliasOverride }) {
 
 ModelsCard.propTypes = ModelsCardContext.propTypes = {
   providerId: PropTypes.string.isRequired,
+  accounts: PropTypes.array,
   kindFilter: PropTypes.string, // e.g. "tts", "embedding" — filters models shown
   providerAliasOverride: PropTypes.string, // override alias (e.g. for custom-embedding nodes using prefix)
 };

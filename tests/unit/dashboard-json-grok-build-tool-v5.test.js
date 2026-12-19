@@ -2,14 +2,19 @@
 // Mounts the real GrokBuildToolCard against a mocked same-origin transport to pin
 // the api.js migration of its status read, apply POST and reset DELETE (#2305).
 import React, { act } from "react";
+import { loadModelAliases } from "@/shared/utils/modelAliases";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("next/image", () => ({ default: () => null }));
-vi.mock("@/shared/components", () => ({ ModelSelectModal: () => null, ManualConfigModal: () => null }));
+vi.mock("@/shared/components", () => ({ ModelSelectModal: () => null, ManualConfigModal: ({ isOpen, configs }) => isOpen ? configs[0].content : null }));
 vi.mock("@/shared/utils/modelAliases", () => ({ loadModelAliases: vi.fn() }));
-vi.mock("../../src/app/(dashboard)/dashboard/cli-tools/components/BaseUrlSelect", () => ({ default: () => null }));
-vi.mock("../../src/app/(dashboard)/dashboard/cli-tools/components/ApiKeySelect", () => ({ default: () => null }));
+vi.mock("../../src/app/(dashboard)/dashboard/cli-tools/components/BaseUrlSelect", () => ({
+  default: ({ onChange }) => React.createElement("button", { onClick: () => onChange("https://example.test/v1///?token=sample") }, "Choose URL"),
+}));
+vi.mock("../../src/app/(dashboard)/dashboard/cli-tools/components/ApiKeySelect", () => ({
+  default: ({ onChange }) => React.createElement("button", { onClick: () => onChange("example-key") }, "Choose key"),
+}));
 
 const { default: GrokBuildToolCard } = await import(
   "../../src/app/(dashboard)/dashboard/cli-tools/components/GrokBuildToolCard.js"
@@ -205,5 +210,35 @@ describe("GrokBuildToolCard reset", () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(text()).toContain(expected);
     expect(container.querySelector('input[aria-label="Model ID"]').value).toBe("xai/grok-4");
+  });
+});
+
+it("loads aliases once and keeps the edited model through the apply refresh", async () => {
+  loadModelAliases.mockClear();
+  fetchMock.mockResolvedValueOnce(json(INSTALLED)).mockResolvedValueOnce(json({})).mockResolvedValueOnce(json(INSTALLED));
+  await mount();
+  const field = container.querySelector('input[aria-label="Model ID"]');
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(field, "xai/draft");
+    field.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  await click("Apply");
+  expect(container.querySelector('input[aria-label="Model ID"]').value).toBe("xai/draft");
+  expect(loadModelAliases).toHaveBeenCalledTimes(1);
+});
+
+it("redacts the manual example while posting the normalized URL and selected key", async () => {
+  await mount({ initialStatus: INSTALLED });
+  await click("Choose URL");
+  await click("Choose key");
+  await click("Manual Config");
+  expect(text()).toContain('<ENDPOINT_URL>');
+  expect(text()).toContain('<API_KEY_FROM_DASHBOARD>');
+  expect(text()).not.toContain("token=sample");
+  expect(text()).not.toContain("example-key");
+  fetchMock.mockResolvedValueOnce(json({})).mockResolvedValueOnce(json(INSTALLED));
+  await click("Apply");
+  expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({
+    baseUrl: "https://example.test/v1?token=sample", apiKey: "example-key", model: "xai/grok-4",
   });
 });

@@ -89,6 +89,20 @@ const expectConnected = () => {
 };
 
 describe("GitLabAuthModal token request", () => {
+  it("keeps OAuth credentials in view and links optional setup to the selected instance", async () => {
+    await act(async () => root.render(React.createElement(GitLabAuthModal, { isOpen: true, onSuccess, onClose })));
+    await click("OAuth app");
+    const setup = document.querySelector("dialog details");
+    expect(setup.open).toBe(false);
+    expect(setup.querySelector("input")).toBeNull();
+    await type(field("text"), "https://git.example.test");
+    await type(document.querySelector('input[placeholder="Your OAuth application client ID"]'), "custom-app");
+    expect(button("Authorize").disabled).toBe(false);
+    expect(setup.querySelector("a").href).toBe("https://git.example.test/-/profile/applications");
+    expect(setup.querySelector("code").textContent).toMatch(/^http:\/\/localhost:\d+\/callback$/);
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
   it("posts the trimmed token with the default instance and closes on success", async () => {
     fetch.mockResolvedValue(json({ success: true }));
     await open();

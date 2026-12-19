@@ -3,17 +3,17 @@
  *
  * `padding` is the single card-density contract: `true` uses the default
  * `md` density, `false` removes padding, and named densities map to
- * `none` (0), `xs` (12px), `sm` (16px), `md` (20px), or `lg` (24px).
+ * `none` (0), `xs` (8px), `sm` (12px), `md` (16px), or `lg` (20px).
  * Compound cards normally use `padding={false}` so `CardHeader`,
- * `CardContent`, and `CardFooter` own aligned 20px horizontal spacing.
+ * `CardContent`, and `CardFooter` own aligned 16px horizontal spacing.
  */
 
 const CARD_PADDING_CLASSES = {
   none: "p-0",
-  xs: "p-3",
-  sm: "p-4",
-  md: "p-5",
-  lg: "p-6",
+  xs: "p-2",
+  sm: "p-3",
+  md: "p-4",
+  lg: "p-5",
 };
 
 function cardPaddingClass(padding) {
@@ -49,7 +49,7 @@ export function CardHeader({ icon, title, subtitle, actions, className = "", ...
   return (
     <div
       className={[
-        "flex min-w-0 flex-wrap items-center gap-3 border-b border-dd-border-subtle px-5 py-4",
+        "flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-2 border-b border-dd-border-subtle px-4 py-3",
         className,
       ]
         .filter(Boolean)
@@ -57,7 +57,7 @@ export function CardHeader({ icon, title, subtitle, actions, className = "", ...
       {...props}
     >
       {icon ? (
-        <span className="flex size-8 shrink-0 items-center justify-center rounded-dd bg-dd-accent-soft text-dd-accent">
+        <span className="inline-flex shrink-0 items-center justify-center text-dd-accent">
           <span aria-hidden="true" className="material-symbols-outlined text-[18px] leading-none">
             {icon}
           </span>
@@ -79,20 +79,20 @@ export function CardHeader({ icon, title, subtitle, actions, className = "", ...
 }
 
 /** Body region: anywhere wrapping also reduces nested tables' intrinsic widths. */
-export function CardContent({ className = "", children, ...props }) {
+export function CardContent({ padding = true, className = "", children, ...props }) {
   return (
-    <div className={["min-w-0 [overflow-wrap:anywhere] p-5", className].filter(Boolean).join(" ")} {...props}>
+    <div className={["min-w-0 [overflow-wrap:anywhere]", cardPaddingClass(padding), className].filter(Boolean).join(" ")} {...props}>
       {children}
     </div>
   );
 }
 
-/** Wrapping footer with canonical 20px horizontal compound-card spacing. */
+/** Wrapping footer with canonical 16px horizontal compound-card spacing. */
 export function CardFooter({ className = "", children, ...props }) {
   return (
     <div
       className={[
-        "flex min-w-0 flex-wrap items-center gap-2 border-t border-dd-border-subtle px-5 py-3",
+        "flex min-w-0 flex-wrap items-center gap-2 border-t border-dd-border-subtle px-4 py-3",
         className,
       ]
         .filter(Boolean)

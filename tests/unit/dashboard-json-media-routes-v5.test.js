@@ -2,7 +2,7 @@
 /**
  * Media routes page on the shared JSON client (#2305), driven through the mounted page with only
  * `fetch` mocked. Covers the request shapes, the fixed "Load failed" / "Save failed" labels, the
- * difference between an unreadable body and a JSON `null` one, retry, busy state and the unmount fence.
+ * handling of unreadable and JSON `null` bodies, retry, busy state and the unmount fence.
  */
 import React, { act } from "react";
 import { createRoot } from "react-dom/client";
@@ -25,12 +25,8 @@ const reply = (status, text) => ({
   json: vi.fn(async () => JSON.parse(text)),
 });
 const json = (status, body) => reply(status, JSON.stringify(body));
-const thrownBy = (fn) => {
-  try { fn(); } catch (error) { return error.message; }
-  throw new Error("expected a throw");
-};
-/** The engine's own message for reading a property of a JSON `null` body. */
-const nullRead = (property) => thrownBy(() => null[property]);
+const invalidSnapshot = "Could not load media routes.";
+const unconfirmed = "Save could not be confirmed. Your draft is still here.";
 const deferred = () => {
   let resolve;
   const promise = new Promise((done) => { resolve = done; });
@@ -101,18 +97,19 @@ describe("media routes load", () => {
     ["empty", 200, ""],
     ["204", 204, ""],
     ["205", 205, ""],
-  ])("shows no routes and no error for a %s success body", async (_name, status, text) => {
+  ])("offers retry without rendering routes for a %s success body", async (_name, status, text) => {
     fetchMock.mockResolvedValue(reply(status, text));
     await mount();
 
-    expect(host.querySelector('[role="alert"]')).toBeNull();
+    expect(alertText()).toBe(invalidSnapshot);
+    expect(button("Retry")).toBeTruthy();
     expect(skeleton()).toBeNull();
     expect(button("Customize")).toBeUndefined();
   });
 
   it.each([
-    ["JSON null success body", reply(200, "null"), nullRead("routes")],
-    ["JSON null error body", reply(500, "null"), nullRead("error")],
+    ["JSON null success body", reply(200, "null"), invalidSnapshot],
+    ["JSON null error body", reply(500, "null"), "Load failed (500)"],
     ["server error message", json(503, { error: "Routes service unavailable" }), "Routes service unavailable"],
     ["error without a message", json(500, {}), "Load failed (500)"],
     ["unreadable error body", reply(502, "<html>"), "Load failed (502)"],
@@ -202,6 +199,8 @@ describe("media routes save", () => {
     fetchMock.mockResolvedValueOnce(json(200, { route: automaticRoute }));
 
     await click(button("Use automatic order"));
+    expect(fetchMock.mock.calls).toEqual([READ]);
+    await click(button("Save"));
 
     expect(fetchMock.mock.calls.at(-1)).toEqual(write([]));
     expect(button("Customize")).toBeTruthy();
@@ -213,8 +212,8 @@ describe("media routes save", () => {
     ["error without a message", json(500, {}), "Save failed (500)"],
     ["unreadable error body", reply(502, "<html>"), "Save failed (502)"],
     ["empty error body", reply(500, ""), "Save failed (500)"],
-    ["JSON null error body", reply(500, "null"), nullRead("error")],
-    ["JSON null success body", reply(200, "null"), nullRead("route")],
+    ["JSON null error body", reply(500, "null"), "Save failed (500)"],
+    ["JSON null success body", reply(200, "null"), unconfirmed],
   ])("keeps the draft after a %s", async (_name, response, message) => {
     await mountDirty();
     fetchMock.mockResolvedValueOnce(response);
@@ -227,34 +226,31 @@ describe("media routes save", () => {
     expect(host.querySelector(`[aria-label="Remove ${SAVED[1]}"]`)).toBeNull();
   });
 
-  /**
-   * An unreadable success body reads as `{}`, so `onSaved` receives `undefined` exactly as the
-   * original `res.json().catch(() => ({}))` flow did. Replacing the route with it fails while the
-   * page renders: no card error, and the uncaught render error (rethrown by `act`) unmounts the root.
-   */
   it.each([
     ["malformed", 200, "<html>"],
     ["empty", 200, ""],
     ["204", 204, ""],
     ["205", 205, ""],
-  ])("hands the page an undefined route for a %s success body", async (_name, status, text) => {
+  ])("preserves the editable draft for a %s success body", async (_name, status, text) => {
     await mountDirty();
     const response = reply(status, text);
     fetchMock.mockResolvedValueOnce(response);
 
-    const crash = await click(button("Save")).then(() => null, (error) => error);
+    await click(button("Save"));
 
     expect(response.json).toHaveBeenCalledTimes(1);
     expect(fetchMock.mock.calls.at(-1)).toEqual(write([SAVED[0]]));
-    expect(crash).toBeInstanceOf(TypeError);
-    expect(crash.message).toBe(thrownBy(() => undefined.id));
-    expect(host.innerHTML).toBe("");
+    expect(alertText()).toBe(unconfirmed);
+    expect(button("Save").disabled).toBe(false);
+    expect(button("Discard")).toBeTruthy();
+    expect(host.querySelector(`[aria-label="Remove ${SAVED[0]}"]`)).toBeTruthy();
+    expect(host.querySelector(`[aria-label="Remove ${SAVED[1]}"]`)).toBeNull();
   });
 
   it("reports a JSON null body on either status in the card and never replaces the route", async () => {
     await mountDirty();
 
-    for (const [status, property] of [[200, "route"], [500, "error"]]) {
+    for (const status of [200, 500]) {
       const pending = deferred();
       fetchMock.mockReturnValueOnce(pending.promise);
       await click(button("Save"));
@@ -264,7 +260,7 @@ describe("media routes save", () => {
 
       pending.resolve(reply(status, "null"));
       await settle();
-      expect(alertText()).toBe(nullRead(property));
+      expect(alertText()).toBe(status === 200 ? unconfirmed : "Save failed (500)");
       expect(button("Save").getAttribute("aria-busy")).toBeNull();
       expect(button("Discard")).toBeTruthy();
       expect(host.querySelector(`[aria-label="Remove ${SAVED[1]}"]`)).toBeNull();
@@ -275,7 +271,7 @@ describe("media routes save", () => {
     await mountDirty();
     fetchMock.mockResolvedValueOnce(reply(500, "null"));
     await click(button("Save"));
-    expect(alertText()).toBe(nullRead("error"));
+    expect(alertText()).toBe("Save failed (500)");
 
     const pending = deferred();
     fetchMock.mockReturnValueOnce(pending.promise);

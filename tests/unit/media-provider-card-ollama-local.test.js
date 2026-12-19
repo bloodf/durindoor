@@ -24,6 +24,7 @@ vi.mock("@/shared/components/ProviderIcon", () => ({
 }));
 
 import { AI_PROVIDERS } from "../../src/shared/constants/providers.js";
+import { matchProviders } from "../../src/app/(dashboard)/dashboard/media-providers/components/MediaProviderFilter.jsx";
 import { MediaProviderCard } from "../../src/app/(dashboard)/dashboard/media-providers/components/MediaProviderCard.jsx";
 
 describe("MediaProviderCard renders local Ollama embedding provider", () => {
@@ -41,4 +42,13 @@ describe("MediaProviderCard renders local Ollama embedding provider", () => {
     expect(html).toContain("Ollama Local");
     expect(html).toContain('/dashboard/media-providers/embedding/ollama-local');
   });
+});
+
+it("prioritizes active providers and matches public names, IDs and prefixes only", () => {
+  const providers = [{ id: "cloud", name: "Hosted" }, { id: "local", prefix: "Desktop" }];
+  const connections = [{ provider: "cloud", isActive: false }, { provider: "local", name: "private" }];
+  expect(matchProviders(providers, connections, "")).toEqual([providers[1], providers[0]]);
+  expect(matchProviders(providers, connections, " Desk ")).toEqual([providers[1]]);
+  expect(matchProviders(providers, connections, "private")).toEqual([]);
+  expect(providers[0].id).toBe("cloud");
 });

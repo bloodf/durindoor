@@ -17,9 +17,16 @@ export async function ensureOutboundProxyInitialized() {
   return initialized;
 }
 
-// Defer init so HTTP server accepts connections first
-setImmediate(() => {
-  ensureOutboundProxyInitialized().catch(console.log);
-});
+// Layouts and routes are also imported by concurrent static page workers.
+// Match the runtime bootstrap guard so packaging never opens the settings DB.
+const building = process.env.DURINDOOR_BUILD === "1" || process.env.npm_lifecycle_event === "build" ||
+  ["phase-production-build", "phase-export", "phase-static"].includes(process.env.NEXT_PHASE);
+if (!building) {
+  // Keep the normal server startup deferred. Explicit request-time calls
+  // still use the same initializer and retry behavior.
+  setImmediate(() => {
+    ensureOutboundProxyInitialized().catch(console.log);
+  });
+}
 
 export default ensureOutboundProxyInitialized;

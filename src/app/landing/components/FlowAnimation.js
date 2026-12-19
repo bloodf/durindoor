@@ -1,48 +1,75 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { Brand } from "./Brand";
 import ProviderLogo from "@/shared/ui/components/ProviderLogo.jsx";
 
 const CLI_TOOLS = [{ id: "claude", name: "Claude Code" }, { id: "codex", name: "OpenAI Codex" }, { id: "cline", name: "Cline" }, { id: "cursor", name: "Cursor" }];
 const PROVIDERS = [{ id: "openai", name: "OpenAI" }, { id: "anthropic", name: "Anthropic" }, { id: "gemini", name: "Gemini" }, { id: "copilot", name: "GitHub Copilot" }];
 
 export default function FlowAnimation() {
+  const figure = useRef(null);
   const [activeFlow, setActiveFlow] = useState(0);
   useEffect(() => {
     const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
+    let inView = !globalThis.IntersectionObserver;
     let interval;
     const update = () => {
       clearInterval(interval);
-      if (motion.matches) return setActiveFlow(0);
+      if (motion.matches || document.hidden || !inView) return;
       interval = setInterval(() => setActiveFlow((prev) => (prev + 1) % PROVIDERS.length), 2000);
     };
+    // Resume the same route when the diagram or tab becomes visible again.
+    const observer = inView ? null : new IntersectionObserver(([entry]) => {
+      inView = entry.isIntersecting;
+      update();
+    });
+    observer?.observe(figure.current);
     update();
+    document.addEventListener("visibilitychange", update);
     motion.addEventListener("change", update);
-    return () => { clearInterval(interval); motion.removeEventListener("change", update); };
+    return () => {
+      clearInterval(interval);
+      observer?.disconnect();
+      document.removeEventListener("visibilitychange", update);
+      motion.removeEventListener("change", update);
+    };
   }, []);
 
-  return <>
-    {/* Directional desktop diagram is LTR-specific; mirror by hiding it under RTL and showing the card grid fallback instead. */}
-    <div className="relative mt-16 hidden h-[360px] w-full max-w-4xl animate-[dd-float_6s_ease-in-out_infinite] items-center justify-center md:ltr:flex md:rtl:hidden motion-reduce:animate-none">
-      <div className="group relative z-20 flex h-32 w-32 cursor-pointer flex-col items-center justify-center gap-1 rounded-full border-2 border-dd-accent bg-dd-surface shadow-dd-elevated transition-transform duration-500 hover:scale-105"><span aria-hidden="true" className="absolute inset-0 rounded-full border border-dd-accent/30 opacity-20 animate-ping motion-reduce:animate-none" /><span aria-hidden="true" className="relative material-symbols-outlined text-4xl text-dd-accent">hub</span><span className="relative text-[10px] font-bold uppercase tracking-widest text-dd-text">DurinDoor</span></div>
-      <div className="absolute start-0 top-1/2 z-10 flex -translate-y-1/2 flex-col gap-7">{CLI_TOOLS.map((tool) => <div key={tool.id} className="group flex items-center gap-3 opacity-70 transition-opacity hover:opacity-100"><div className="flex h-16 w-16 items-center justify-center overflow-hidden rounded-dd border border-dd-border bg-dd-surface p-2 transition-all group-hover:scale-105 hover:border-dd-accent"><ProviderLogo provider={tool.id} size={48} className="rounded-dd object-contain" /><span className="sr-only">{tool.name}</span></div></div>)}</div>
-      <svg className="pointer-events-none absolute inset-0 z-0 h-full w-full" viewBox="0 0 800 360" preserveAspectRatio="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-        {[50, 140, 210, 300].map((y) => <path key={`in-${y}`} d={`M 60 ${y} C 250 ${y}, 250 180, 360 180`} fill="none" stroke="var(--dd-accent-2)" strokeWidth="2" strokeDasharray="5,5" className="animate-[dd-dash_2s_linear_infinite] motion-reduce:animate-none" opacity="0.5" />)}
-        {[50, 130, 230, 310].map((y, idx) => <path key={`out-${idx}`} d={`M 440 180 C 550 180, 550 ${y}, 740 ${y}`} fill="none" stroke={activeFlow === idx ? "var(--dd-accent)" : "var(--dd-border)"} strokeWidth={activeFlow === idx ? "3" : "2"} className={activeFlow === idx ? "animate-pulse motion-reduce:animate-none" : ""} />)}
-      </svg>
-      <div className="absolute end-0 top-0 bottom-0 z-10 flex flex-col justify-between py-6">{PROVIDERS.map((provider, idx) => <div key={provider.id} title={provider.name} className={`flex min-w-[140px] items-center justify-center gap-2 rounded-dd border px-4 py-2 text-xs font-bold shadow-dd-elevated transition-all cursor-help ${activeFlow === idx ? "border-dd-accent bg-dd-surface text-dd-accent scale-110" : "border-dd-border bg-dd-surface text-dd-text hover:scale-110"}`}><ProviderLogo provider={provider.id} size={20} className="rounded-dd" /><span>{provider.name}</span></div>)}</div>
-    </div>
-    <div className="mt-8 w-full rounded-dd-lg border border-dd-border bg-dd-surface p-5 md:hidden">
-      <div className="mb-4 flex items-center gap-2"><span aria-hidden="true" className="material-symbols-outlined text-dd-accent">hub</span><p className="font-semibold text-dd-text">DurinDoor routes every request</p></div>
-      <div className="grid grid-cols-2 gap-3">{[...CLI_TOOLS, ...PROVIDERS].map((item) => <div key={item.id} className="flex items-center gap-2 rounded-dd bg-dd-surface-2 p-3 text-[13px] text-dd-text"><ProviderLogo provider={item.id} size={24} /><span>{item.name}</span></div>)}</div>
-    </div>
-    {/* RTL fallback keeps the same logical card grid as mobile but always visible at md+ where the directional graph is hidden. */}
-    <div className="mt-8 hidden w-full max-w-4xl rounded-dd-lg border border-dd-border bg-dd-surface p-5 md:rtl:flex md:ltr:hidden">
-      <div className="grid w-full grid-cols-1 gap-3 sm:grid-cols-2">
-        <div className="col-span-full flex items-center gap-2"><span aria-hidden="true" className="material-symbols-outlined text-dd-accent">hub</span><p className="font-semibold text-dd-text">DurinDoor routes every request</p></div>
-        {CLI_TOOLS.map((tool) => <div key={`cli-${tool.id}`} className="flex items-center gap-2 rounded-dd bg-dd-surface-2 p-3 text-[13px] text-dd-text"><ProviderLogo provider={tool.id} size={24} /><span>{tool.name}</span></div>)}
-        {PROVIDERS.map((provider) => <div key={`p-${provider.id}`} className="flex items-center gap-2 rounded-dd bg-dd-surface-2 p-3 text-[13px] text-dd-text"><ProviderLogo provider={provider.id} size={24} /><span>{provider.name}</span></div>)}
-      </div>
-    </div>
-  </>;
+  return (
+    <figure ref={figure} aria-label="Example routes through DurinDoor" className="grid grid-cols-2 items-center gap-x-2 rounded-dd-lg border border-dd-border bg-dd-surface p-3 sm:grid-cols-[auto_minmax(0,1fr)_auto_minmax(0,1fr)_auto] sm:gap-0 sm:p-5">
+      {[CLI_TOOLS, PROVIDERS].map((items, side) => (
+        <ul key={side} aria-label={side ? "Providers" : "Clients"} className={side ? "col-start-2 row-start-2 sm:col-start-5 sm:row-start-1" : "col-start-1 row-start-2 sm:row-start-1"}>
+          {items.map((item, index) => (
+            <li key={item.id} className="flex h-12 items-center">
+              <span className={`flex w-full items-center gap-1.5 rounded-dd border px-1 py-2 text-xs sm:gap-2 sm:px-2 font-medium motion-safe:transition-colors ${side && activeFlow === index ? "border-dd-accent bg-dd-accent-soft text-dd-accent" : "border-dd-border bg-dd-bg"}`}>
+                <ProviderLogo provider={item.id} size={18} />
+                {item.name}
+              </span>
+            </li>
+          ))}
+        </ul>
+      ))}
+      {/* Four equal rows keep the curves aligned when either column changes width. */}
+      {[false, true].map((outbound) => (
+        <svg key={String(outbound)} aria-hidden="true" viewBox="0 0 100 192" preserveAspectRatio="none"
+          className={`row-start-1 hidden h-48 min-w-0 w-full sm:block ${outbound ? "col-start-4 ltr:-scale-x-100" : "col-start-2 rtl:-scale-x-100"}`}>
+          {[24, 72, 120, 168].map((y, index) => (
+            <path key={y} d={`M0 ${y} C50 ${y} 50 96 100 96`} fill="none" vectorEffect="non-scaling-stroke"
+              stroke={outbound && activeFlow !== index ? "var(--dd-border)" : "var(--dd-accent)"}
+              strokeDasharray={outbound ? "none" : "4 4"} strokeWidth="1.5" />
+          ))}
+        </svg>
+      ))}
+      <figcaption className="col-span-2 row-start-1 mb-2 flex items-center justify-between gap-1 text-xs font-semibold sm:col-span-1 sm:col-start-3 sm:mb-0 sm:flex-col sm:gap-1.5">
+        <span className="text-dd-muted sm:hidden">Clients</span>
+        <span aria-hidden="true" className="sm:hidden rtl:rotate-180">→</span>
+        <span className="flex items-center gap-1 sm:flex-col sm:gap-1.5">
+          <Brand className="size-5 sm:size-12" /> DurinDoor
+        </span>
+        <span aria-hidden="true" className="sm:hidden rtl:rotate-180">→</span>
+        <span className="text-dd-muted sm:hidden">Providers</span>
+      </figcaption>
+    </figure>
+  );
 }

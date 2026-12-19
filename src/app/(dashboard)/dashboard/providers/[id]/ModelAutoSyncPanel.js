@@ -9,7 +9,7 @@ import Button from "@/shared/ui/components/Button.jsx";
 import ModelCatalogProvenance from "./ModelCatalogProvenance";
 import Toggle from "@/shared/ui/components/Toggle.jsx";
 import MotionIcon from "@/shared/ui/v5/motion/MotionIcon.jsx";
-import { isBoolean, isRecord } from "@/shared/utils/typeChecks.js";
+import { isBoolean, isRecord, isString } from "@/shared/utils/typeChecks.js";
 import "@/shared/ui/v5/providers/providers.css";
 
 /**
@@ -93,6 +93,9 @@ export default function ModelAutoSyncPanel({ providerId, hasConnection, onModels
       const settingsResponse = await requestSettings( { cache: "no-store" });
       if (!settingsResponse.ok) throw new Error("Could not save the auto-update setting.");
       const current = await settingsResponse.json();
+      if (!isRecord(current) || (current.modelAutoSyncProviders != null && !isRecord(current.modelAutoSyncProviders))) {
+        throw new Error("Could not load existing automatic update settings.");
+      }
       if (generation !== operation.current) return;
       const res = await requestSettings( {
         method: "PATCH",
@@ -147,39 +150,52 @@ export default function ModelAutoSyncPanel({ providerId, hasConnection, onModels
   const busy = phase === "loading" || phase === "saving" || phase === "syncing";
   const eligible = status?.eligible === true;
   const unsupported = status?.eligible === false;
-  const newIds = status?.newModelIds || [];
-  const removedIds = status?.removedModelIds || [];
-  const stateLabel = phase === "syncing" ? "Syncing" : phase === "saving" ? "Saving" : phase === "loading" ? "Loading" : unsupported ? "Unavailable" : status?.enabled ? "Enabled" : "Paused";
-  const stateIcon = unsupported ? "block" : status?.enabled ? "check" : "pause";
+  const newIds = Array.isArray(status?.newModelIds) ? status.newModelIds.filter(isString) : [];
+  const removedIds = Array.isArray(status?.removedModelIds) ? status.removedModelIds.filter(isString) : [];
+  const stateLabel = phase === "syncing" ? "Syncing" : phase === "saving" ? "Saving" : phase === "loading" ? "Loading" : unsupported || !status ? "Unavailable" : status?.enabled ? "Enabled" : "Paused";
+  const stateIcon = unsupported || !status ? "block" : status?.enabled ? "check" : "pause";
   const intervalHours = Number(status?.intervalHours) > 0 ? status.intervalHours : null;
 
   return (
     <section className="v5-provider-sync" aria-labelledby="v5-provider-sync-title" aria-busy={busy ? "true" : undefined}>
       <div className="v5-provider-sync-heading">
-        <div>
-          <h2 id="v5-provider-sync-title"><MotionIcon name="sync" />Model auto-sync</h2>
-          <p>Custom models kept</p>
-        </div>
+        <h2 id="v5-provider-sync-title"><MotionIcon name="sync" />Model auto-sync</h2>
         <span className="v5-provider-sync-state"><MotionIcon name={stateIcon} size={16} />{stateLabel}</span>
+        {eligible && (
+          <Toggle label="Auto-update models" size="sm" checked={status.enabled} onChange={setEnabled}
+            disabled={busy} title={intervalHours ? `Every ${intervalHours} hours. Custom models are always kept.` : "Custom models are always kept."} />
+        )}
+        {phase === "error" && <Button variant="secondary" size="sm" onClick={retry}>Retry status</Button>}
+        {phase !== "loading" && !unsupported && (
+          <Button size="sm" variant="secondary" icon="sync" onClick={syncNow}
+            title={!status?.enabled ? "Enable auto-updates to sync now" : undefined}
+            disabled={busy || !hasConnection || !status?.enabled || !eligible}>
+            {phase === "syncing" ? "Syncing…" : "Sync now"}
+          </Button>
+        )}
       </div>
-      {phase === "loading" ? <div className="v5-provider-sync-loading" role="status">Loading model sync status…</div> : unsupported ? <p>This provider has no model-list API. Manage its catalog in Available Models.</p> : <>
-        {status ? <Toggle label="Auto-update models" checked={status.enabled} onChange={setEnabled} disabled={busy} description={intervalHours ? `Every ${intervalHours} hours. Custom models are always kept.` : "Custom models are always kept."} /> : null}
-        {status ? <dl className="v5-provider-sync-metrics">
-          <div><dt>Last sync</dt><dd>{status.syncedAt ? new Date(status.syncedAt).toLocaleString() : "Not synced"}</dd></div>
-          <div><dt>Models</dt><dd>{status.models?.length || 0}</dd></div>
-          <div><dt>Added</dt><dd>{newIds.length}</dd></div>
-          <div><dt>Removed</dt><dd>{removedIds.length}</dd></div>
-        </dl> : null}
-        {eligible ? <ModelCatalogProvenance providerId={providerId} status={status} /> : null}
-        {newIds.length || removedIds.length ? <details className="v5-provider-sync-changes"><summary>Catalog changes</summary><div>{newIds.length ? <div><h3>Added</h3><ul>{newIds.map((id) => <li key={id}><MotionIcon name="add" size={16} /><code>{id}</code></li>)}</ul></div> : null}{removedIds.length ? <div><h3>Removed</h3><ul>{removedIds.map((id) => <li key={id}><MotionIcon name="remove" size={16} /><code>{id}</code></li>)}</ul></div> : null}</div></details> : null}
-        {status?.error ? <p className="v5-provider-sync-error" role="alert">Last attempt failed: {status.error}</p> : null}
-        {!hasConnection && eligible ? <p>Add an active connection to sync this provider’s catalog.</p> : null}
-        {message ? <p role={phase === "error" ? "alert" : "status"} className={phase === "error" ? "v5-provider-sync-error" : "v5-provider-sync-message"}>{message}</p> : null}
-        <div className="v5-provider-sync-actions">
-          {phase === "error" ? <Button variant="secondary" size="sm" onClick={retry}>Retry status</Button> : null}
-          <Button size="sm" variant="secondary" icon="sync" onClick={syncNow} disabled={busy || !hasConnection || !status?.enabled || !eligible}>{phase === "syncing" ? "Syncing…" : "Sync now"}</Button>
-        </div>
-      </>}
+      {phase === "loading" && <p role="status">Loading model sync status…</p>}
+      {unsupported && <p>This provider has no model-list API. Manage its catalog in Available Models.</p>}
+      {status?.error && <p className="v5-provider-sync-error" role="alert">Last attempt failed: {status.error}</p>}
+      {!hasConnection && eligible && <p>Add an active connection to sync this provider’s catalog.</p>}
+      {message && <p role={phase === "error" ? "alert" : "status"} className={phase === "error" ? "v5-provider-sync-error" : "v5-provider-sync-message"}>{message}</p>}
+      {eligible && (
+        <details className="v5-provider-sync-changes">
+          <summary>{newIds.length || removedIds.length ? "Catalog changes" : "Sync details"}</summary>
+          <dl className="v5-provider-sync-metrics">
+            <div><dt>Last sync</dt><dd>{status.syncedAt ? new Date(status.syncedAt).toLocaleString() : "Not synced"}</dd></div>
+            <div><dt>Models</dt><dd>{status.models?.length || 0}</dd></div>
+            <div><dt>Added</dt><dd>{newIds.length}</dd></div>
+            <div><dt>Removed</dt><dd>{removedIds.length}</dd></div>
+          </dl>
+          <p>{intervalHours ? `Every ${intervalHours} hours. ` : ""}Custom models are always kept.</p>
+          <ModelCatalogProvenance providerId={providerId} status={status} />
+          <div>
+            {newIds.length > 0 && <div><h3>Added</h3><ul>{newIds.map((id) => <li key={id}><MotionIcon name="add" size={16} /><code>{id}</code></li>)}</ul></div>}
+            {removedIds.length > 0 && <div><h3>Removed</h3><ul>{removedIds.map((id) => <li key={id}><MotionIcon name="remove" size={16} /><code>{id}</code></li>)}</ul></div>}
+          </div>
+        </details>
+      )}
     </section>
   );
 }

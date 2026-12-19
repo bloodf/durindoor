@@ -5,7 +5,7 @@ description: Named fallback chains with strategies, capability ceilings, and con
 
 A combo is an ordered list of models exposed as one name. The client puts that name in `model`. DurinDoor tries each member until one returns a usable response or the list is exhausted.
 
-Open **Dashboard → Combos** (`/dashboard/combos`) to create, edit, copy the name, pick a strategy, set a per-member timeout, and edit the connection allow-list. Connection groups on the same page are labels only: adding a group copies current member ids into the allow-list at write time.
+Open **Dashboard → Combos** (`/dashboard/combos`) and search by combo name or model. Expand a row to inspect members, set the timeout, or edit the connection allow-list. Select multiple rows to change their strategy together. Adding a connection group copies its current member IDs into the allow-list when you save.
 
 ## Create a fallback combo
 
@@ -14,13 +14,13 @@ Before creating a combo, add active connections for its member providers and tes
 
 ## Connection usage
 
-The **Connection usage** report at the bottom of **Dashboard → Combos** shows the last seven days of combo/account attribution, including unattributed requests. It has moved off Usage and does not follow Usage's period selector.
+The **Connection usage** report on **Combos** shows the last seven days of requests by combo and account, including unattributed requests. To inspect another period, use **Usage → Overview** and select the date range there.
 
 ## Create
 
 Name rules: letters, digits, `-`, `_`, and `.`. Duplicate names return HTTP 400. `POST /api/combos` needs `name`; `models` is the ordered member list. Optional `capabilities` is a ceiling (below). Optional `allowedConnectionIds` is at most 500 ids.
 
-The Create/Edit dialog uses the shared modal footer for its actions, boxed capability controls, and aligned model/field gutters on desktop and mobile.
+Add models in the order you want to try them. Expand **Prompt** to override the global prompt or **Capability ceiling** to limit what the combo advertises. The summaries show which options you have changed.
 
 ```json
 {

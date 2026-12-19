@@ -1,8 +1,9 @@
 /**
  * Durin DS — PageHeader
  *
- * Top-of-page identity row: a gold icon tile, the page title with an optional
- * muted subtitle, and a right-aligned `actions` slot. Title content can shrink
+ * The production shell already identifies the page. Keep its local guidance
+ * and actions, and render the full identity when used on its own.
+ * Title content can shrink
  * and long text wraps safely. On narrow viewports, actions wrap on their own
  * full-width row without clipping; wider layouts keep them right-aligned.
  * Styling uses `*-dd-*` token utilities so themes remain consistent.
@@ -18,24 +19,24 @@
  * @param {string} [props.className] Extra classes merged onto the root element.
  */
 export default function PageHeader({ icon, title, subtitle, actions, className }) {
-  const rootClassName = ["flex flex-wrap items-center gap-x-3 gap-y-2", className]
+  const rootClassName = ["flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2", !subtitle && !actions && "[[data-dashboard-content]_&]:hidden", className]
     .filter(Boolean)
     .join(" ");
 
   return (
     <header className={rootClassName}>
       {icon ? (
-        <span className="flex size-9 shrink-0 items-center justify-center rounded-dd bg-dd-accent-soft text-dd-accent">
+        <span className="flex size-9 shrink-0 items-center justify-center rounded-dd bg-dd-accent-soft text-dd-accent [[data-dashboard-content]_&]:hidden">
           <span aria-hidden="true" className="material-symbols-outlined text-[20px] leading-none">
             {icon}
           </span>
         </span>
       ) : null}
-      <div className="flex min-w-0 flex-1 basis-48 flex-col gap-0.5">
-        <h1 className="break-words text-xl font-semibold tracking-tight text-dd-text [overflow-wrap:anywhere]">{title}</h1>
+      <div className={`flex min-w-0 flex-1 basis-48 flex-col gap-0.5 ${!subtitle ? "[[data-dashboard-content]_&]:hidden" : ""}`}>
+        <h1 className="break-words text-xl font-semibold tracking-tight text-dd-text [overflow-wrap:anywhere] [[data-dashboard-content]_&]:hidden">{title}</h1>
         {subtitle ? <p className="break-words text-[13px] text-dd-muted [overflow-wrap:anywhere]">{subtitle}</p> : null}
       </div>
-      {actions ? <div className="ml-auto flex min-w-0 max-w-full basis-full flex-wrap items-center justify-end gap-2 sm:basis-auto">{actions}</div> : null}
+      {actions ? <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2 sm:ms-auto sm:justify-end">{actions}</div> : null}
     </header>
   );
 }

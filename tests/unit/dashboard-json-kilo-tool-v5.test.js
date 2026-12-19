@@ -87,6 +87,24 @@ describe("Kilo status read", () => {
     expect(settingsCalls()).toEqual([[URL_SETTINGS]]);
   });
 
+  it("loads aliases once per expansion and retires a read superseded by parent status", async () => {
+    const pending = deferred();
+    answer(pending.promise);
+    await render();
+    await render({ initialStatus: installed });
+    await typeModel("draft/model");
+    await render({ initialStatus: configured });
+    await act(async () => pending.resolve(reply({ installed: false })));
+    expect(text()).toContain("Connected");
+    expect(modelInput().value).toBe("draft/model");
+    const aliases = () => fetchMock.mock.calls.filter(([url]) => url === URL_ALIASES);
+    expect(aliases()).toHaveLength(1);
+    await render({ initialStatus: configured, isExpanded: false });
+    await render({ initialStatus: configured });
+    expect(aliases()).toHaveLength(2);
+    expect(settingsCalls()).toEqual([[URL_SETTINGS]]);
+  });
+
   it.each([409, 500])("renders the parsed body of a %s response", async (status) => {
     answer(reply(configured, status));
     await render();

@@ -89,25 +89,23 @@ export const StatusPreview = {
     await expect(summary.getByText("Firecrawl")).toBeVisible();
     await expect(summary.getByText("Toggles")).toBeVisible();
     await expect((await summary.findAllByText("Up to date")).length).toBeGreaterThanOrEqual(2);
-    await expect((await summary.findAllByText("Unavailable")).length).toBeGreaterThanOrEqual(2);
+    await expect((await summary.findAllByText("Would update")).length).toBeGreaterThanOrEqual(2);
     const previewBadge = await summary.findByText("Preview — would apply changes");
     await expect(previewBadge).toBeVisible();
     const headroomRow = serviceRow(summary, "Headroom");
     await expect(within(headroomRow).getByText("Headroom is already running")).toBeVisible();
     await expect(within(headroomRow).queryByRole("region", { name: "Configuration command" })).toBeNull();
     await expect(within(headroomRow).queryByRole("button", { name: "Copy" })).toBeNull();
-    const details = summary.getByText("Action log (2)");
-    await userEvent.click(details);
+    const details = summary.getByText("Action log (2)").closest("details");
     const firecrawlRow = serviceRow(summary, "Firecrawl");
-    await expect(within(firecrawlRow).getByText("$ npm install firecrawl")).toBeVisible();
-    await expect(within(firecrawlRow).getByRole("region", { name: "Configuration command" })).toHaveTextContent("$ npm install firecrawl");
-    await expect(within(firecrawlRow).getByRole("button", { name: "Copy" })).toBeVisible();
-    const pxpipeRow = serviceRow(summary, "PxPipe");
-    await expect(within(pxpipeRow).getByText("$ headroomUrl=http://localhost:8080 pip install pxpipe")).toBeVisible();
-    await expect(within(pxpipeRow).getByRole("region", { name: "Configuration command" })).toHaveTextContent("$ headroomUrl=http://localhost:8080 pip install pxpipe");
-    await expect(within(pxpipeRow).getByRole("button", { name: "Copy" })).toBeVisible();
-    const actionLog = within(details.closest("details"));
-    await expect(actionLog.getAllByRole("region", { name: "Configuration command" })).toHaveLength(2);
+    await userEvent.click(within(firecrawlRow).getByRole("button", { name: /View command/ }));
+    const actionLog = within(details);
+    const commands = actionLog.getAllByRole("region", { name: "Configuration command" });
+    await expect(commands).toHaveLength(2);
+    await expect(commands[0]).toHaveFocus();
+    await expect(commands[0]).toHaveTextContent(/^npm install firecrawl$/);
+    await expect(commands[1]).toHaveTextContent(/^headroomUrl=http:\/\/localhost:8080 pip install pxpipe$/);
+    await expect(actionLog.getAllByRole("button", { name: "Copy" })).toHaveLength(2);
   },
 };
 
@@ -120,6 +118,7 @@ export const PlainTextActions = {
     await expect(statusCard).toBeVisible();
     const summary = within(statusCard.parentElement.parentElement);
     await expect(await summary.findByText("Preview — nothing to change")).toBeVisible();
+    await expect(within(serviceRow(summary, "PxPipe")).getByText("Unavailable")).toBeVisible();
     await expect(within(serviceRow(summary, "Headroom")).getByText("Headroom is already running")).toBeVisible();
     await expect(within(serviceRow(summary, "PxPipe")).getByText("pxpipe-proxy dependency not detected; skipping enable")).toBeVisible();
     await expect(within(serviceRow(summary, "Firecrawl")).getByText("firecrawl custom connection already up to date")).toBeVisible();
@@ -168,6 +167,7 @@ export const RunSuccess = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     const run = await canvas.findByRole("button", { name: /Run auto-configure/ });
+    await userEvent.click(canvas.getByRole("checkbox"));
     await userEvent.click(run);
     const resultHeading = await canvas.findByRole("heading", { name: "Dry run result", level: 2 });
     await expect(resultHeading).toBeVisible();
@@ -179,8 +179,7 @@ export const RunSuccess = {
     await expect(within(headroomRow).getByText("Headroom is already running")).toBeVisible();
     await expect(within(headroomRow).queryByRole("region", { name: "Configuration command" })).toBeNull();
     const firecrawlRow = serviceRow(summary, "Firecrawl");
-    await expect(within(firecrawlRow).getByRole("region", { name: "Configuration command" })).toHaveTextContent("$ npm install firecrawl");
-    await expect(within(firecrawlRow).getByRole("button", { name: "Copy" })).toBeVisible();
+    await expect(within(firecrawlRow).getByRole("button", { name: /View command/ })).toBeVisible();
     const details = summary.getByText("Action log (2)");
     await userEvent.click(details);
     await expect(within(details.closest("details")).getAllByRole("region", { name: "Configuration command" })).toHaveLength(2);

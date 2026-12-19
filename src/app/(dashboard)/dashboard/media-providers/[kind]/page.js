@@ -5,6 +5,7 @@ import { useEffect, useState, useRef, useCallback } from "react";
 import { requestCollection, updateProviderConnections } from "../../providers/workflowRequests.js";
 import api from "@/shared/utils/api.js";
 import Link from "next/link";
+import MediaProviderFilter, { matchProviders } from "../components/MediaProviderFilter";
 import Button from "@/shared/ui/components/Button.jsx";
 import { Card } from "@/shared/ui/components/Card.jsx";
 import EmptyState from "@/shared/ui/components/EmptyState.jsx";
@@ -47,7 +48,13 @@ function ComboList({ combos }) {
 
 export default function MediaProviderKindPage() {
   const { kind } = useParams();
+  return <ProviderList key={kind} kind={kind} />;
+}
+
+function ProviderList({ kind }) {
   const router = useRouter();
+  const [query, setQuery] = useState("");
+  const generation = useRef(null);
   const [loadError, setLoadError] = useState("");
   const [loaded, setLoaded] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -74,11 +81,12 @@ export default function MediaProviderKindPage() {
   const isSystemone = kind === "systemone";
   const supportsCombo = COMBO_KINDS.has(kind);
 
-  const load = useCallback(async () => {
+  const load = useCallback(() => {
     if (!kindConfig) return;
-    setLoading(true);
-    try {
-      const items = await requestCollection("/api/providers", "connections");
+    const read = Symbol();
+    generation.current = read;
+    return requestCollection("/api/providers", "connections").then(async (items) => {
+      if (read !== generation.current) return;
       const optional = await Promise.allSettled([
         isEmbedding || isSystemone ? requestCollection("/api/provider-nodes", "nodes") : [],
         isEmbedding ? requestCollection("/api/v1/models/embedding", "data") : [],
@@ -86,15 +94,34 @@ export default function MediaProviderKindPage() {
       ]);
       const [nodes, models, loadedCombos] = optional.map((r) => (r.status === "fulfilled" ? r.value : []));
       const warnings = optional.filter((r) => r.status === "rejected").map((r) => r.reason?.message || "request failed");
+      if (read !== generation.current) return;
       setConnections(items);
       setCustomNodes(nodes.filter((node) => node.type === (isSystemone ? "systemone-compatible" : "custom-embedding")));
       setLocalEmbeddingProviders(isEmbedding ? getLocalEmbeddingProviders(models, items) : []);
       setWarning(warnings.length ? `Some data could not be loaded: ${warnings.join("; ")}` : "");
       setCombos(loadedCombos); setLoadError(""); setToggleError(null); setLoaded(true);
-    } catch (error) { setLoadError(error.message); }
-    finally { setLoading(false); }
+    }).catch((error) => {
+      if (read === generation.current) setLoadError(error.message);
+    }).finally(() => {
+      if (read === generation.current) setLoading(false);
+    });
   }, [isEmbedding, isSystemone, supportsCombo, kindConfig]);
-  useEffect(() => { Promise.resolve().then(load); }, [load]);
+  useEffect(() => { load(); return () => { generation.current = null; }; }, [load]);
+
+  const retryLoad = () => { setLoading(true); return load(); };
+
+  function handleNodeCreated(node, { chooseModels = false } = {}) {
+    setShowAddCustomEmbedding(false);
+    setShowAddSystemone(chooseModels);
+    // A successful write can omit its JSON body. Reconcile from the catalog
+    // instead of adding an undefined entry or repeating the write.
+    if (!isString(node?.id) || !node.id.trim()) {
+      void retryLoad();
+      return;
+    }
+    setQuery("");
+    setCustomNodes((prev) => [...prev.filter((item) => item.id !== node.id), node]);
+  }
 
   if (!kindConfig) return notFound();
 
@@ -102,16 +129,20 @@ export default function MediaProviderKindPage() {
   const kindCombos = combos.filter((c) => c.kind === kind);
 
   const customProviders = customNodes.map((n) => ({
-    id: n.id,
+    id: n.id, prefix: n.prefix, isCustom: true,
     name: n.name || (isSystemone ? "Custom System One" : "Custom Embedding"),
     textIcon: isSystemone ? "S1" : "CE"
   }));
 
   const discoveredProviders = localEmbeddingProviders.filter((provider) => !providers.some((listed) => listed.id === provider.id));
-  const allProviders = [...providers, ...(isEmbedding ? [...discoveredProviders, ...customProviders] : isSystemone ? customProviders : [])];
+  const allProviders = [...providers];
+  if (isEmbedding) allProviders.push(...discoveredProviders);
+  if (isEmbedding || isSystemone) allProviders.push(...customProviders);
+
+  const matches = matchProviders(allProviders, connections, query);
 
   const handleToggleProvider = async (providerId, newActive) => {
-    if (pending.current.has(providerId)) return;
+    if (loading || pending.current.size) return;
     pending.current.add(providerId); setSaving([...pending.current]);
     try {
       const providerConns = connections.filter((c) => c.provider === providerId);
@@ -119,7 +150,7 @@ export default function MediaProviderKindPage() {
       setConnections((prev) => prev.map((c) => accepted.includes(c.id) ? { ...c, isActive: newActive } : c));
       setToggleError(failed.length ? { message: `${failed.length} connections could not be ${newActive ? "enabled" : "disabled"}. Previous state retained.`, retry: () => handleToggleProvider(providerId, newActive) } : null);
       try { setConnections(await requestCollection("/api/providers", "connections")); }
-      catch (error) { setToggleError({ message: `Connection state could not be verified after the write. ${error.message}`, retry: load }); }
+      catch (error) { setToggleError({ message: `Connection state could not be verified after the write. ${error.message}`, retry: retryLoad }); }
     } finally { pending.current.delete(providerId); setSaving([...pending.current]); }
   };
 
@@ -140,33 +171,30 @@ export default function MediaProviderKindPage() {
     }
   };
 
-  if (!loaded && loadError) return <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-dd border border-dd-danger/30 bg-dd-danger/10 px-4 py-3 text-[13px] text-dd-danger"><p>Provider configuration could not be loaded. {loadError}</p><Button icon="refresh" onClick={load}>Retry</Button></div>;
+  if (!loaded && loadError) return <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-dd border border-dd-danger/30 bg-dd-danger/10 px-4 py-3 text-[13px] text-dd-danger"><p>Provider configuration could not be loaded. {loadError}</p><Button icon="refresh" disabled={loading || saving.length > 0} onClick={retryLoad}>Retry</Button></div>;
   if (!loaded && loading) return <p role="status">Loading provider configuration…</p>;
   return (
-    <div className="mx-auto flex w-full max-w-7xl min-w-0 flex-col gap-6 text-dd-text">
-      {loadError && <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-dd border border-dd-danger/30 bg-dd-danger/10 px-4 py-3 text-[13px] text-dd-danger">Showing last confirmed configuration. {loadError}<Button icon="refresh" onClick={load}>Retry</Button></div>}
-      {toggleError && <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-dd border border-dd-danger/30 bg-dd-danger/10 px-4 py-3 text-[13px] text-dd-danger">{toggleError.message}<Button icon="refresh" onClick={toggleError.retry}>Retry</Button></div>}
+    <div className="mx-auto flex w-full max-w-7xl min-w-0 flex-col gap-3 text-dd-text">
+      {loadError && <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-dd border border-dd-danger/30 bg-dd-danger/10 px-4 py-3 text-[13px] text-dd-danger">Showing last confirmed configuration. {loadError}<Button icon="refresh" disabled={loading || saving.length > 0} onClick={retryLoad}>Retry</Button></div>}
+      {toggleError && <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-dd border border-dd-danger/30 bg-dd-danger/10 px-4 py-3 text-[13px] text-dd-danger">{toggleError.message}<Button icon="refresh" disabled={loading || saving.length > 0} onClick={toggleError.retry}>Retry</Button></div>}
       {warning && <p role="status" className="rounded-dd border border-dd-warning/30 px-4 py-3 text-[13px] text-dd-warning">{warning}</p>}
       {createError && <p role="alert" className="rounded-dd border border-dd-danger/30 bg-dd-danger/10 px-4 py-3 text-[13px] text-dd-danger">{createError}</p>}
-      {(isEmbedding || isSystemone || supportsCombo) && (
-        <div className="flex flex-wrap justify-end gap-2">
+      <MediaProviderFilter query={query} onChange={setQuery}>
           {supportsCombo && <Button size="sm" variant="primary" icon="add" onClick={handleCreateCombo}>{translate("Create Combo")}</Button>}
           {isEmbedding && <Button size="sm" variant="primary" icon="add" onClick={() => setShowAddCustomEmbedding(true)}>{translate("Add Custom Embedding")}</Button>}
           {isSystemone && <Button size="sm" variant="primary" icon="add" onClick={() => setShowAddSystemone(true)}>Add Custom System One</Button>}
-        </div>
-      )}
+      </MediaProviderFilter>
       {supportsCombo && kindCombos.length > 0 && <ComboList combos={kindCombos} />}
       {allProviders.length === 0 ? (
         <EmptyState icon="deployed_code" title={`No ${kindConfig.label} providers`} message={`No providers support ${kindConfig.label} yet.`} />
       ) : (
-        <section aria-label={`${kindConfig.label} providers`} className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-          {providers.map((provider) => <MediaProviderCard key={provider.id} provider={provider} kind={kind} connections={connections} onToggle={handleToggleProvider} saving={saving.includes(provider.id)} />)}
-          {isEmbedding && discoveredProviders.map((provider) => <MediaProviderCard key={provider.id} provider={provider} kind={kind} connections={connections} onToggle={handleToggleProvider} saving={saving.includes(provider.id)} />)}
-          {(isEmbedding || isSystemone) && customProviders.map((provider) => <MediaProviderCard key={provider.id} provider={provider} kind={kind} connections={connections} isCustom onToggle={handleToggleProvider} saving={saving.includes(provider.id)} />)}
+        <section aria-label={`${kindConfig.label} providers`} className="grid min-w-0 grid-cols-[repeat(auto-fill,minmax(min(100%,15rem),1fr))] gap-2">
+          {!matches.length && <p className="text-sm text-dd-muted">No matching providers</p>}
+          {matches.map((provider) => <MediaProviderCard key={provider.id} provider={provider} kind={kind} connections={connections} isCustom={provider.isCustom} onToggle={handleToggleProvider} saving={loading || saving.length > 0} />)}
         </section>
       )}
-      {isEmbedding && <AddCustomEmbeddingModal isOpen={showAddCustomEmbedding} onClose={() => setShowAddCustomEmbedding(false)} onCreated={(node) => { setCustomNodes((prev) => [...prev, node]); setShowAddCustomEmbedding(false); }} />}
-      {isSystemone && <AddSystemoneCompatibleModal isOpen={showAddSystemone} onClose={() => setShowAddSystemone(false)} onCreated={(node) => { setCustomNodes((prev) => [...prev, node]); setShowAddSystemone(false); }} />}
+      {isEmbedding && <AddCustomEmbeddingModal isOpen={showAddCustomEmbedding} onClose={() => setShowAddCustomEmbedding(false)} onCreated={handleNodeCreated} />}
+      {isSystemone && <AddSystemoneCompatibleModal isOpen={showAddSystemone} onClose={() => setShowAddSystemone(false)} onCreated={handleNodeCreated} />}
     </div>
   );
 

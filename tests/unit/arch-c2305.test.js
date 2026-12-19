@@ -344,6 +344,8 @@ describe("migrated callers (#2305)", () => {
 
     await act(async () => { within(host).getByRole("tab", { name: /System/i }).click(); await flush(); });
     await act(async () => { within(host).getByRole("button", { name: "Clean now" }).click(); await flush(); });
+    expect(fetchMock.mock.calls.filter(([url, init]) => url === "/api/data-retention" && init?.method === "POST")).toHaveLength(0);
+    await act(async () => { within(document.body).getByRole("button", { name: "Delete old data" }).click(); await flush(); });
     expect(host.textContent).toContain("Cleanup blocked");
   });
 });

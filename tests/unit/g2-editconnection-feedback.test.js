@@ -8,6 +8,13 @@ import { URL as NodeURL, fileURLToPath } from "node:url";
 import { resolve } from "node:path";
 import EditConnectionModal from "@/shared/components/EditConnectionModal.js";
 import ConnectionsCard from "../../src/app/(dashboard)/dashboard/providers/components/ConnectionsCard.js";
+import MediaProviderDetailPage from "../../src/app/(dashboard)/dashboard/media-providers/[kind]/[id]/page.js";
+
+vi.mock("next/navigation", async (load) => ({
+  ...await load(),
+  useParams: () => ({ kind: "tts", id: "openai" }),
+  useRouter: () => ({ push: vi.fn() }),
+}));
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -146,4 +153,83 @@ it("ignores an old provider response after switching the connection card", async
   await act(async () => reads[0].resolve(Response.json({ connections: [{ id: "fixture-old", name: "Previous account", provider: "openai", isActive: true }] })));
   expect(container.textContent).toContain("Current account");
   expect(container.textContent).not.toContain("Previous account");
+});
+
+it("shares one account read between the media editor and model probes despite unavailable settings", async () => {
+  const account = { id: "media-account", provider: "openai", name: "Studio", isActive: true };
+  const read = vi.fn(async (url, options = {}) => {
+    if (url === "/api/providers") return Response.json({ connections: [account] });
+    if (url === "/api/settings") throw new Error("Offline");
+    if (url === "/api/providers/media-account" && options.method === "PUT") {
+      return Response.json({ connection: { ...account, ...JSON.parse(options.body) } });
+    }
+    if (String(url).startsWith("/api/proxy-pools")) return Response.json({ proxyPools: [] });
+    if (url === "/api/models/custom") return Response.json({ models: [] });
+    if (url === "/api/models/alias") return Response.json({ aliases: {} });
+    if (url === "/api/models/test-results") return Response.json({ results: {} });
+    return Response.json({});
+  });
+  vi.stubGlobal("fetch", read);
+  await act(async () => root.render(React.createElement(MediaProviderDetailPage)));
+  const selector = () => container.querySelector('[aria-label="Probe account"]');
+  const getAccounts = () => read.mock.calls.filter(([url]) => url === "/api/providers");
+  expect(getAccounts()).toHaveLength(1);
+  expect(container.textContent).toContain("Could not load routing settings");
+  expect(container.textContent).not.toContain("No connections yet");
+  expect(container.querySelector('[aria-label^="Move Studio"]')).toBeNull();
+  expect(selector().value).toBe("media-account");
+  expect(container.querySelector('[aria-label="Test tts-1"]')).toBeTruthy();
+  expect(container.querySelector("summary").textContent).toContain("other services");
+  expect(container.querySelector("summary").closest("details").open).toBe(false);
+  await act(async () => container.querySelector('[aria-label="Disable Studio"]').click());
+  expect(container.querySelector('[aria-label="Enable Studio"]')).toBeTruthy();
+  expect(selector().value).toBe("");
+  expect(selector().textContent).toContain("No active account");
+  expect(container.querySelector('[aria-label="Test tts-1"]')).toBeNull();
+  await act(async () => container.querySelector('[aria-label="Enable Studio"]').click());
+  expect(selector().value).toBe("media-account");
+  expect(getAccounts()).toHaveLength(1);
+  expect(read.mock.calls.some(([url]) => url === "/api/models/test")).toBe(false);
+});
+
+it("retries a failed account read without presenting it as an empty list", async () => {
+  let unavailable = true;
+  const onAccountsChange = vi.fn();
+  vi.stubGlobal("fetch", vi.fn(async (url) => {
+    if (url === "/api/providers") return unavailable ? Response.json({ error: "offline" }, { status: 503 }) :
+      Response.json({ connections: [{ id: "c1", provider: "openai", isActive: true, name: "Recovered", priority: 1, providerSpecificData: { example: 1 } }] });
+    if (String(url).startsWith("/api/proxy-pools")) return Response.json({ proxyPools: [] });
+    return Response.json({});
+  }));
+  await act(async () => root.render(React.createElement(ConnectionsCard, { providerId: "openai", isOAuth: false, onAccountsChange })));
+  expect(container.textContent).toContain("Could not load accounts");
+  expect(container.textContent).not.toContain("No connections yet");
+  expect(container.textContent).not.toContain("Add Connection");
+  unavailable = false;
+  await act(async () => button("Retry").click());
+  expect(container.textContent).toContain("Recovered");
+  expect(container.textContent).not.toContain("Could not load accounts");
+  expect(onAccountsChange).toHaveBeenLastCalledWith([{ id: "c1", provider: "openai", name: "Recovered", isActive: true }]);
+});
+
+it("does not replace saved provider strategies when the preparatory read fails", async () => {
+  let first = true;
+  const requests = vi.fn(async (url) => {
+    if (url === "/api/providers") return Response.json({ connections: [
+      { id: "a", name: "First", provider: "openai" },
+      { id: "b", name: "Second", provider: "openai" },
+    ] });
+    if (String(url).startsWith("/api/proxy-pools")) return Response.json({ proxyPools: [] });
+    if (url === "/api/settings" && first) {
+      first = false;
+      return Response.json({ providerStrategies: { another: { fallbackStrategy: "round-robin" } } });
+    }
+    return Response.json({ error: "Not available" }, { status: 503 });
+  });
+  vi.stubGlobal("fetch", requests);
+  await act(async () => root.render(React.createElement(ConnectionsCard, { providerId: "openai", isOAuth: false })));
+  await act(async () => container.querySelector('[aria-label="Round Robin"]').click());
+  expect(container.textContent).toContain("Could not save routing settings");
+  expect(requests.mock.calls.filter(([url]) => url === "/api/settings")).toHaveLength(2);
+  expect(requests.mock.calls.some(([, options]) => options?.method === "PATCH")).toBe(false);
 });

@@ -5,14 +5,15 @@ import api from "@/shared/utils/api";
 /**
  * ModelAvailabilityBadge — compact inline status indicator
  *
- * Shows green when all models are operational, or amber/red when there are
- * issues, with a hover popover for details and cooldown clearing.
+ * This endpoint lists recorded issues only. An empty list is not proof of
+ * live inference, and a failed read must not imply a healthy catalog.
  */
 
 import { useState, useEffect, useCallback, useRef } from "react";
 import Button from "@/shared/ui/components/Button.jsx";
 import IconButton from "@/shared/ui/components/IconButton.jsx";
 import { useNotificationStore } from "@/store/notificationStore";
+import { isString } from "@/shared/utils/typeChecks.js";
 import { createVisiblePoller } from "@/shared/utils/visiblePoller";
 
 const STATUS_CONFIG = {
@@ -21,6 +22,14 @@ const STATUS_CONFIG = {
   unavailable: { icon: "error", iconClass: "text-dd-danger", label: "Unavailable" },
   unknown: { icon: "help", iconClass: "text-dd-muted", label: "Unknown" },
 };
+
+function hasReadableStatus(data) {
+  return Array.isArray(data?.models) && data.models.every((model) => (
+    isString(model?.provider) && isString(model.model) && isString(model.status) &&
+    [model.connectionName, model.connectionId, model.lastError].every((value) => value == null || isString(value))
+  ));
+}
+
 function modelLabel(model) {
   if (model.model !== "__all") return model.model;
   return model.status === "unavailable" ? "Account unavailable" : "All models";
@@ -67,24 +76,30 @@ export default function ModelAvailabilityBadge() {
   const [expanded, setExpanded] = useState(false);
   const [clearing, setClearing] = useState(null);
   const ref = useRef(null);
+  const statusRequest = useRef({ controller: null });
   const notify = useNotificationStore();
 
   const fetchStatus = useCallback(async () => {
+    statusRequest.current.controller?.abort();
+    const controller = new AbortController();
+    statusRequest.current.controller = controller;
     try {
-      const json = await api.get("/api/models/availability", { defaultHeaders: false });
-      setData(json);
+      const json = await api.get("/api/models/availability", { defaultHeaders: false, signal: controller.signal });
+      if (!controller.signal.aborted) setData(hasReadableStatus(json) ? json : null);
     } catch {
-      // silent fail — will retry
+      if (!controller.signal.aborted) setData(null);
     } finally {
-      setLoading(false);
+      if (!controller.signal.aborted) setLoading(false);
     }
   }, []);
 
   useEffect(() => {
-    fetchStatus();
+    const request = statusRequest.current;
+    let active = true;
+    Promise.resolve().then(() => { if (active) fetchStatus(); });
     const poller = createVisiblePoller({ callback: fetchStatus, intervalMs: 30_000 });
     poller.start();
-    return () => poller.stop();
+    return () => { active = false; request.controller?.abort(); poller.stop(); };
   }, [fetchStatus]);
 
   // Close popover on outside click
@@ -111,8 +126,16 @@ export default function ModelAvailabilityBadge() {
 
   if (loading) return null;
 
-  const models = data?.models || [];
-  const unavailableCount = data?.unavailableCount || models.filter((m) => m.status !== "available").length;
+  if (!data) {
+    return (
+      <Button size="sm" variant="ghost" icon="refresh" onClick={fetchStatus} title="Model status unavailable">
+        Retry model status
+      </Button>
+    );
+  }
+
+  const models = data.models;
+  const unavailableCount = models.filter((m) => m.status !== "available").length;
   const isHealthy = unavailableCount === 0;
 
   // connectionId keeps same-provider accounts distinct; only identical account-wide rows collapse.
@@ -132,9 +155,9 @@ export default function ModelAvailabilityBadge() {
         }`}
       >
         <span aria-hidden="true" className="material-symbols-outlined text-[16px] leading-none">
-          {isHealthy ? "verified" : "warning"}
+          {isHealthy ? "info" : "warning"}
         </span>
-        {isHealthy ? "All models operational" : `${unavailableCount} model${unavailableCount !== 1 ? "s" : ""} with issues`}
+        {isHealthy ? "No recorded issues" : `${unavailableCount} model${unavailableCount !== 1 ? "s" : ""} with issues`}
       </button>
 
       {expanded && (
@@ -145,7 +168,7 @@ export default function ModelAvailabilityBadge() {
         >
           <div className="flex min-w-0 items-center gap-2 border-b border-dd-border bg-dd-bg-alt px-3 py-1.5">
             <span className={`material-symbols-outlined shrink-0 text-[16px] ${isHealthy ? "text-dd-success" : "text-dd-warning"}`} aria-hidden="true">
-              {isHealthy ? "verified" : "warning"}
+              {isHealthy ? "info" : "warning"}
             </span>
             <span className="min-w-0 flex-1 truncate text-sm font-semibold text-dd-text">Model Status</span>
             <IconButton
@@ -159,7 +182,7 @@ export default function ModelAvailabilityBadge() {
           <div tabIndex={0} aria-label="Model availability details" className="max-h-72 overflow-y-auto overflow-x-hidden px-3 py-3" role="region">
             {isHealthy ? (
               <p className="py-2 text-center text-sm text-dd-muted">
-                All models are responding normally.
+                No cooldowns or unavailable accounts are recorded. Live inference was not tested.
               </p>
             ) : (
               <div className="flex flex-col gap-3">

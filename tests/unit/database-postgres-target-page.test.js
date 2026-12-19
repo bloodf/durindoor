@@ -55,6 +55,12 @@ const input = (label) => {
   expect(element.tagName).toBe("INPUT");
   return element;
 };
+async function toggleTarget() {
+  const summary = within(host).getByText("PostgreSQL connection").closest("summary");
+  await act(async () => summary.click());
+  return summary.parentElement;
+}
+
 async function type(label, value) {
   await act(async () => {
     const element = input(label);
@@ -63,11 +69,105 @@ async function type(label, value) {
   });
 }
 
+it("pairs each engine value with one label and omits redundant cutover hints", async () => {
+  await act(async () => root.render(React.createElement(DatabaseSettingsPage, { initialPassword: "dashboard" })));
+  const summary = host.querySelector('dl[aria-label="Engine status"]');
+  expect([...summary.querySelectorAll("dt")].map((node) => node.textContent)).toEqual([
+    "Active engine", "Cluster version (operator cap)", "Last cutover",
+  ]);
+  expect([...summary.querySelectorAll("dd")].map((node) => node.textContent)).toEqual(["sqlite", "Unknown", "never"]);
+  expect(summary.textContent).not.toContain("no cutover yet");
+});
+
+it("shows the operator cap and full localized cutover time with its schema version", async () => {
+  currentStatus.databasePgVersion = 18;
+  currentStatus.databaseCutoverAt = "2026-11-28T23:59:58Z";
+  currentStatus.databaseCutoverSchemaVersion = 42;
+  await act(async () => root.render(React.createElement(DatabaseSettingsPage, { initialPassword: "dashboard" })));
+  const summary = host.querySelector('dl[aria-label="Engine status"]');
+  expect([...summary.querySelectorAll("dd")].map((node) => node.textContent)).toEqual([
+    "sqlite", "18", `${new Date(currentStatus.databaseCutoverAt).toLocaleString()} · schema v42`,
+  ]);
+});
+
+it("starts folded and keeps the private target draft through collapse and polling", async () => {
+  vi.useFakeTimers();
+  try {
+    await act(async () => root.render(React.createElement(DatabaseSettingsPage, { initialPassword: "dashboard" })));
+    const summary = within(host).getByText("PostgreSQL connection").closest("summary");
+    const target = summary.closest("details");
+    expect(target.open).toBe(false);
+    expect(summary.textContent).toContain("without changing startup settings");
+    expect(target.contains(input("Target password"))).toBe(true);
+    await toggleTarget();
+    expect(target.open).toBe(true);
+    await type("Target host", "draft.example.com");
+    await type("Target password", "draft-secret");
+    await toggleTarget();
+    currentStatus = { ...currentStatus, postgresHost: "polled.example.com" };
+    await act(async () => vi.advanceTimersByTime(5000));
+    expect(requests.map(({ url }) => url)).toEqual(Array(2).fill("/api/settings/database/engine"));
+    expect(target.open).toBe(false);
+    expect(summary.textContent).not.toMatch(/draft|operator|example.com|dashboard/);
+    await toggleTarget();
+    expect(input("Target host").value).toBe("draft.example.com");
+    expect(input("Target password").value).toBe("draft-secret");
+  } finally { vi.useRealTimers(); }
+});
+
+it("opens a fresh target quietly and flags only edited blank fields", async () => {
+  currentStatus.startupEnv.effective = { engine: "sqlite" };
+  await act(async () => root.render(React.createElement(DatabaseSettingsPage, { initialPassword: "dashboard" })));
+  const target = await toggleTarget();
+  const save = button("Test connection and save target");
+  expect(save.disabled).toBe(true);
+  expect(target.querySelector('input[aria-invalid="true"]')).toBeNull();
+  expect(input("Target port").value).toBe("5432");
+  for (const [label, value] of [["Target host", "db.example.com"], ["Target database", " target "], ["Target user", " operator "]]) {
+    await type(label, "   ");
+    expect(save.disabled).toBe(true);
+    await act(async () => save.click());
+    expect(target.querySelectorAll('input[aria-invalid="true"]')).toHaveLength(1);
+    expect(within(target).getByRole("textbox", { name: label, description: /required/i })).toBe(input(label));
+    await type(label, value);
+    expect(input(label).hasAttribute("aria-invalid")).toBe(false);
+  }
+  expect(requests.some(({ url }) => url.endsWith("/test"))).toBe(false);
+  expect(save.disabled).toBe(false);
+  await act(async () => save.click());
+  expect(JSON.parse(requests.find(({ url }) => url.endsWith("/test")).options.body)).toMatchObject({
+    port: "5432", database: " target ", user: " operator ",
+  });
+});
+
+it("blocks non-decimal and out-of-range ports and preserves valid port strings", async () => {
+  await act(async () => root.render(React.createElement(DatabaseSettingsPage, { initialPassword: "dashboard" })));
+  const target = await toggleTarget();
+  const save = button("Test connection and save target");
+  await type("Target password", "draft-secret");
+  for (const port of ["", "0", "65536", "-1", "1.5", "1e3", " 5432", "5432x"]) {
+    await type("Target port", port);
+    expect(save.disabled, port).toBe(true);
+    await act(async () => save.click());
+    expect(within(target).getByRole("textbox", { name: "Target port", description: /1.*65535/ })).toBe(input("Target port"));
+  }
+  expect(requests.some(({ url }) => url.endsWith("/test"))).toBe(false);
+  expect(input("Target password").value).toBe("draft-secret");
+  for (const port of ["1", "65535", "005432"]) {
+    await type("Target port", port);
+    expect(input("Target port").hasAttribute("aria-invalid")).toBe(false);
+    expect(save.disabled).toBe(false);
+    await act(async () => save.click());
+    expect(JSON.parse(requests.filter(({ url }) => url.endsWith("/test")).at(-1).options.body).port).toBe(port);
+  }
+});
+
 it("restores a configurable cutover target below startup settings without exposing stored credentials or changing the engine radio", async () => {
   await act(async () => root.render(React.createElement(DatabaseSettingsPage, { initialPassword: "dashboard" })));
   expect(host.textContent).toContain("Startup configuration");
   expect(host.textContent).toContain("PostgreSQL connection");
   expect(host.textContent.indexOf("Startup configuration")).toBeLessThan(host.textContent.indexOf("PostgreSQL connection"));
+  await toggleTarget();
   expect(input("Target host").value).toBe("db.example.com");
   expect(input("Target password").type).toBe("password");
   expect(input("Target password").value).toBe("");
@@ -76,7 +176,8 @@ it("restores a configurable cutover target below startup settings without exposi
   const sent = JSON.parse(requests.find((item) => item.url === "/api/settings/database/test").options.body);
   expect(sent).toMatchObject({ host: "db.example.com", password: "private-target-password", persist: true });
   expect(input("Target password").value).toBe("");
-  expect(host.textContent).toContain("Ready for cutover without restarting");
+  await toggleTarget();
+  expect(within(host).getByText(/Ready for cutover without restarting/).closest("details")).toBeNull();
   expect(host.querySelector('input[name="startup-engine"][value="sqlite"]').checked).toBe(true);
   expect(button("Cut over to Postgres").disabled).toBe(false);
   expect(requests.some((item) => item.url.startsWith("/api/settings/database/startup-env"))).toBe(false);
@@ -86,10 +187,23 @@ it("restores a configurable cutover target below startup settings without exposi
 
 it("keeps the target editable after a failed probe and does not report success or restart changes", async () => {
   probeOk = false;
+  const original = fetch.getMockImplementation();
+  let finishProbe;
+  fetch.mockImplementation((url, options) => url === "/api/settings/database/test"
+    ? new Promise((resolve) => { finishProbe = () => resolve(original(url, options)); })
+    : original(url, options));
   await act(async () => root.render(React.createElement(DatabaseSettingsPage, { initialPassword: "dashboard" })));
+  await toggleTarget();
   await type("Target password", "private-target-password");
   await act(async () => button("Test connection and save target").click());
+  const target = await toggleTarget();
+  expect(target.open).toBe(false);
+  expect(within(host).getByText("Testing PostgreSQL connection…").closest("details")).toBeNull();
+  await act(async () => finishProbe());
   expect(host.querySelector('[role="alert"]').textContent).toContain("probe failed");
+  expect(host.querySelector('[role="alert"]').closest("details")).toBeNull();
+  await toggleTarget();
+  expect(input("Target password").value).toBe("private-target-password");
   expect(button("Test connection and save target").disabled).toBe(false);
   expect(host.textContent).not.toContain("Target saved");
   expect(host.textContent).not.toContain("Restart DurinDoor");
@@ -104,6 +218,7 @@ async function cutover() {
 it.each(["prefer", "allow", "verify-ca"])("normalizes inherited %s SSL before the first target save", async (mode) => {
   currentStatus.postgresSslmode = mode;
   await act(async () => root.render(React.createElement(DatabaseSettingsPage, { initialPassword: "dashboard" })));
+  await toggleTarget();
   expect(within(host).getByRole("combobox", { name: "Target SSL mode" }).textContent).toContain("require");
   await type("Target password", "private-target-password");
   await act(async () => button("Test connection and save target").click());
@@ -115,6 +230,7 @@ it.each(["prefer", "allow", "verify-ca"])("normalizes inherited %s SSL before th
 it("refreshes untouched startup fields and engine through target persistence and confirmed cutover", async () => {
   persistRefresh = true;
   await act(async () => root.render(React.createElement(DatabaseSettingsPage, { initialPassword: "dashboard" })));
+  await toggleTarget();
   await type("Target host", savedEffective.host);
   await type("Target port", savedEffective.port);
   await type("Target database", savedEffective.database);
@@ -141,6 +257,7 @@ it("preserves unsaved engine, connection and write-only password edits while ref
   await type("Database", "unsaved-database");
   await type("Password", "unsaved-startup-password");
   await act(async () => within(host).getByRole("radio", { name: "SQLite", exact: true }).click());
+  await toggleTarget();
   await type("Target password", "private-target-password");
   await act(async () => button("Test connection and save target").click());
   expect(host.querySelector('input[name="startup-engine"][value="sqlite"]').checked).toBe(true);
@@ -197,4 +314,54 @@ it("forces fresh mutation read-back and rejects the older pending poll snapshot"
     await act(async () => finishOldPoll());
     expect(within(host.querySelector('[aria-label="Engine status"]')).queryByText("sqlite")).toBeNull();
   } finally { vi.useRealTimers(); }
+});
+
+it("summarizes capabilities, locks rollback while pending and retains a failed rollback across polls", async () => {
+  vi.useFakeTimers();
+  currentStatus = {
+    ...currentStatus,
+    activeEngine: "postgres",
+    snapshots: ["backup"],
+    databasePgFeatures: { indexes: { enabled: true }, vectors: { enabled: true } },
+    effectiveCapabilities: { indexes: { enabled: true } },
+  };
+  const read = fetch.getMockImplementation();
+  let finish;
+  fetch.mockImplementation((url, options) => url === "/api/settings/database/rollback"
+    ? new Promise((resolve) => { finish = () => resolve({ ok: true, json: async () => ({ ok: false, error: "Snapshot unavailable" }) }); })
+    : read(url, options));
+  try {
+    await act(async () => root.render(React.createElement(DatabaseSettingsPage, { initialPassword: "dashboard" })));
+    const matrix = within(host).getByText("Feature matrix").closest("details");
+    expect(matrix.open).toBe(false);
+    expect(matrix.querySelector("summary").textContent).toContain("1 of 2 active");
+    await act(async () => button("Switch back to SQLite").click());
+    const dialog = within(document.body).getByRole("dialog", { name: "Switch back to SQLite" });
+    expect(dialog.textContent).toContain("are not copied back");
+    const confirm = within(dialog).getByRole("button", { name: "Rollback" });
+    await act(async () => confirm.click());
+    expect(confirm.disabled).toBe(true);
+    expect(within(dialog).getByRole("button", { name: "Cancel" }).disabled).toBe(true);
+    await act(async () => confirm.click());
+    expect(fetch.mock.calls.filter(([url]) => url.endsWith("/rollback"))).toHaveLength(1);
+    await act(async () => finish());
+    await act(async () => vi.advanceTimersByTime(5000));
+    expect(within(host).getByRole("alert").textContent).toContain("Snapshot unavailable");
+    await act(async () => button("Retry status").click());
+    expect(fetch.mock.calls.at(-1)[0]).toBe("/api/settings/database/engine");
+    expect(fetch.mock.calls.filter(([url]) => url.endsWith("/rollback"))).toHaveLength(1);
+    expect(within(host).getByRole("alert").textContent).toContain("Snapshot unavailable");
+  } finally { vi.useRealTimers(); }
+});
+
+it("drops the session and asks for a fresh unlock when the server rejects cutover credentials", async () => {
+  const read = fetch.getMockImplementation();
+  fetch.mockImplementation((url, options) => url === "/api/settings/database/cutover"
+    ? Promise.resolve({ ok: false, status: 401, json: async () => ({ error: "Unauthorized" }) })
+    : read(url, options));
+  await act(async () => root.render(React.createElement(DatabaseSettingsPage, { initialPassword: "dashboard" })));
+  await cutover();
+  expect(host.querySelector('[aria-label="Engine status"]')).toBeNull();
+  expect(within(document.body).getByRole("dialog", { name: "Dashboard password required" }).textContent).toContain("Password rejected");
+  expect(within(document.body).queryByRole("button", { name: "Cut over" })).toBeNull();
 });

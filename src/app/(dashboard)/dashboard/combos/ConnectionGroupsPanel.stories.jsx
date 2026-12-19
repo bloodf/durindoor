@@ -2,7 +2,7 @@ import React from "react";
 
 globalThis.React ??= React;
 
-import { expect, within } from "storybook/test";
+import { expect, userEvent, within } from "storybook/test";
 
 import ConnectionGroupsPanel from "./ConnectionGroupsPanel.jsx";
 
@@ -41,6 +41,7 @@ export const Empty = {
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
+    await userEvent.click(await canvas.findByRole("button", { name: /Connection groups/ }));
     await expect(await canvas.findByText("No connection groups yet")).toBeInTheDocument();
   },
 };
@@ -59,6 +60,7 @@ export const WithGroups = {
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
+    await userEvent.click(await canvas.findByRole("button", { name: /Connection groups/ }));
     const productionRow = (await canvas.findByText("Production")).closest("tr");
     const researchRow = (await canvas.findByText("Research")).closest("tr");
     await expect(within(productionRow).getByRole("button", { name: "Delete" })).toBeVisible();

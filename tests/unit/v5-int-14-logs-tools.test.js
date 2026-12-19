@@ -56,6 +56,8 @@ describe("console-log", () => {
     expect(host.querySelector('[role="log"]')?.getAttribute("aria-live")).toBe("polite");
     expect(button("Pause")?.getAttribute("aria-pressed")).toBe("false");
     await click(button("Clear"));
+    expect(fetch.mock.calls.some(([, options]) => options?.method === "DELETE")).toBe(false);
+    await click([...document.querySelectorAll("dialog button")].find((node) => node.textContent.trim() === "Clear all logs"));
     const write = fetch.mock.calls.find(([, options]) => options?.method === "DELETE");
     expect(write?.[0]).toBe("/api/translator/console-logs");
     expect(write?.[1]?.method).toBe("DELETE");

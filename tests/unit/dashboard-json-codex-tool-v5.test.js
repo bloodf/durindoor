@@ -4,8 +4,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import React, { act, createElement as h } from "react";
 import { createRoot } from "react-dom/client";
 
-vi.mock("@/shared/components", () => ({ ModelSelectModal: () => null, ManualConfigModal: () => null }));
-vi.mock("@/shared/components/DocsLink", () => ({ default: () => null }));
+vi.mock("@/shared/components", () => ({ ModelSelectModal: () => null, ManualConfigModal: ({ isOpen, configs }) => isOpen ? JSON.stringify(configs) : null }));
+vi.mock("@/shared/components/DocsLink", () => ({ default: ({ label }) => label }));
 vi.mock("next/image", () => ({ default: () => null }));
 vi.mock("@/shared/utils/modelAliases", () => ({ loadModelAliases: () => {} }));
 vi.mock("@/app/(dashboard)/dashboard/cli-tools/components/CodexProfileControls", () => ({ default: () => null }));
@@ -69,21 +69,69 @@ describe("status read", () => {
     expect(subagent()).toBe("p/sub");
   });
 
+  it("reports a 503 safely and retries only the read on Check again", async () => {
+    fetch.mockImplementationOnce(async () => json({ error: "fixture-only" }, 503));
+    await render();
+    expect(text()).not.toContain("not detected locally");
+    expect(text()).not.toContain("How to install");
+    expect(text()).not.toContain("fixture-only");
+    expect(host.querySelector('[role="alert"]')?.textContent).toBe("Installation status unavailable.");
+    expect(button("Manual Config")).toBeTruthy();
+    expect(button("Apply")).toBeUndefined();
+    expect(fetch.mock.calls).toEqual([[URL_]]);
+    await click("Check again");
+    expect(host.querySelector('[role="alert"]')).toBeNull();
+    expect(model()).toBe("p/main");
+    expect(fetch.mock.calls).toEqual([[URL_], [URL_]]);
+  });
+
+  it("offers installation help for confirmed absence", async () => {
+    fetch.mockImplementationOnce(async () => json({ installed: false }));
+    await render();
+    expect(text()).toContain("Codex CLI not detected locally");
+    expect(text()).toContain("How to install");
+    expect(host.querySelector('[role="alert"]')).toBeNull();
+  });
+
   it.each([
     ["an HTTP error whose body claims success", () => json(INSTALLED, 500)],
     ["an HTTP error with a null body", () => json(null, 500)],
+    ["a missing installation flag", () => json({})],
+    ["a non-boolean installation flag", () => json({ installed: "false" })],
+    ["a failed absence check", () => json({ installed: false }, 503)],
     ["a malformed success body", () => raw("<html>")],
     ["an empty success body", () => raw("")],
     ["a 204", () => raw(null, 204)],
     ["a 205", () => raw(null, 205)],
     ["a network failure", () => Promise.reject(new TypeError("Failed to fetch"))],
     ["an abort", () => Promise.reject(new DOMException("aborted", "AbortError"))],
-  ])("treats %s as not detected and clears loading", async (_name, reply) => {
+  ])("treats %s as unknown and clears loading", async (_name, reply) => {
     fetch.mockImplementationOnce(async () => reply());
     await render();
-    expect(text()).toContain(MISSING);
+    expect(text()).not.toContain(MISSING);
+    expect(host.querySelector('[role="alert"]')?.textContent).toBe("Installation status unavailable.");
+    expect(text()).not.toContain("How to install");
     expect(text()).not.toContain(CHECKING);
     expect(button("Apply")).toBeUndefined();
+  });
+
+  it("retries a failed post-apply read without repeating the write or losing the draft", async () => {
+    await render({ initialStatus: INSTALLED });
+    const input = host.querySelector('[aria-label="Model ID"]');
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(input, "p/draft");
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    fetch.mockImplementationOnce(async () => json({ success: true }))
+      .mockImplementationOnce(async () => json({ error: "fixture-only" }, 503));
+    await click("Apply");
+    expect(host.querySelector('[role="alert"]')?.textContent).toBe("Installation status unavailable.");
+    expect(button("Apply")).toBeUndefined();
+    await click("Check again");
+    expect(model()).toBe("p/draft");
+    expect(text()).toContain(APPLIED);
+    expect(calls("POST")).toHaveLength(1);
+    expect(fetch.mock.calls.slice(1)).toEqual([[URL_], [URL_]]);
   });
 
   it("keeps a valid null body as no status, so reopening reads again", async () => {
@@ -107,7 +155,16 @@ describe("status read", () => {
     await render({ initialStatus: INSTALLED });
     await act(async () => settle(reply));
     expect(text()).not.toContain(MISSING);
+    expect(text()).not.toContain(CHECKING);
+    expect(model()).toBe("p/main");
   });
+});
+
+it("does not apply a placeholder when a gateway key is required", async () => {
+  await render({ initialStatus: INSTALLED, keyRequired: true });
+  expect(button("Apply").disabled).toBe(true);
+  expect(host.querySelector('a[href="/dashboard/keys"]')).toBeTruthy();
+  expect(calls("POST")).toHaveLength(0);
 });
 
 describe.each([
@@ -133,7 +190,7 @@ describe.each([
     ["the server's error text", () => json({ error: "Refusing to overwrite it" }, 500), "Refusing to overwrite it"],
     ["the fixed label without error text", () => json({}, 400), null],
     ["the fixed label over the status text", () => new Response("{}", { status: 500, statusText: "Internal Server Error" }), null],
-    ["the null-body TypeError", () => json(null, 500), "Cannot read properties of null (reading 'error')"],
+    ["the fixed label for a null error body", () => json(null, 500), null],
     ["the network message", () => Promise.reject(new TypeError("Failed to fetch")), "Failed to fetch"],
     ["the abort message", () => Promise.reject(new DOMException("The operation was aborted.", "AbortError")), "The operation was aborted."],
   ])("reports %s", async (_name, reply, message) => {
@@ -184,6 +241,17 @@ describe.each([
 });
 
 describe("request shape", () => {
+  it("does not promote a profile or subagent model to the main model, and clears stale settings", async () => {
+    await render({ initialStatus: INSTALLED });
+    const config = '[profiles.work]\nmodel = "p/work"\n[agents.subagent]\ndescription = "helper"\nmodel = "p/helper"';
+    await render({ initialStatus: { installed: true, config } });
+    expect(model()).toBe("");
+    expect(subagent()).toBe("p/helper");
+    expect(button("Apply").disabled).toBe(true);
+    await render({ initialStatus: { installed: true, config: 'model = "p/main"' } });
+    expect(subagent()).toBe("");
+  });
+
   it("posts the same method, headers and body", async () => {
     await render({ initialStatus: INSTALLED });
     await click("Apply");
@@ -204,4 +272,24 @@ describe("request shape", () => {
     expect(model()).toBe("");
     expect(subagent()).toBe("");
   });
+});
+
+it("retains edits across a status refresh and keeps the key out of manual examples", async () => {
+  await render({ initialStatus: INSTALLED });
+  const change = (label, value) => act(async () => {
+    const input = host.querySelector(`input[aria-label="${label}"]`);
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(input, value);
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  await change("Model ID", "p/draft");
+  await change("API key", "private-test-key");
+  await render({ initialStatus: { installed: true, config: 'model = "p/new"' } });
+  expect(model()).toBe("p/draft");
+  expect(subagent()).toBe("");
+  await click("Manual Config");
+  expect(text()).toContain("<API_KEY_FROM_DASHBOARD>");
+  expect(text()).not.toContain("private-test-key");
+  expect(fetch).not.toHaveBeenCalled();
+  await click("Apply");
+  expect(JSON.parse(calls("POST")[0][1].body)).toMatchObject({ model: "p/draft", apiKey: "private-test-key" });
 });

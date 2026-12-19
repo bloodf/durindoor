@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import React, { act } from "react";
 import { createRoot } from "react-dom/client";
-import { within } from "@testing-library/dom";
+import { fireEvent, within } from "@testing-library/dom";
 import ConnectionGroupsPanel from "../../src/app/(dashboard)/dashboard/combos/ConnectionGroupsPanel.jsx";
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
@@ -23,6 +23,84 @@ describe("connection group failure feedback and retry", () => {
     vi.unstubAllGlobals();
   });
 
+
+  it("uses parent snapshots without fetching and discards an earlier standalone read", async () => {
+    let finish;
+    const fetchMock = vi.fn(() => new Promise((resolve) => { finish = resolve; }));
+    vi.stubGlobal("fetch", fetchMock);
+    const onGroupsChange = vi.fn();
+    const render = (groups) => act(async () => root.render(
+      React.createElement(ConnectionGroupsPanel, { groups, onGroupsChange })
+    ));
+    await render(undefined);
+    await render([{ id: "one", name: "One", connectionIds: [] }]);
+    await act(async () => finish(json({ groups: [] })));
+    const toggle = within(host).getByRole("button", { name: /Connection groups 1/ });
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+    expect(within(host).queryByRole("table")).toBeNull();
+    await click(toggle);
+    expect(within(host).getByText("One")).toBeTruthy();
+    await render([]);
+    expect(within(host).getByText("No connection groups yet")).toBeTruthy();
+    await click(toggle);
+    expect(within(host).queryByText("No connection groups yet")).toBeNull();
+    expect(onGroupsChange).not.toHaveBeenCalled();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("creates from collapsed controlled state, retaining the name on failure and guarding duplicate submits", async () => {
+    const created = [{ id: "one", name: "One", connectionIds: [] }];
+    let finish;
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(json({ error: "Try again" }, false))
+      .mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; }))
+      .mockResolvedValueOnce(json({ groups: created }));
+    vi.stubGlobal("fetch", fetchMock);
+    const onGroupsChange = vi.fn();
+    await act(async () => root.render(React.createElement(ConnectionGroupsPanel, { groups: [], onGroupsChange })));
+    expect(fetchMock).not.toHaveBeenCalled();
+    await click(within(host).getByRole("button", { name: "Create group" }));
+    const dialog = document.querySelector("dialog");
+    const input = within(dialog).getByRole("textbox");
+    await act(async () => fireEvent.change(input, { target: { value: "One" } }));
+    const submit = () => act(async () => fireEvent.submit(dialog.querySelector("form")));
+    await submit();
+    expect(within(dialog).getByRole("alert").textContent).toBe("Try again");
+    expect(input.value).toBe("One");
+    await submit();
+    await submit();
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    await act(async () => finish(json({ success: true })));
+    expect(fetchMock.mock.calls.map(([, init]) => init.method || "GET")).toEqual(["POST", "POST", "GET"]);
+    expect(onGroupsChange.mock.calls).toEqual([[created]]);
+    expect(document.querySelector("dialog")).toBeNull();
+    expect(within(host).getByRole("button", { name: /Connection groups/ }).getAttribute("aria-expanded")).toBe("true");
+  });
+
+  it("retries only the read after a successful assignment and failed refresh", async () => {
+    const group = { id: "one", name: "One", connectionIds: [] };
+    const updated = [{ ...group, connectionIds: ["conn"] }];
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(json({ success: true }))
+      .mockResolvedValueOnce(json({ error: "Refresh failed" }, false))
+      .mockResolvedValueOnce(json({ groups: updated }));
+    vi.stubGlobal("fetch", fetchMock);
+    const onGroupsChange = vi.fn();
+    await act(async () => root.render(React.createElement(ConnectionGroupsPanel, {
+      groups: [group], connections: [{ id: "conn", name: "Account" }], onGroupsChange,
+    })));
+    await click(within(host).getByRole("button", { name: /Connection groups/ }));
+    await click(within(host).getByRole("button", { name: "Assign" }));
+    await click(within(host).getByRole("combobox", { name: "Assign connection to One" }));
+    await click(within(document.body).getByRole("option", { name: /Account/ }));
+    expect(within(host).getByRole("alert").textContent).toBe("Refresh failed");
+    expect(onGroupsChange).not.toHaveBeenCalled();
+    await click(within(host).getByRole("button", { name: "Retry" }));
+    expect(fetchMock.mock.calls.map(([, init]) => init.method || "GET")).toEqual(["PUT", "GET", "GET"]);
+    expect(fetchMock.mock.calls[0][1].body).toBe('{"connectionIds":["conn"]}');
+    expect(onGroupsChange.mock.calls).toEqual([[updated]]);
+    expect(within(host).queryByRole("alert")).toBeNull();
+  });
 
   it.each([
     [json({ error: { detail: "Unexpected shape" } }, false), "[object Object]"],
@@ -64,6 +142,7 @@ describe("connection group failure feedback and retry", () => {
       return json({ success: true });
     }));
     await act(async () => root.render(React.createElement(ConnectionGroupsPanel, { connections })));
+    await click(within(host).getByRole("button", { name: /Connection groups/ }));
     await click(within(host).getByRole("button", { name: "Remove Connection A (conn-a)" }));
     await click(within(host).getByRole("button", { name: "Remove Connection B (conn-b)" }));
     expect(within(host).getByRole("alert").textContent).toBe("Group B update failed");
@@ -89,13 +168,14 @@ describe("connection group failure feedback and retry", () => {
     await act(async () => root.render(React.createElement(ConnectionGroupsPanel, {
       connections: [{ id: "fixture-connection", name: "Fixture connection" }], onGroupsChange,
     })));
+    await click(within(host).getByRole("button", { name: /Connection groups/ }));
     const action = () => method === "PUT"
       ? within(host).getByRole("button", { name: "Remove Fixture connection (fixture-)" })
       : within(document.body.querySelector("dialog")).getByRole("button", { name: "Delete", exact: true });
     if (method === "DELETE") await click(within(host).getByRole("button", { name: "Delete", exact: true }));
     await click(action());
     await act(async () => finish(json({ error: "Fixture group update failed" }, false)));
-    expect(within(host).getByRole("alert").textContent).toBe("Fixture group update failed");
+    expect(within(method === "DELETE" ? document.querySelector("dialog") : host).getByRole("alert").textContent).toBe("Fixture group update failed");
     expect(within(host).getByText("Fixture group").textContent).toBe("Fixture group");
     expect(within(host).getByText("Fixture connection (fixture-)").textContent).toBe("Fixture connection (fixture-)");
     expect(onGroupsChange.mock.calls).toEqual([[original]]);
@@ -103,7 +183,7 @@ describe("connection group failure feedback and retry", () => {
     await click(action());
     // Pending retry must retain the failed data until the server confirms success.
     expect(onGroupsChange.mock.calls).toEqual([[original]]);
-    expect(within(host).getByRole("alert").textContent).toBe("Fixture group update failed");
+    expect(within(method === "DELETE" ? document.querySelector("dialog") : host).getByRole("alert").textContent).toBe("Fixture group update failed");
     groups = updated;
     await act(async () => finish(json({ success: true })));
     expect(within(host).queryByRole("alert")).toBeNull();

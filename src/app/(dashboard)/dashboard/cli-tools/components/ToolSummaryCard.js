@@ -2,49 +2,35 @@
 
 import Link from "next/link";
 import Image from "next/image";
-import { Card } from "@/shared/ui/components/Card.jsx";
 import { Badge } from "@/shared/ui/components/Badge.jsx";
 import MotionIcon from "@/shared/ui/v5/motion/MotionIcon.jsx";
 
-function getStatusTone(tool, status) {
-  if (tool?.configType === "guide") return "info";
-  if (tool.unsupported) return "danger";
-  if (!status) return "neutral";
-  if (!status.installed) return "neutral";
-  if (status.has9Router) return "success";
-  return "warning";
-}
-
-function getStatusLabel(tool, status) {
-  if (tool?.configType === "guide") return "Guide";
-  if (tool.unsupported) return "Unsupported";
-  if (!status) return "Unknown";
-  if (!status.installed) return "Not installed";
-  if (status.has9Router) return "Connected";
-  return "Not configured";
+function getStatusBadge(tool, status) {
+  if (tool.configType === "guide") return { tone: "info", label: "Guide" };
+  if (tool.unsupported) return { tone: "danger", label: "Unsupported" };
+  if (status?.installed === false) return { tone: "neutral", label: "Not installed" };
+  if (status?.installed === true) {
+    if (status.has9Router === true) return { tone: "success", label: "Connected" };
+    if (status.has9Router === false) return { tone: "warning", label: "Not configured" };
+  }
+  return { tone: "neutral", label: "Unknown" };
 }
 
 export default function ToolSummaryCard({ toolId, tool, status }) {
-  const tone = getStatusTone(tool, status);
-  const label = getStatusLabel(tool, status);
+  const { tone, label } = getStatusBadge(tool, status);
   return (
-    <Link href={`/dashboard/cli-tools/${toolId}`} className="block min-w-0 rounded-dd-lg outline-none focus-visible:shadow-dd-focus">
-      <Card padding={false} className="h-full cursor-pointer p-4 transition-colors hover:border-dd-accent/50">
-        <div className="flex h-full items-center gap-3">
-          <div className="flex size-8 shrink-0 items-center justify-center rounded-dd bg-dd-surface-2 text-dd-muted">
-            {tool.image ? (
-              <Image src={tool.image} alt={tool.name} width={32} height={32} className="size-8 rounded-dd object-contain" sizes="32px" onError={(event) => { event.currentTarget.style.display = "none"; }} />
-            ) : tool.icon ? (
-              <span className="material-symbols-outlined text-[24px] leading-none" aria-hidden="true">{tool.icon}</span>
-            ) : null}
-          </div>
-          <div className="flex min-w-0 flex-1 flex-col gap-1.5">
-            <h3 className="truncate text-[13px] font-semibold text-dd-text">{tool.name}</h3>
-            <Badge tone={tone} size="sm">{label}</Badge>
-          </div>
-          <MotionIcon name="chevron_right" size={20} className="shrink-0 text-dd-muted" />
-        </div>
-      </Card>
+    <Link
+      href={`/dashboard/cli-tools/${toolId}`}
+      className="group flex min-w-0 items-center gap-2.5 rounded-dd border border-dd-border-subtle bg-dd-surface px-3 py-2.5 transition-colors hover:bg-dd-surface-2 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-dd-accent"
+    >
+      <span className="flex size-7 shrink-0 items-center justify-center rounded-dd text-dd-muted">
+        {tool.image ? (
+          <Image src={tool.image} alt="" width={28} height={28} className="size-7 rounded-dd object-contain" sizes="28px" onError={(event) => { event.currentTarget.style.display = "none"; }} />
+        ) : <MotionIcon name={tool.icon || "terminal"} size={20} />}
+      </span>
+      <h3 className="min-w-0 flex-1 text-[13px] font-medium text-dd-text [overflow-wrap:anywhere]">{tool.name}</h3>
+      <Badge tone={tone} size="sm">{label}</Badge>
+      <MotionIcon name="chevron_right" size={16} className="shrink-0 text-dd-subtle group-hover:text-dd-accent" />
     </Link>
   );
 }

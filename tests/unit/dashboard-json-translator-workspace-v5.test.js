@@ -162,6 +162,7 @@ const openaiDraft = JSON.stringify({ messages: [] });
 describe.each([
   {
     action: "To OpenAI",
+    outputStep: 3,
     props: { initialContents: { 1: draft } },
     request: { step: 2, body: JSON.parse(draft) },
     saved: ["1_req_client.json", "2_req_source.json"],
@@ -170,6 +171,7 @@ describe.each([
   },
   {
     action: "To Target",
+    outputStep: 4,
     props: { initialContents: { 3: openaiDraft }, initialMeta: META },
     expand: "Expand OpenAI Intermediate",
     request: { step: 3, body: { messages: [], provider: META.provider, model: META.model } },
@@ -177,7 +179,7 @@ describe.each([
     result: { url: "https://upstream.invalid" },
     shown: { url: "https://upstream.invalid", provider: META.provider, model: META.model },
   },
-])("translator $action", ({ action, props, expand, request, saved, result, shown }) => {
+])("translator $action", ({ action, outputStep, props, expand, request, saved, result, shown }) => {
   const open = async () => {
     await mount(props);
     if (expand) await click(host.querySelector(`[aria-label="${expand}"]`));
@@ -195,6 +197,28 @@ describe.each([
     }
     expect(fetchMock.mock.calls.at(-1)).toEqual(posted(TRANSLATE, request));
     expect(JSON.parse(editor())).toEqual(shown);
+    expect(alertText()).toBeNull();
+  });
+
+  it.each([
+    ["server error", () => json(422, { success: false, error: "Invalid input" }), "Invalid input"],
+    ["network error", () => Promise.reject(new TypeError("Failed to fetch")), "Failed to fetch"],
+  ])("identifies the retained result after a %s and clears the warning on success", async (_name, failure, message) => {
+    routes[SAVE] = () => json(200, { success: true });
+    routes[TRANSLATE] = translated(result);
+    await open();
+    await click(button(action));
+    expect(JSON.parse(editor())).toEqual(shown);
+
+    routes[TRANSLATE] = failure;
+    await click(button(action));
+    expect(fetchMock.mock.calls.at(-1)).toEqual(posted(TRANSLATE, request));
+    expect(JSON.parse(editor())).toEqual(shown);
+    expect(alertText()).toContain(message);
+    expect(alertText()).toContain(`Step ${outputStep} still shows the previous content.`);
+
+    routes[TRANSLATE] = translated(result);
+    await click(button(action));
     expect(alertText()).toBeNull();
   });
 
@@ -307,4 +331,34 @@ describe("translator send keeps its status-first requests", () => {
     expect(status()).toBe("Cancelled. Received content retained.");
     expect(alertText()).toBeNull();
   });
+});
+
+it("keeps Send folded and rejects incomplete destinations before saving anything", async () => {
+  await mount({ initialContents: { 4: "{}" } });
+  expect(button("Send")).toBeUndefined();
+  await click(host.querySelector('[aria-label="Expand Target Request"]'));
+  expect(host.textContent).toContain("may incur charges");
+  await click(button("Send"));
+  expect(alertText()).toContain("Missing provider or model");
+  expect(fetchMock).not.toHaveBeenCalled();
+});
+
+it("drops stale metadata on a replacement capture and clears errors after retry", async () => {
+  await mount({ initialMeta: META });
+  routes["/api/translator/load"] = () => json(404, { success: false });
+  await click(button("Load"));
+  expect(alertText()).toBeTruthy();
+  routes["/api/translator/load"] = loaded("invalid");
+  await click(button("Load"));
+  expect(alertText()).toBeNull();
+  expect(host.textContent).not.toContain("fixture-model");
+  expect(editor()).toBe("invalid");
+});
+
+it("does not write a capture when the target cannot be resolved", async () => {
+  await mount({ initialContents: { 3: openaiDraft } });
+  await click(host.querySelector('[aria-label="Expand OpenAI Intermediate"]'));
+  await click(button("To Target"));
+  expect(alertText()).toContain("identify the target");
+  expect(fetchMock).not.toHaveBeenCalled();
 });

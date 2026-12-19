@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import api from "@/shared/utils/api";
+import { isRecord, isString } from "@/shared/utils/typeChecks.js";
 import Modal from "@/shared/ui/components/Modal.jsx";
 import ConfirmDialog from "@/shared/ui/components/ConfirmDialog.jsx";
 import DataTable from "@/shared/ui/components/DataTable.jsx";
@@ -11,6 +12,20 @@ import { getConnectionLabel } from "./utils";
 import { formatCreditDate, formatTimeRemaining, getConnectionSecondaryLabel } from "./connectionDisplay";
 
 const typeLabel = (type) => type === "FIVE_HOUR" ? "5-hour window" : "Weekly";
+const cardKey = (card) => `${card.type}:${card.recordId}`;
+// Reject the entire read before selection if any row is malformed or ambiguous.
+// Expired cards remain visible and disabled.
+function validInventory(data) {
+  if (!Array.isArray(data?.cards) || data.availableCount !== data.cards.length) return false;
+  const keys = new Set();
+  for (const card of data.cards) {
+    if (!isRecord(card) || !["FIVE_HOUR", "WEEK"].includes(card.type) ||
+        !(Number.isSafeInteger(card.recordId) || (isString(card.recordId) && card.recordId.trim() && card.recordId.length <= 512)) ||
+        !isString(card.expiresAt) || !Number.isFinite(Date.parse(card.expiresAt))) return false;
+    keys.add(cardKey(card));
+  }
+  return keys.size === data.cards.length;
+}
 const eligible = (card) => ["FIVE_HOUR", "WEEK"].includes(card?.type) && Number.isFinite(Date.parse(card.expiresAt)) && Date.parse(card.expiresAt) > Date.now();
 // These fixed local route refusals occur before the consuming provider POST.
 // Unknown/malformed envelopes keep the recovery fence, regardless of HTTP status.
@@ -64,7 +79,7 @@ export default function GlmResetCardsModal({ connection, onClose, onRefresh }) {
     setSelection(null);
     try {
       const data = await api.get(endpoint, { cache: "no-store", defaultHeaders: false, strictJson: true, skipErrorBody: true });
-      if (!Array.isArray(data?.cards) || data.availableCount !== data.cards.length) throw new Error();
+      if (!validInventory(data)) throw new Error();
       if (active.current && sequence === readSequence.current) {
         setInventory(data);
         return true;
@@ -81,7 +96,11 @@ export default function GlmResetCardsModal({ connection, onClose, onRefresh }) {
   }, [endpoint]);
   useEffect(() => {
     active.current = true;
-    void load();
+    // React can replay setup immediately. Only the surviving effect starts a read.
+    const sequence = readSequence.current;
+    queueMicrotask(() => {
+      if (sequence === readSequence.current) void load();
+    });
     return () => { active.current = false; readSequence.current += 1; };
   }, [load]);
 
@@ -165,7 +184,7 @@ export default function GlmResetCardsModal({ connection, onClose, onRefresh }) {
           }}>Resolve checked attempt</Button>
         </div> : null}
         <Button variant="secondary" size="sm" disabled={loading || pending} onClick={() => { setError(null); void load(); }}>Refresh inventory</Button>
-        {loading ? <p role="status" aria-busy="true">Loading GLM reset cards…</p> : inventory?.cards.length ? <DataTable ariaLabel="GLM reset cards" framed={false} density="compact" rows={inventory.cards} keyFn={(card) => `${card.type}:${card.recordId}`} columns={[
+        {loading ? <p role="status" aria-busy="true">Loading GLM reset cards…</p> : inventory?.cards.length ? <DataTable ariaLabel="GLM reset cards" framed={false} density="compact" rows={inventory.cards} keyFn={cardKey} columns={[
           { key: "selection", label: "Select", render: (card) => <input type="radio" name="glm-reset-card" aria-label={`Select ${typeLabel(card.type)} card ${card.recordId}`} checked={selected === card} disabled={!eligible(card) || pending || unresolved} onChange={() => setSelection(card)} /> },
           { key: "type", label: "Reset", render: (card) => typeLabel(card.type) },
           { key: "expiresAt", label: "Expires at", render: (card) => formatCreditDate(card.expiresAt) },

@@ -40,9 +40,23 @@ it("uses only the current provider embedding catalog after navigation", async ()
   expect(view.getByRole("region", { name: "Request example" }).textContent).not.toContain("text-embedding-3-small");
   await act(async () => view.getByRole("combobox", { name: "Model" }).click());
   await act(async () => within(document.body).getByRole("option", { name: "Gemini Embedding 001", exact: true }).click());
+  const secret = host.querySelector('input[type="password"]');
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(secret, "private-test-key");
+    secret.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  expect(host.textContent).not.toContain("private-test-key");
+  expect(view.getByRole("region", { name: "Request example" }).textContent).toContain("Bearer YOUR_KEY");
+  expect(requests).toEqual([]);
   await act(async () => view.getByRole("button", { name: "Run" }).click());
+  expect(fetch).toHaveBeenCalledWith("/api/v1/embeddings", expect.objectContaining({
+    headers: expect.objectContaining({ Authorization: "Bearer private-test-key" }),
+  }));
   expect(requests).toEqual([{
     model: "gemini/gemini-embedding-001",
     input: "The quick brown fox jumps over the lazy dog",
   }]);
+  await act(async () => root.render(React.createElement(EmbeddingExampleCard, { providerId: "openai" })));
+  expect(host.querySelector('input[type="password"]').value).toBe("");
+  expect(requests).toHaveLength(1);
 });

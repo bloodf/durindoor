@@ -23,6 +23,7 @@ describe("combo optional metadata transport", () => {
         if (scenario === "invalid json") return { ok: true, status: 200, json: async () => { throw new SyntaxError("bad JSON"); } };
         return { ok: true, status: 200, json: async () => ({ prunedReferences: { combos: { example: ["model"] } } }) };
       }
+      if (String(url).startsWith("/api/usage/combos")) return okBody({ rows: [] });
       const body = url === "/api/combos" ? { combos: [{ id: "1", name: "example", models: [] }] }
         : url === "/api/providers" ? { connections: [] } : url === "/api/connection-groups" ? { groups: [] } : {};
       return { ok: true, status: 200, json: async () => body };
@@ -48,6 +49,7 @@ describe("combo optional metadata transport", () => {
     const alert = vi.fn();
     vi.stubGlobal("alert", alert);
     vi.stubGlobal("fetch", vi.fn(async (url, options) => {
+      if (String(url).startsWith("/api/usage/combos")) return okBody({ rows: [] });
       const body = url === "/api/combos/presets?source=cursor" ? { items: [{ exists: false }] }
         : url === "/api/combos" ? { combos: [] }
         : url === "/api/providers" ? { connections: [] }
@@ -83,6 +85,7 @@ describe("combo optional metadata transport", () => {
       if (options?.method === "POST" || options?.method === "PUT") {
         return { ok: false, status: 400, json: async () => ({ error: "Rejected by server" }) };
       }
+      if (String(url).startsWith("/api/usage/combos")) return okBody({ rows: [] });
       const body = url === "/api/combos" ? { combos: [{ id: "1", name: "example", models: [] }] }
         : url === "/api/providers" ? { connections: [] } : url === "/api/connection-groups" ? { groups: [] } : {};
       return { ok: true, status: 200, json: async () => body };
@@ -118,6 +121,7 @@ describe("combo optional metadata transport", () => {
       if ((stage === "preview" && url === "/api/combos/presets?source=cursor") || (stage === "confirm" && url === "/api/combos/presets")) {
         return { ok: false, status: 400, json: async () => ({ error: "Preset rejected" }) };
       }
+      if (String(url).startsWith("/api/usage/combos")) return okBody({ rows: [] });
       const body = url === "/api/combos/presets?source=cursor" ? { items: [{ exists: false }] }
         : url === "/api/combos" ? { combos: [] } : url === "/api/providers" ? { connections: [] }
         : url === "/api/connection-groups" ? { groups: [] } : {};
@@ -149,6 +153,7 @@ describe("combo optional metadata transport", () => {
 const okBody = (body) => ({ ok: true, status: 200, json: vi.fn(async () => body) });
 const malformed = (status, ok = status < 300) => ({ ok, status, json: vi.fn(async () => { throw new SyntaxError(`bad JSON ${status}`); }) });
 const defaults = {
+  "/api/usage/combos?period=7d": () => okBody({ rows: [] }),
   "/api/combos": () => okBody({ combos: [{ id: "1", name: "example", models: [] }] }),
   "/api/providers": () => okBody({ connections: [] }),
   "/api/connection-groups": () => okBody({ groups: [] }),

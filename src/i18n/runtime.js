@@ -1,6 +1,7 @@
 "use client";
 
-import { DEFAULT_LOCALE, LOCALE_COOKIE, getLocaleDirection, normalizeLocale } from "./config";
+import { DEFAULT_LOCALE, getLocaleDirection, normalizeLocale } from "./config";
+import { getLocaleFromCookie } from "./localePreference.js";
 import { isBrowser, isRecord, isString, isUndefined } from "../shared/utils/typeChecks.js";
 
 let translationMap = {};
@@ -16,16 +17,6 @@ let requestVersion = 0;
 let publishedVersion = 0;
 const missingKeys = new Set();
 const textState = new WeakMap();
-
-// Read locale from cookie
-function getLocaleFromCookie() {
-  if (isUndefined(globalThis.document)) return DEFAULT_LOCALE;
-  const cookie = document.cookie.
-  split(";").
-  find((c) => c.trim().startsWith(`${LOCALE_COOKIE}=`));
-  const value = cookie ? decodeURIComponent(cookie.split("=")[1]) : DEFAULT_LOCALE;
-  return normalizeLocale(value);
-}
 
 /**
  * Keep root document language metadata aligned with runtime translations.

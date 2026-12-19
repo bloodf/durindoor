@@ -10,7 +10,7 @@ vi.mock("@/shared/ui/components/Modal.jsx", () => ({
     open ? React.createElement("section", { "data-modal": title }, children) : null,
 }));
 vi.mock("@/shared/ui/components/Button.jsx", () => ({
-  default: ({ children, ...rest }) => React.createElement("button", rest, children),
+  default: ({ children, loading, disabled, ...rest }) => React.createElement("button", { ...rest, disabled: disabled || loading }, children),
 }));
 vi.mock("@/shared/ui/components/Input.jsx", () => ({
   default: ({ label, error, hint, ...rest }) =>
@@ -71,7 +71,7 @@ afterEach(() => {
 });
 
 describe("Production/shared-kiro public API", () => {
-  it("KiroAuthModal renders the method-selection grid when opened", () => {
+  it("KiroAuthModal shows the list of sign-in methods when opened", () => {
     const onMethodSelect = vi.fn();
     const onClose = vi.fn();
     const { container, root } = render(
@@ -82,6 +82,15 @@ describe("Production/shared-kiro public API", () => {
     expect(labels.some((label) => /aws builder id/i.test(label))).toBe(true);
     expect(labels.some((label) => /api key/i.test(label))).toBe(true);
     expect(labels.some((label) => /import token/i.test(label))).toBe(true);
+    unmount(root, container);
+  });
+
+  it("shows only the two AWS device methods for Amazon Q", () => {
+    const { container, root } = render(
+      React.createElement(KiroAuthModal, { isOpen: true, provider: "amazon-q", onMethodSelect: vi.fn(), onClose: vi.fn() }),
+    );
+    const choices = [...container.querySelectorAll("button:not([hidden])")].map((button) => button.textContent);
+    expect(choices).toEqual([expect.stringContaining("AWS Builder ID"), expect.stringContaining("AWS IAM Identity Center")]);
     unmount(root, container);
   });
 

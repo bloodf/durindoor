@@ -302,7 +302,25 @@ const requestDetailsFixture = (status) => ({
     "GET /api/provider-nodes": { body: { nodes: [] }, status: 200 },
     "GET /api/settings": { body: { enableObservability: true }, status: 200 },
     "GET /api/usage/request-details": () => status === 200
-      ? { body: { details: [{ id: "r-1", timestamp: new Date().toISOString(), model: "gpt-5", provider: "openai", status: "success", tokens: { prompt_tokens: 200, completion_tokens: 80 }, latency: { ttft: 30, total: 800 }, request: { present: true, type: "json", bytes: 128 }, providerRequest: { present: false }, providerResponse: { present: true, type: "json", bytes: 256 }, response: { present: false } }], pagination: { page: 1, pageSize: 20, totalItems: 1, totalPages: 1 } }, status: 200 }
+      ? {
+          status: 200,
+          body: {
+            details: [{
+              id: "r-1",
+              timestamp: new Date().toISOString(),
+              model: "gpt-5",
+              provider: "openai",
+              status: "success",
+              tokens: { prompt_tokens: 200, completion_tokens: 80 },
+              latency: { ttft: 30, total: 800 },
+              request: { redacted: true, version: 1, present: true, type: "object", bytes: 128 },
+              providerRequest: { redacted: true, version: 1, present: false, type: "none" },
+              providerResponse: { redacted: true, version: 1, present: true, type: "object", bytes: 256 },
+              response: { redacted: true, version: 1, present: false, type: "none" },
+            }],
+            pagination: { page: 1, pageSize: 20, totalItems: 1, totalPages: 1 },
+          },
+        }
       : { body: { error: "boom" }, status: 500 },
   },
 });
@@ -322,19 +340,22 @@ export const RequestDetailsDefault = {
     });
     await Promise.all(drawer.getAnimations({ subtree: true }).map(({ finished }) => finished.catch(() => {})));
     const drawerScope = within(drawer);
-    const payloads = await drawerScope.findByRole("button", { name: "Diagnostic payloads" });
-    await expect(payloads).toHaveAttribute("aria-expanded", "true");
-    await expect(drawerScope.getByText("Payloads intentionally redacted")).toBeVisible();
-    await expect(drawerScope.getByText("json · 128 bytes")).toBeVisible();
-    await userEvent.click(drawerScope.getByRole("button", { name: "Summary" }));
-    await expect(drawerScope.getByRole("button", { name: "Summary" })).toHaveAttribute("aria-expanded", "false");
-    const rawToggle = drawerScope.getByRole("button", { name: "Raw detail (JSON tree)" });
+    const payloads = drawerScope.getByText("Diagnostic payloads").closest("details");
+    await expect(payloads).toHaveAttribute("open");
+    await expect(within(payloads).getByText("Payloads intentionally redacted")).toBeVisible();
+    await expect(within(payloads).getByText("object · 128 bytes")).toBeVisible();
+    await expect(within(payloads).getByText("object · 256 bytes")).toBeVisible();
+    await expect(within(payloads).getAllByText("Not present")).toHaveLength(2);
+    const summary = drawerScope.getByText("Summary");
+    await userEvent.click(summary);
+    await expect(summary.closest("details")).not.toHaveAttribute("open");
+    const rawToggle = drawerScope.getByText("Raw detail (JSON tree)");
     await userEvent.click(rawToggle);
-    await expect(rawToggle).toHaveAttribute("aria-expanded", "true");
-    const rawScope = within(rawToggle.parentElement);
-    await userEvent.click(rawScope.getByText(/^detail(?:\s|$)/, { selector: "summary" }));
-    await userEvent.click(rawScope.getByText(/^tokens(?:\s|$)/, { selector: "summary" }));
-    const promptTokens = rawScope.getByText(/^prompt_tokens\b/);
+    const tree = rawToggle.closest("details");
+    await expect(tree).toHaveAttribute("open");
+    const rawScope = within(tree);
+    await userEvent.click(await rawScope.findByText(/^tokens(?:\s|$)/, { selector: "summary" }));
+    const promptTokens = await rawScope.findByText(/^prompt_tokens\b/);
     promptTokens.parentElement.scrollIntoView({ block: "center" });
     await expect(promptTokens).toBeVisible();
     await expect(within(promptTokens.parentElement).getByText("200")).toBeVisible();
@@ -347,6 +368,9 @@ export const RequestDetailsError = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await waitFor(() => expect(canvas.getByRole("alert")).toHaveTextContent(/Request details failed.*500/));
+    await expect(canvas.queryByText("No request details found")).not.toBeInTheDocument();
+    await expect(canvas.queryByRole("table")).not.toBeInTheDocument();
+    await expect(canvas.getByRole("button", { name: "Refresh" })).toBeEnabled();
   },
 };
 

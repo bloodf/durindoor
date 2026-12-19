@@ -1,16 +1,13 @@
 "use client";
 
-import { Card } from "@/shared/ui/components/Card.jsx";
+import { useEffect, useRef } from "react";
 import Button from "@/shared/ui/components/Button.jsx";
 import Input from "@/shared/ui/components/Input.jsx";
 import { Badge } from "@/shared/ui/components/Badge.jsx";
-import { StatusDot } from "@/shared/ui/components/StatusDot.jsx";
+import { LoginBrand } from "./LoginBrand.js";
 import GateScene from "@/shared/ui/v5/login/GateScene.jsx";
+import "./signin.css";
 
-/**
- * Login view rendering the split GateScene layout and accessible "Sign in"
- * form and alert markup unconditionally.
- */
 export function LoginView({
   passkeyAvailable,
   handlePasskeyLogin,
@@ -29,6 +26,8 @@ export function LoginView({
   newPassword,
   setNewPassword,
   loading,
+  pending,
+  errorSource = "password",
   retryAfter,
   resetHint,
   handleLogin,
@@ -40,109 +39,116 @@ export function LoginView({
   handleMfaSubmit,
   onBackToPassword,
 }) {
+  const field = useRef(null);
+  const alternative = useRef(null);
+  const locked = retryAfter > 0;
+  const passwordError = passwordAvailable && errorSource === "password" ? error : "";
+  const updated = errorSource === "change" && !mustChange;
+  const heading = mfaRequired ? "Verify your identity" : mustChange ? "Update your password" : "Welcome back";
+
+  // Focus the new step or failed control once, without interrupting typing during a countdown.
+  useEffect(() => {
+    if (loading) return;
+    const useAlternative = !mfaRequired && !mustChange &&
+      (!passwordAvailable || (error && (errorSource === "passkey" || errorSource === "oidc")));
+    const target = useAlternative ? alternative.current : field.current;
+    target?.focus();
+  }, [mfaRequired, mustChange, passwordAvailable, error, errorSource, loading]);
+
   return (
     <main className="v5-login v5-login-review v5-login-production">
-      <section className="v5-login-scene" aria-label="DurinDoor gateway"><GateScene /><div className="v5-login-scene-caption"><p>Speak, friend, and enter.</p><span>Your gateway to connected models.</span></div></section>
+      <section className="v5-login-scene" aria-label="DurinDoor gateway">
+        <GateScene desktopOnly />
+        <div className="v5-login-scene-caption"><p>Speak, friend, and enter.</p></div>
+      </section>
       <div className="v5-login-form">
-        <div className="v5-login-heading">
-          <div className="v5-login-brand">DurinDoor</div>
-          <h1>{mfaRequired ? "Verify your identity" : mustChange ? "Update your password" : "Welcome back"}</h1>
-          <p className="mt-3 text-[13px] text-dd-muted">
-            {mfaRequired
-              ? "Enter the code from your authenticator app"
-              : oidcAvailable && !passwordAvailable
-              ? "Sign in with your OIDC provider to access the dashboard"
-              : "Enter your password to access the dashboard"}
-          </p>
+        <div className="v5-login-heading mb-5">
+          <div className="mb-5"><LoginBrand /></div>
+          <h1>{heading}</h1>
         </div>
-        <Card className="v5-login-fields">
+        <div className="v5-login-fields flex flex-col gap-3">
+          <span role="status" className="sr-only">
+            {loading ? (mfaRequired ? "Verifying…" : mustChange ? "Updating password…" : "Signing in…") : ""}
+          </span>
+          {locked && !mustChange ? (
+            <p role="timer" className="text-xs text-dd-warning">
+              Locked. Retry in <span className="font-mono dd-tnum">{retryAfter}s</span>.
+            </p>
+          ) : null}
           {mfaRequired ? (
-            <form aria-label="Sign in" onSubmit={handleMfaSubmit} className="flex flex-col gap-4">
+            <form aria-label="Sign in" onSubmit={handleMfaSubmit} className="flex flex-col gap-3">
               <Input
                 id="mfa-code"
                 type="text"
                 inputMode="text"
                 autoComplete="one-time-code"
                 label="Authentication code"
-                placeholder="000000"
+                placeholder="Authenticator or backup code"
                 value={mfaCode}
                 onChange={(event) => setMfaCode(event.target.value)}
                 error={error || undefined}
                 required
-                autoFocus
+                ref={field}
+                readOnly={loading}
               />
               <p className="text-xs text-dd-muted">Lost your device? Enter one of your backup codes instead.</p>
-              {retryAfter > 0 ? (
-                <p aria-live="polite" className="flex items-center gap-2 text-xs text-dd-warning">
-                  <StatusDot tone="warning" pulse />
-                  Locked. Retry in <span className="font-mono dd-tnum text-dd-text">{retryAfter}s</span>.
-                </p>
-              ) : null}
               <Button type="submit" variant="primary" className="w-full" loading={loading} disabled={!mfaCode || retryAfter > 0}>
-                {retryAfter > 0 ? `Wait ${retryAfter}s` : "Verify"}
+                Verify
               </Button>
-              <button type="button" className="text-xs text-dd-muted underline hover:text-dd-text" onClick={onBackToPassword}>
+              <Button type="button" variant="ghost" size="sm" disabled={loading} onClick={onBackToPassword}>
                 Back to sign in
-              </button>
+              </Button>
             </form>
           ) : mustChange && passwordChangeProof ? (
-            <form aria-label="Sign in" onSubmit={handleSetNewPassword} className="flex flex-col gap-4">
+            <form aria-label="Sign in" onSubmit={handleSetNewPassword} className="flex flex-col gap-3">
               <Badge tone="warning" size="sm" icon="warning">Password update required</Badge>
               <p className="text-center text-[13px] text-dd-warning">Set a new password before accessing the dashboard remotely.</p>
               <Input
                 id="new-password"
                 type="password"
                 label="New password"
-                placeholder="Enter new password"
+                autoComplete="new-password"
                 value={newPassword}
                 onChange={(event) => setNewPassword(event.target.value)}
                 error={error || undefined}
                 required
-                autoFocus
+                ref={field}
+                readOnly={loading}
               />
               <Button type="submit" variant="primary" className="w-full" loading={loading} disabled={!newPassword}>Set password</Button>
             </form>
           ) : mustChange ? (
-            <div className="flex flex-col gap-3 text-center">
+            <div role="alert" className="flex flex-col gap-3 text-center">
               <Badge tone="warning" size="sm" icon="warning" className="mx-auto">Default password</Badge>
               <p className="text-[13px] text-dd-warning">This dashboard is still using the default password. Sign in from the local machine to set a new password before remote access is allowed.</p>
             </div>
           ) : (
-            <div className="flex flex-col gap-4">
-              {passkeyAvailable ? <Button type="button" variant="primary" loading={loading} disabled={retryAfter > 0} onClick={handlePasskeyLogin}>{retryAfter > 0 ? `Wait ${retryAfter}s` : "Sign in with a passkey"}</Button> : null}
-              {passkeyAvailable && error ? <p role="alert" className="text-xs text-dd-danger">{error}</p> : null}
-              {oidcAvailable ? <Button type="button" variant="primary" className="w-full" onClick={handleOidcLogin}>{oidcLoginLabel}</Button> : null}
-              {oidcAvailable && passwordAvailable ? <div className="h-px w-full bg-dd-border-subtle" role="separator" /> : null}
+            <div className="flex flex-col gap-3">
+              {error && !passwordError ? (
+                <p role={updated ? "status" : "alert"} className={updated ? "text-sm text-dd-success" : "text-sm text-dd-danger"}>{error}</p>
+              ) : null}
               {passwordAvailable ? (
-                <form aria-label="Sign in" onSubmit={handleLogin} className="flex flex-col gap-4">
+                <form aria-label="Sign in" onSubmit={handleLogin} className="flex flex-col gap-3">
                   {!oidcConfigured && ["sso", "oidc", "both"].includes(authMode) ? (
                     <p className="text-center text-xs text-dd-warning">OIDC login is enabled, but the issuer/client fields are not configured yet. Password login is still available for recovery.</p>
-                  ) : null}
-                  {oidcAvailable && passwordAvailable ? (
-                    <p className="text-center text-xs text-dd-muted">Password and OIDC login are both enabled.</p>
                   ) : null}
                   <Input
                     id="dashboard-password"
                     type="password"
                     label="Password"
-                    placeholder="Enter password"
+                    autoComplete="current-password"
                     value={password}
                     onChange={(event) => setPassword(event.target.value)}
-                    error={error || undefined}
+                    error={passwordError || undefined}
                     required
-                    autoFocus={!oidcAvailable}
+                    ref={field}
+                    readOnly={loading}
                   />
-                  {retryAfter > 0 ? (
-                    <p aria-live="polite" className="flex items-center gap-2 text-xs text-dd-warning">
-                      <StatusDot tone="warning" pulse />
-                      Locked. Retry in <span className="font-mono dd-tnum text-dd-text">{retryAfter}s</span>.
-                    </p>
-                  ) : null}
                   {resetHint ? (
                     <p className="text-xs text-dd-muted">Forgot password? Open <code className="rounded bg-dd-surface-2 px-1 text-dd-text">durindoor</code> CLI on the host → <b>Settings</b> → <b>Reset Password to Default</b>.</p>
                   ) : null}
-                  <Button type="submit" variant="primary" className="w-full" loading={loading} disabled={retryAfter > 0}>
-                    {retryAfter > 0 ? `Wait ${retryAfter}s` : "Login"}
+                  <Button type="submit" variant="primary" className="w-full" loading={pending === "password"} disabled={loading || locked}>
+                    Login
                   </Button>
                   {usingDefaultPassword ? (
                     <p className="mt-2 text-center text-xs text-dd-muted">The configured default password must be changed before remote access is allowed.</p>
@@ -151,12 +157,40 @@ export function LoginView({
                     <p className="text-center text-xs text-dd-warning">Security risk: no password set. You will be asked to set one when logging in remotely.</p>
                   ) : null}
                 </form>
-              ) : error ? (
-                <p className="text-xs text-dd-danger" role="alert">{error}</p>
+              ) : null}
+              {passwordAvailable && (passkeyAvailable || oidcAvailable) ? (
+                <div className="flex items-center gap-3 text-xs text-dd-muted" aria-hidden="true">
+                  <span className="h-px grow bg-dd-border" />or<span className="h-px grow bg-dd-border" />
+                </div>
+              ) : null}
+              {passkeyAvailable ? (
+                <Button
+                  ref={!oidcAvailable || errorSource === "passkey" ? alternative : undefined}
+                  variant={passwordAvailable ? "secondary" : "primary"}
+                  loading={pending === "passkey"}
+                  disabled={loading || locked}
+                  onClick={handlePasskeyLogin}
+                >
+                  Sign in with a passkey
+                </Button>
+              ) : null}
+              {oidcAvailable ? (
+                <Button
+                  ref={!passkeyAvailable || errorSource !== "passkey" ? alternative : undefined}
+                  variant={passwordAvailable || passkeyAvailable ? "secondary" : "primary"}
+                  disabled={Boolean(pending)}
+                  loading={pending === "oidc"}
+                  onClick={handleOidcLogin}
+                >
+                  {oidcLoginLabel}
+                </Button>
+              ) : null}
+              {!passwordAvailable && !oidcAvailable && !passkeyAvailable ? (
+                <p role="alert" className="text-sm text-dd-warning">No sign-in method is available. Contact your administrator.</p>
               ) : null}
             </div>
           )}
-        </Card>
+        </div>
       </div>
     </main>
   );

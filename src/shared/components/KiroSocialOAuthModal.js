@@ -289,52 +289,61 @@ export default function KiroSocialOAuthModal({
   const activeProxyPools = proxyPools.filter((pool) => pool.isActive === true);
 
   return (
-    <Modal surfaceClassName="max-[480px]:max-h-[calc(100dvh-2rem)] max-[480px]:w-full max-[480px]:max-w-none border-dd-border bg-dd-surface shadow-dd-elevated [&>header]:bg-dd-surface-2" open={isOpen} title={`Connect Kiro via ${providerName}`} subtitle="Complete authentication in your browser." onClose={() => { void handleClose(); }} size="lg" pending={submitting} closeOnEscape={!submitting} closeOnOverlay={!submitting}>
+    <Modal surfaceClassName="max-[480px]:max-h-[calc(100dvh-2rem)] max-[480px]:w-full max-[480px]:max-w-none border-dd-border bg-dd-surface shadow-dd-elevated [&>header]:bg-dd-surface-2" open={isOpen} title={`Connect Kiro via ${providerName}`} onClose={() => { void handleClose(); }} size="lg" pending={submitting} closeOnEscape={!submitting} closeOnOverlay={!submitting}>
       <span className="sr-only" aria-live="polite">{copied ? "Copied to clipboard" : ""}</span>
-      <div className="flex flex-col gap-5">
+      <div className="flex flex-col gap-3">
         {!proxyPoolsReady && <LoadingState title="Loading routing options…" />}
 
         {proxyPoolsReady && activeProxyPools.length > 0 && (step === "loading" || step === "input" || step === "polling") && (
-          <div className="flex flex-col gap-1.5 rounded-dd border border-dd-border bg-dd-surface-2 p-3">
+          <div className="flex flex-col gap-1.5">
             <label htmlFor="kiro-proxy-pool" className="text-xs font-medium text-dd-muted">Routing proxy pool</label>
-            <Select id="kiro-proxy-pool" value={selectedProxyPoolId} disabled={submitting} onChange={(value) => { void restartFlow(value); }} options={[{ value: "", label: "Direct connection" }, ...activeProxyPools.map((pool) => ({ value: pool.id, label: pool.name }))]} />
+            <Select size="sm" id="kiro-proxy-pool" value={selectedProxyPoolId} disabled={submitting} onChange={(value) => { void restartFlow(value); }} options={[{ value: "", label: "Direct connection" }, ...activeProxyPools.map((pool) => ({ value: pool.id, label: pool.name }))]} />
           </div>
         )}
 
         {proxyPoolsReady && step === "loading" && <LoadingState title="Initializing…" message={`Setting up ${providerName} authentication`} />}
 
-        {step === "polling" && <div className="flex flex-col gap-3" role="status">
-          <p>Open the authorization page and complete sign in{userCode ? ` using code ${userCode}` : ""}.</p>
-          <Input value={authUrl} readOnly aria-label="Authorization URL" />
-          <div className="flex gap-2"><Button variant="secondary" onClick={() => copy(authUrl, "auth_url")}>Copy URL</Button><Button variant="ghost" onClick={() => openTrackedPopup(lifecycleRef.current.current(), authUrl)}>Open</Button></div>
-          <p>Waiting for authorization…</p>
-        </div>}
+        {(step === "polling" || step === "input") && (
+          <div className="flex min-w-0 flex-col gap-2 text-[13px] text-dd-text">
+            {step === "polling" ? (
+              <p>Open the authorization page and complete sign in{userCode ? ` using code ${userCode}` : ""}.</p>
+            ) : (
+              <p className="font-medium">1. Open this URL in your browser</p>
+            )}
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="min-w-0 flex-1 basis-40">
+                <Input size="sm" value={authUrl} readOnly aria-label="Authorization URL" className="font-mono text-xs" />
+              </div>
+              <Button size="sm" variant="secondary" icon={copied === "auth_url" ? "check" : "content_copy"} disabled={submitting} onClick={() => copy(authUrl, "auth_url")}>
+                {step === "polling" ? "Copy URL" : "Copy"}
+              </Button>
+              <Button size="sm" variant="ghost" icon="open_in_new" disabled={submitting} onClick={() => openTrackedPopup(lifecycleRef.current.current(), authUrl)}>Open</Button>
+            </div>
+          </div>
+        )}
+
+        {step === "polling" && (
+          <p className="flex items-center gap-2 text-[13px] text-dd-muted" role="status">
+            <span aria-hidden="true" className="material-symbols-outlined animate-spin text-[18px] leading-none">progress_activity</span>
+            Waiting for authorization…
+          </p>
+        )}
 
         {step === "input" && (
           <>
-            <div className="flex flex-col gap-4">
-              <div className="flex flex-col gap-2">
-                <p className="font-medium text-dd-text">1. Open this URL in your browser</p>
-                <div className="flex flex-col gap-2 sm:flex-row">
-                  <div className="flex-1"><Input value={authUrl} readOnly aria-label="Authorization URL" className="font-mono text-xs" /></div>
-                  <Button variant="secondary" icon={copied === "auth_url" ? "check" : "content_copy"} disabled={submitting} onClick={() => copy(authUrl, "auth_url")}>Copy</Button>
-                  <Button variant="ghost" icon="open_in_new" disabled={submitting} onClick={() => openTrackedPopup(lifecycleRef.current.current(), authUrl)}>Open</Button>
-                </div>
-              </div>
-              <Input label="2. Paste callback URL" value={callbackUrl} disabled={submitting} onChange={(event) => setCallbackUrl(event.target.value)} placeholder="kiro://kiro.kiroAgent/authenticate-success?code=...&state=..." className="font-mono text-xs" />
-            </div>
-            <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-              <Button variant="ghost" onClick={() => { void handleClose(); }} disabled={submitting}>Cancel</Button>
-              <Button variant="primary" loading={submitting} disabled={!callbackUrl} onClick={() => { void handleManualSubmit(); }}>Connect</Button>
+            <Input size="sm" label="2. Paste callback URL" value={callbackUrl} disabled={submitting} onChange={(event) => setCallbackUrl(event.target.value)} placeholder="kiro://kiro.kiroAgent/authenticate-success?code=...&state=..." className="font-mono text-xs" />
+            <div className="flex flex-wrap justify-end gap-2">
+              <Button size="sm" variant="ghost" onClick={() => { void handleClose(); }} disabled={submitting}>Cancel</Button>
+              <Button size="sm" variant="primary" loading={submitting} disabled={!callbackUrl} onClick={() => { void handleManualSubmit(); }}>Connect</Button>
             </div>
           </>
         )}
 
         {step === "success" && (
-          <ResultState tone="success" icon="check_circle" title="Connected successfully" message={`Kiro account via ${providerName} connected.`} actions={<Button variant="primary" onClick={() => { void handleClose(); }}>Done</Button>} />
+          <ResultState tone="success" icon="check_circle" title="Connected successfully" message={`Kiro account via ${providerName} connected.`} actions={<Button size="sm" variant="primary" onClick={() => { void handleClose(); }}>Done</Button>} />
         )}
         {step === "error" && (
-          <ResultState tone="danger" icon="error" title="Connection failed" message={error} actions={<><Button variant="ghost" onClick={() => { void handleClose(); }}>Cancel</Button><Button variant="secondary" onClick={() => { void restartFlow(selectedProxyPoolIdRef.current); }}>Try again</Button></>} />
+          <ResultState tone="danger" icon="error" title="Connection failed" message={error} actions={<><Button size="sm" variant="ghost" onClick={() => { void handleClose(); }}>Cancel</Button><Button size="sm" variant="secondary" onClick={() => { void restartFlow(selectedProxyPoolIdRef.current); }}>Try again</Button></>} />
         )}
       </div>
     </Modal>
@@ -343,9 +352,9 @@ export default function KiroSocialOAuthModal({
 
 function LoadingState({ title, message }) {
   return (
-    <div role="status" aria-live="polite" className="py-8 text-center">
-      <span aria-hidden="true" className="material-symbols-outlined animate-spin text-[32px] leading-none text-dd-accent">progress_activity</span>
-      <h3 className="mt-3 font-semibold text-dd-text">{title}</h3>
+    <div role="status" aria-live="polite" className="py-3 text-center">
+      <span aria-hidden="true" className="material-symbols-outlined animate-spin text-[24px] leading-none text-dd-accent">progress_activity</span>
+      <h3 className="mt-2 text-sm font-semibold text-dd-text">{title}</h3>
       {message ? <p className="mt-1 text-xs text-dd-muted">{message}</p> : null}
     </div>
   );
@@ -354,11 +363,11 @@ function LoadingState({ title, message }) {
 function ResultState({ tone, icon, title, message, actions }) {
   const color = tone === "success" ? "text-dd-success" : "text-dd-danger";
   return (
-    <div className="py-8 text-center">
-      <span aria-hidden="true" className={`material-symbols-outlined text-[40px] leading-none ${color}`}>{icon}</span>
-      <h3 className="mt-3 font-semibold text-dd-text">{title}</h3>
-      <p role={tone === "danger" ? "alert" : undefined} aria-live={tone === "danger" ? "assertive" : undefined} className={`mt-1 text-[13px] ${color}`}>{message}</p>
-      <div className="mt-5 flex flex-col-reverse justify-center gap-2 sm:flex-row">{actions}</div>
+    <div className="py-3 text-center">
+      <span aria-hidden="true" className={`material-symbols-outlined text-[28px] leading-none ${color}`}>{icon}</span>
+      <h3 className="mt-2 text-sm font-semibold text-dd-text">{title}</h3>
+      <p role={tone === "danger" ? "alert" : undefined} aria-live={tone === "danger" ? "assertive" : undefined} className={`mt-1 break-words text-[13px] ${color}`}>{message}</p>
+      <div className="mt-3 flex flex-wrap justify-center gap-2">{actions}</div>
     </div>
   );
 }

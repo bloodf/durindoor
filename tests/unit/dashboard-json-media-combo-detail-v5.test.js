@@ -110,7 +110,8 @@ const rename = async (value) => {
     input.dispatchEvent(new Event("input", { bubbles: true }));
   });
   await act(async () => { input.dispatchEvent(new FocusEvent("focusout", { bubbles: true })); });
-  await settle();
+  expect(write).not.toHaveBeenCalled();
+  await click(button("Save name"));
 };
 
 /** `[label, response factory or rejection, text the page must show]` for a failing write. */
@@ -135,6 +136,25 @@ const successes = [
 ];
 
 describe("saving the combo", () => {
+  it("keeps the confirmed order after a failed move and retries the same change", async () => {
+    await mount();
+    write.mockImplementationOnce(() => json(409, { error: "Busy" }));
+    await click(button("Move down"));
+    expect(alerts()).toEqual(["Busy"]);
+    await click(button("Move down"));
+    expect(write.mock.calls.map(([, options]) => JSON.parse(options.body).models))
+      .toEqual([[...COMBO.models].reverse(), [...COMBO.models].reverse()]);
+  });
+
+  it("leaves round robin unchanged after a failed settings read", async () => {
+    await mount();
+    reads["/api/settings"] = () => json(503, {});
+    await click(button("Round Robin"));
+    expect(write).not.toHaveBeenCalled();
+    expect(button("Round Robin").getAttribute("aria-checked")).toBe("false");
+    expect(alerts()).toEqual(["Could not update round robin. Try again."]);
+  });
+
   it("sends the same PUT request", async () => {
     await mount();
     await click(button("Pick model"));
@@ -377,6 +397,20 @@ describe("flows that stay on raw fetch", () => {
     await click(button("Run"));
     expect(createUrl).toHaveBeenCalledTimes(1);
     expect(parse).not.toHaveBeenCalled();
-    expect(host.querySelector('img[alt="Generated"]').getAttribute("src")).toBe("blob:result");
+    const preview = host.querySelector('img[alt="Generated"]');
+    expect(preview.getAttribute("src")).toBe("blob:result");
+    expect(preview.hasAttribute("srcset")).toBe(false);
+    expect(button("Run").disabled).toBe(false);
+    expect(write).toHaveBeenCalledTimes(1);
+  });
+
+  it("allows an explicit retry after a refused preview", async () => {
+    await mount();
+    write.mockResolvedValueOnce(json(403, { error: "refused" }));
+    await click(button("Run"));
+    expect(write).toHaveBeenCalledTimes(1);
+    expect(button("Run").disabled).toBe(false);
+    await click(button("Run"));
+    expect(write).toHaveBeenCalledTimes(2);
   });
 });

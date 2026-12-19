@@ -225,6 +225,32 @@ it("finishes initial loading when the connection read fails", async () => {
 });
 
 
+it("shows saved Codex accounts while live plans load and ignores a previous visit’s response", async () => {
+  const previous = fetch.getMockImplementation();
+  const first = deferred();
+  const second = deferred();
+  let visit = 0;
+  fetch.mockImplementation((url, options) => {
+    if (url === "/api/providers") return Promise.resolve(response({ connections: [
+      { id: "codex-account", provider: "codex", name: "Codex account", authType: "oauth", isActive: true,
+        providerSpecificData: { chatgptPlanType: "Plus" } },
+    ] }));
+    if (url === "/api/usage/codex-account") return visit++ ? second.promise : first.promise;
+    return previous(url, options);
+  });
+  await render("codex");
+  expect(host.querySelector('[aria-label="Select Codex account"]')).toBeTruthy();
+  const hasPlan = (name) => [...host.querySelectorAll("span")].some((element) => element.textContent === name);
+  expect(hasPlan("Plus")).toBe(true);
+  await render("siliconflow");
+  await render("codex");
+  await act(async () => { second.resolve(response({ plan: "Team" })); await second.promise; });
+  expect(hasPlan("Team")).toBe(true);
+  await act(async () => { first.resolve(response({ plan: "Pro" })); await first.promise; });
+  expect(hasPlan("Team")).toBe(true);
+  expect(hasPlan("Pro")).toBe(false);
+});
+
 it("drops Codex rows and live plan badges before committing a different provider", async () => {
   const previous = fetch.getMockImplementation();
   fetch.mockImplementation((url, options) => {
@@ -282,9 +308,11 @@ it("composes eligible catalog freshness with provider identity and timer cleanup
   const mount = async (id) => {
     route.id = id;
     await act(async () => { root.render(React.createElement(ProviderDetailPage)); });
-    // Settle the real page's initial tooltip hide callback before counting
-    // the longer-lived freshness timer. No component is mocked.
-    await act(async () => { await vi.advanceTimersToNextTimerAsync(); });
+    // Idle tooltips no longer schedule a hide callback. A jump to the next
+    // timer would advance a full hour and expire the snapshot on mount.
+    const mountedAt = Date.now();
+    await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+    expect(Date.now()).toBe(mountedAt);
   };
   const freshness = () => {
     const provenance = host.querySelector('dl[aria-label="Model list provenance"]');

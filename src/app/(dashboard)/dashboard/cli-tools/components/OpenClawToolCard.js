@@ -1,17 +1,15 @@
 "use client";
 
-import { useState, useEffect, useRef } from "react";
+import { useState } from "react";
 import { ModelSelectModal, ManualConfigModal } from "@/shared/components";
 import { Card } from "@/shared/ui/components/Card";
 import Button from "@/shared/ui/components/Button";
-import IconButton from "@/shared/ui/components/IconButton";
 import { Badge } from "@/shared/ui/components/Badge";
 import Image from "next/image";
-import BaseUrlSelect from "./BaseUrlSelect";
-import ApiKeySelect from "./ApiKeySelect";
-import { matchKnownEndpoint } from "./cliEndpointMatch";
+import { CliSettingsActions, CliConnectionFields, CliModelField } from "./CliSettingsFields";
+import { ensureV1, matchKnownEndpoint } from "./cliEndpointMatch";
 import { isBrowser } from "../../../../../shared/utils/typeChecks.js";
-import { loadModelAliases } from "@/shared/utils/modelAliases";
+import { previewCliUrl, useCliAliases, useCliStatus, useCliWrite } from "./cliToolState";
 import { get, post, del } from "@/shared/utils/api";
 
 const SETTINGS_URL = "/api/cli-tools/openclaw-settings";
@@ -33,6 +31,15 @@ const withErrorLabel = (label) => (error) => {
   throw new Error(error.body.error || label);
 };
 
+// Render parsed HTTP error bodies just like successful reads.
+async function readStatus() {
+  try {
+    return await get(SETTINGS_URL, { ...STRICT_JSON, defaultHeaders: false }).catch(keepHttpBody);
+  } catch (error) {
+    return { installed: false, error: error.message };
+  }
+}
+
 export default function OpenClawToolCard({
   tool,
   isExpanded,
@@ -41,6 +48,7 @@ export default function OpenClawToolCard({
   hasActiveProviders,
   apiKeys,
   activeProviders,
+  keyRequired = false,
   cloudEnabled,
   initialStatus,
   tunnelEnabled,
@@ -48,20 +56,25 @@ export default function OpenClawToolCard({
   tailscaleEnabled,
   tailscaleUrl
 }) {
-  const [openclawStatus, setOpenclawStatus] = useState(initialStatus || null);
-  const [checkingOpenclaw, setCheckingOpenclaw] = useState(false);
-  const [applying, setApplying] = useState(false);
-  const [restoring, setRestoring] = useState(false);
+  const { status: openclawStatus, checking: checkingOpenclaw, refresh: checkOpenclawStatus } =
+    useCliStatus(initialStatus, isExpanded, readStatus);
+  const modelAliases = useCliAliases(isExpanded);
+  const { applying, restoring, begin, finish } = useCliWrite();
   const [message, setMessage] = useState(null);
   const [selectedApiKey, setSelectedApiKey] = useState("");
-  const [selectedModel, setSelectedModel] = useState("");
-  const [agentModels, setAgentModels] = useState({}); // { [agentId]: modelId }
+  // Only untouched fields follow refreshed settings. Clearing a field is an edit.
+  const [editedModel, setSelectedModel] = useState(null);
+  const settings = openclawStatus?.settings;
+  const primary = settings?.models?.providers?.["9router"] && settings.agents?.defaults?.model?.primary;
+  const selectedModel = editedModel ?? primary?.replace("9router/", "") ?? "";
+  const [agentEdits, setAgentModels] = useState({});
+  const agentModels = Object.fromEntries((openclawStatus?.agents || [])
+    .filter((agent) => agent.currentModel || Object.hasOwn(agentEdits, agent.id))
+    .map((agent) => [agent.id, agentEdits[agent.id] ?? agent.currentModel]));
   const [agentModalFor, setAgentModalFor] = useState(null); // agentId opening modal
   const [modalOpen, setModalOpen] = useState(false);
-  const [modelAliases, setModelAliases] = useState({});
   const [showManualConfigModal, setShowManualConfigModal] = useState(false);
   const [customBaseUrl, setCustomBaseUrl] = useState("");
-  const hasInitializedModel = useRef(false);
 
   const getConfigStatus = () => {
     if (!openclawStatus?.installed) return null;
@@ -72,50 +85,6 @@ export default function OpenClawToolCard({
 
   const configStatus = getConfigStatus();
 
-  useEffect(() => {
-    if (initialStatus) setOpenclawStatus(initialStatus);
-  }, [initialStatus]);
-
-  useEffect(() => {
-    if (isExpanded && !openclawStatus) {
-      checkOpenclawStatus();
-      fetchModelAliases();
-    }
-    if (isExpanded) fetchModelAliases();
-  }, [isExpanded]);
-
-  const fetchModelAliases = () => loadModelAliases(setModelAliases);
-
-  useEffect(() => {
-    if (openclawStatus?.installed && !hasInitializedModel.current) {
-      hasInitializedModel.current = true;
-      const provider = openclawStatus.settings?.models?.providers?.["9router"];
-      if (provider) {
-        const primaryModel = openclawStatus.settings?.agents?.defaults?.model?.primary;
-        if (primaryModel) setSelectedModel(primaryModel.replace("9router/", ""));
-      }
-      // Init per-agent models from enriched agents list
-      const agentList = openclawStatus.agents || [];
-      const initAgentModels = {};
-      agentList.forEach((agent) => {
-        if (agent.currentModel) initAgentModels[agent.id] = agent.currentModel;
-      });
-      setAgentModels(initAgentModels);
-    }
-  }, [openclawStatus]);
-
-  const checkOpenclawStatus = async () => {
-    setCheckingOpenclaw(true);
-    try {
-      const data = await get(SETTINGS_URL, { ...STRICT_JSON, defaultHeaders: false }).catch(keepHttpBody);
-      setOpenclawStatus(data);
-    } catch (error) {
-      setOpenclawStatus({ installed: false, error: error.message });
-    } finally {
-      setCheckingOpenclaw(false);
-    }
-  };
-
   const normalizeLocalhost = (url) => url.replace("://localhost", "://127.0.0.1");
 
   const getLocalBaseUrl = () => {
@@ -125,25 +94,17 @@ export default function OpenClawToolCard({
     return "http://127.0.0.1:20128";
   };
 
-  const getEffectiveBaseUrl = () => {
-    const url = customBaseUrl || getLocalBaseUrl();
-    return url.endsWith("/v1") ? url : `${url}/v1`;
-  };
-
-  const getDisplayUrl = () => {
-    const url = customBaseUrl || getLocalBaseUrl();
-    return url.endsWith("/v1") ? url : `${url}/v1`;
-  };
+  const effectiveBaseUrl = ensureV1(customBaseUrl || getLocalBaseUrl());
 
   const handleApplySettings = async () => {
-    setApplying(true);
+    if ((keyRequired && !selectedApiKey.trim()) || !begin("apply")) return;
     setMessage(null);
     try {
       const keyToUse = selectedApiKey?.trim() || (
       !cloudEnabled ? "sk_durindoor" : null);
 
       await post(SETTINGS_URL, {
-        baseUrl: getEffectiveBaseUrl(),
+        baseUrl: effectiveBaseUrl,
         apiKey: keyToUse,
         model: selectedModel,
         agentModels
@@ -153,12 +114,12 @@ export default function OpenClawToolCard({
     } catch (error) {
       setMessage({ type: "error", text: error.message });
     } finally {
-      setApplying(false);
+      finish();
     }
   };
 
   const handleResetSettings = async () => {
-    setRestoring(true);
+    if (!begin("reset")) return;
     setMessage(null);
     try {
       await del(SETTINGS_URL, { ...STRICT_JSON, defaultHeaders: false })
@@ -170,7 +131,7 @@ export default function OpenClawToolCard({
     } catch (error) {
       setMessage({ type: "error", text: error.message });
     } finally {
-      setRestoring(false);
+      finish();
     }
   };
 
@@ -185,10 +146,6 @@ export default function OpenClawToolCard({
   };
 
   const getManualConfigs = () => {
-    const keyToUse = selectedApiKey && selectedApiKey.trim() ?
-    selectedApiKey :
-    !cloudEnabled ? "sk_durindoor" : "<API_KEY_FROM_DASHBOARD>";
-
     const settingsContent = {
       agents: {
         defaults: {
@@ -200,8 +157,8 @@ export default function OpenClawToolCard({
       models: {
         providers: {
           "9router": {
-            baseUrl: getEffectiveBaseUrl(),
-            apiKey: keyToUse,
+            baseUrl: previewCliUrl(effectiveBaseUrl),
+            apiKey: "<API_KEY_FROM_DASHBOARD>",
             api: "openai-completions",
             models: [
             {
@@ -276,67 +233,33 @@ export default function OpenClawToolCard({
         <>
               <div className="flex flex-col gap-2">
                 {/* Endpoint (selector) */}
-                <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-[8rem_auto_1fr] sm:items-center sm:gap-2">
-                  <span className="text-xs font-semibold text-dd-text sm:text-right sm:text-sm">Select Endpoint</span>
-                  <span aria-hidden="true" className="material-symbols-outlined hidden text-dd-muted text-[14px] sm:inline">arrow_forward</span>
-                  <BaseUrlSelect
-                value={customBaseUrl || getDisplayUrl()}
-                onChange={setCustomBaseUrl}
-                requiresExternalUrl={tool.requiresExternalUrl}
-                tunnelEnabled={tunnelEnabled}
-                tunnelPublicUrl={tunnelPublicUrl}
-                tailscaleEnabled={tailscaleEnabled}
-                tailscaleUrl={tailscaleUrl} />
-              
-                </div>
-
-                {/* Current configured */}
-                {openclawStatus?.settings?.models?.providers?.["9router"]?.baseUrl &&
-            <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-[8rem_auto_1fr_auto] sm:items-center sm:gap-2">
-                    <span className="text-xs font-semibold text-dd-text sm:text-right sm:text-sm">Current</span>
-                    <span aria-hidden="true" className="material-symbols-outlined hidden text-dd-muted text-[14px] sm:inline">arrow_forward</span>
-                    <span className="min-w-0 truncate rounded-dd bg-dd-surface-2 px-2 py-2 text-xs text-dd-muted sm:py-1.5">
-                      {openclawStatus.settings.models.providers["9router"].baseUrl}
-                    </span>
-                  </div>
-            }
-
-                {/* API Key */}
-                <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-[8rem_auto_1fr_auto] sm:items-center sm:gap-2">
-                  <span className="text-xs font-semibold text-dd-text sm:text-right sm:text-sm">API Key</span>
-                  <span aria-hidden="true" className="material-symbols-outlined hidden text-dd-muted text-[14px] sm:inline">arrow_forward</span>
-                  <ApiKeySelect value={selectedApiKey} onChange={setSelectedApiKey} apiKeys={apiKeys} cloudEnabled={cloudEnabled} />
-                </div>
+                <CliConnectionFields
+                  endpoint={customBaseUrl || effectiveBaseUrl}
+                  onEndpointChange={setCustomBaseUrl}
+                  current={openclawStatus?.settings?.models?.providers?.["9router"]?.baseUrl}
+                  requiresExternalUrl={tool.requiresExternalUrl}
+                  tunnelEnabled={tunnelEnabled} tunnelPublicUrl={tunnelPublicUrl}
+                  tailscaleEnabled={tailscaleEnabled} tailscaleUrl={tailscaleUrl}
+                  apiKey={selectedApiKey} onKeyChange={setSelectedApiKey}
+                  apiKeys={apiKeys} keyRequired={keyRequired} cloudEnabled={cloudEnabled}
+                />
 
                 {/* Default Model */}
-                <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-[8rem_auto_1fr_auto] sm:items-center sm:gap-2">
-                  <span className="text-xs font-semibold text-dd-text sm:text-right sm:text-sm">Default Model</span>
-                  <span aria-hidden="true" className="material-symbols-outlined hidden text-dd-muted text-[14px] sm:inline">arrow_forward</span>
-                  <div className="relative w-full min-w-0">
-                    <input type="text" aria-label="Model ID" value={selectedModel} onChange={(e) => setSelectedModel(e.target.value)} placeholder="provider/model-id" className="w-full min-w-0 pl-2 pr-12 py-2 bg-dd-surface rounded-dd border border-dd-border text-xs focus:outline-none focus:ring-1 focus-visible:shadow-dd-focus sm:py-1.5" />
-                    {selectedModel && <IconButton icon="close" label="Clear model" size="sm" onClick={() => setSelectedModel("")} className="absolute right-1 top-1/2 -translate-y-1/2 text-dd-muted hover:text-dd-danger" />}
-                  </div>
-                  <Button onClick={() => {setAgentModalFor(null);setModalOpen(true);}} disabled={!hasActiveProviders} className={`w-full sm:w-auto rounded-dd border px-2 py-2 text-xs transition-colors sm:py-1.5 whitespace-nowrap sm:shrink-0 ${hasActiveProviders ? "bg-dd-surface border-dd-border text-dd-text hover:border-dd-accent cursor-pointer" : "opacity-50 cursor-not-allowed border-dd-border"}`}>Select</Button>
-                </div>
+                <CliModelField
+                  label="Default Model" value={selectedModel} onChange={setSelectedModel}
+                  canPick={hasActiveProviders}
+                  onPick={() => { setAgentModalFor(null); setModalOpen(true); }}
+                />
 
                 {/* Per-agent model overrides */}
                 {(openclawStatus.agents || []).filter((a) => a.agentDir).map((agent) =>
-            <div key={agent.id} className="flex items-center gap-2 pl-4">
-                    <span className="w-32 shrink-0 text-xs text-dd-accent text-right truncate" title={agent.name || agent.id}>Agent {agent.name || agent.id}</span>
-                    <span aria-hidden="true" className="material-symbols-outlined hidden text-dd-muted text-[14px] sm:inline">arrow_forward</span>
-                    <div className="relative w-full min-w-0">
-                      <input
-                  type="text"
-                  aria-label={`Agent ${agent.name || agent.id} model`}
-                  value={agentModels[agent.id] || ""}
-                  onChange={(e) => setAgentModels((prev) => ({ ...prev, [agent.id]: e.target.value }))}
-                  placeholder={`default (${selectedModel || "provider/model-id"})`}
-                  className="w-full min-w-0 pl-2 pr-12 py-2 bg-dd-surface rounded-dd border border-dd-border text-xs focus:outline-none focus:ring-1 focus-visible:shadow-dd-focus sm:py-1.5" />
-                
-                      {agentModels[agent.id] && <IconButton icon="close" label={`Clear ${agent.id} model`} size="sm" onClick={() => setAgentModels((prev) => ({ ...prev, [agent.id]: "" }))} className="absolute right-1 top-1/2 -translate-y-1/2 text-dd-muted hover:text-dd-danger" />}
-                    </div>
-                    <Button onClick={() => {setAgentModalFor(agent.id);setModalOpen(true);}} disabled={!hasActiveProviders} className={`w-full sm:w-auto rounded-dd border px-2 py-2 text-xs transition-colors sm:py-1.5 whitespace-nowrap sm:shrink-0 ${hasActiveProviders ? "bg-dd-surface border-dd-border text-dd-text hover:border-dd-accent cursor-pointer" : "opacity-50 cursor-not-allowed border-dd-border"}`}>Select</Button>
-                  </div>
+            <CliModelField
+              key={agent.id} label={`Agent ${agent.name || agent.id}`}
+              inputLabel={`Agent ${agent.name || agent.id} model`} clearLabel={`Clear ${agent.id} model`}
+              value={agentModels[agent.id] || ""} placeholder={`default (${selectedModel || "provider/model-id"})`}
+              onChange={(value) => setAgentModels((prev) => ({ ...prev, [agent.id]: value }))}
+              canPick={hasActiveProviders} onPick={() => { setAgentModalFor(agent.id); setModalOpen(true); }}
+            />
             )}
               </div>
 
@@ -347,17 +270,12 @@ export default function OpenClawToolCard({
                 </div>
           }
 
-              <div className="grid grid-cols-1 gap-2 sm:flex sm:items-center">
-                <Button variant="primary" size="sm" onClick={handleApplySettings} disabled={!selectedModel} loading={applying}>
-                  <span aria-hidden="true" className="material-symbols-outlined text-[14px] mr-1">save</span>Apply
-                </Button>
-                <Button variant="secondary" size="sm" onClick={handleResetSettings} disabled={!openclawStatus?.has9Router} loading={restoring}>
-                  <span aria-hidden="true" className="material-symbols-outlined text-[14px] mr-1">restore</span>Reset
-                </Button>
-                <Button variant="ghost" size="sm" onClick={() => setShowManualConfigModal(true)}>
-                  <span aria-hidden="true" className="material-symbols-outlined text-[14px] mr-1">content_copy</span>Manual Config
-                </Button>
-              </div>
+              <CliSettingsActions
+                tool={tool} applying={applying} restoring={restoring}
+                onApply={handleApplySettings} onReset={handleResetSettings} onManual={() => setShowManualConfigModal(true)}
+                applyDisabled={(keyRequired && !selectedApiKey.trim()) || !selectedModel}
+                resetDisabled={!openclawStatus?.has9Router}
+              />
             </>
         }
         </div>

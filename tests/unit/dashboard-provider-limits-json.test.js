@@ -9,6 +9,7 @@ const fixture = vi.hoisted(() => ({ card: null, modal: null }));
 const fetchMock = vi.fn();
 const refreshNow = vi.fn();
 let schedulerOnCountdown;
+const schedulerStart = vi.fn();
 
 const navigation = vi.hoisted(() => ({ replace: vi.fn() }));
 vi.mock("next/navigation", () => ({
@@ -93,7 +94,8 @@ vi.mock("@/app/(dashboard)/dashboard/usage/components/ProviderLimits/utils.js", 
   ACCOUNT_PAGE_SIZE_MAX: 500,
   ACCOUNT_FILTER_OPTIONS: [],
   QUOTA_SORT_OPTIONS: [],
-  parseQuotaData: (data) => data,
+  parseQuotaData: (_provider, data) => data.quotas || [],
+  withCachedQuotaFallback: (_id, quotas) => ({ quotas }),
   filterQuotasByVisibility: () => [],
   calculatePercentage: () => 0,
   getHiddenQuotaRows: () => [],
@@ -115,11 +117,12 @@ vi.mock("@/app/(dashboard)/dashboard/usage/components/ProviderLimits/utils.js", 
   getPaginationPageValue: () => 1,
   getProviderOptions: (options) => options || [],
   reconcileConnectionsPage: (fetchConnections, page) => fetchConnections(page),
-  getQuotaCache: () => null,
+  getQuotaCache: () => ({}),
   setQuotaCache: () => {},
   createAutoRefreshScheduler: ({ onRefresh, onCountdown }) => ({
     refreshNow: () => refreshNow(onRefresh(true)),
     start: () => {
+      schedulerStart(onRefresh);
       schedulerOnCountdown = onCountdown;
     },
     stop: () => {},
@@ -150,12 +153,16 @@ describe("ProviderLimits JSON transport", () => {
   const id = "openai-compatible-custom";
   beforeEach(() => {
     host = document.createElement("div"); document.body.append(host); root = createRoot(host);
+    schedulerStart.mockClear();
     fetchMock.mockReset(); globalThis.fetch = fetchMock;
   });
   afterEach(() => { act(() => root.unmount()); host.remove(); vi.unstubAllGlobals(); });
-  async function mount(nodes, pools, connections = []) {
+  const quotaResponse = (availableCount = 1) => jsonResponse({ quotas: [], resetCredits: { availableCount } });
+  async function mount(nodes, pools, connections = [], settings = jsonResponse({ quotaTrackerState: {} })) {
     fetchMock.mockImplementation((url) => {
       if (url.startsWith("/api/providers/client")) return Promise.resolve(jsonResponse({ connections, providerOptions: [id] }));
+      if (url === "/api/settings") return Promise.resolve(settings);
+      if (url.startsWith("/api/usage/")) return Promise.resolve(quotaResponse());
       if (url === "/api/provider-nodes") return Promise.resolve(nodes);
       if (url.startsWith("/api/proxy-pools")) return Promise.resolve(pools);
       throw new Error(`Unexpected request: ${url}`);
@@ -171,6 +178,12 @@ describe("ProviderLimits JSON transport", () => {
     expect(host.querySelector("[data-pools]").getAttribute("data-pools")).toBe('[{"id":"pool"}]');
     expect(fetchMock.mock.calls.find(([url]) => url === "/api/provider-nodes")).toEqual(["/api/provider-nodes"]);
     expect(fetchMock.mock.calls.find(([url]) => url.startsWith("/api/proxy-pools"))).toEqual(["/api/proxy-pools?isActive=true", { cache: "no-store" }]);
+  });
+  it("does not overwrite settings when initial quota preferences fail to load", async () => {
+    await mount(jsonResponse({ nodes: [] }), jsonResponse({ proxyPools: [] }), [], { ok: false, status: 503 });
+    const settings = fetchMock.mock.calls.filter(([url]) => url === "/api/settings");
+    expect(settings.length).toBeGreaterThan(0);
+    expect(settings.every(([, options]) => !options?.method || options.method === "GET")).toBe(true);
   });
   it("falls back to the provider id on a node failure without reading its body", async () => {
     const json = vi.fn(() => { throw new Error("must not read"); });
@@ -198,13 +211,23 @@ describe("ProviderLimits JSON transport", () => {
     fetchMock.mockClear();
     fetchMock.mockImplementation((url) => url === "/api/providers/one" ? Promise.resolve({ ok: false, status: 500, json: async () => ({}) }) : Promise.resolve(jsonResponse({ connections: [{ id: "one", provider: id, isActive: true }], providerOptions: [id] })));
     const button = Array.from(host.querySelectorAll("button")).find((el) => el.textContent.includes("Disable empty"));
+    const dialogAction = label => act(async () => [...document.querySelectorAll('dialog footer button')].find(node => node.textContent === label).click());
     await act(async () => { button.click(); });
+    await dialogAction("Cancel");
+    expect(fetchMock).not.toHaveBeenCalled();
+    await act(async () => { button.click(); });
+    expect(fetchMock).not.toHaveBeenCalled();
+    await dialogAction("Confirm disable");
+    expect(host.textContent).toContain("Could not confirm 1 of 1 account changes");
     expect(fetchMock).toHaveBeenCalledWith("/api/providers/one", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ isActive: false }) });
     expect(fetchMock.mock.calls.some(([url]) => url.startsWith("/api/providers/client"))).toBe(true);
     fetchMock.mockClear();
     fetchMock.mockRejectedValue(new Error("offline"));
     const log = vi.spyOn(console, "error").mockImplementation(() => {});
     await act(async () => { button.click(); });
+    expect(fetchMock).not.toHaveBeenCalled();
+    await dialogAction("Confirm disable");
+    expect(host.textContent).toContain("Could not confirm 1 of 1 account changes");
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(log).toHaveBeenCalled();
     log.mockRestore();
@@ -217,6 +240,8 @@ describe("ProviderLimits JSON transport", () => {
     listResponse.current = response;
     fetchMock.mockImplementation((url) => {
       if (url.startsWith("/api/providers/client")) return Promise.resolve(listResponse.current);
+      if (url === "/api/settings") return Promise.resolve(jsonResponse({ quotaTrackerState: {} }));
+      if (url.startsWith("/api/usage/")) return Promise.resolve(quotaResponse());
       if (url === "/api/provider-nodes") return Promise.resolve(jsonResponse({ nodes: [] }));
       if (url.startsWith("/api/proxy-pools")) return Promise.resolve(jsonResponse({ proxyPools: [] }));
       throw new Error(`Unexpected request: ${url}`);
@@ -225,6 +250,160 @@ describe("ProviderLimits JSON transport", () => {
     await act(async () => {});
   }
   const alertText = () => host.querySelector('[role="alert"]')?.textContent;
+
+  const reviewed = { id: "first", name: "First account", provider: "codex", isActive: true };
+  const other = { id: "second", name: "Other account", provider: "codex", isActive: true };
+  const dialogButton = (text) => Array.from(document.querySelectorAll("dialog footer button"))
+    .find(node => node.textContent === text);
+  const mutations = () => fetchMock.mock.calls.filter(([, options]) =>
+    ["POST", "DELETE", "PUT"].includes(options?.method));
+
+  async function reviewRow(action) {
+    await mount(jsonResponse({ nodes: [] }), jsonResponse({ proxyPools: [] }), [reviewed, other]);
+    await act(async () => {
+      if (action === "Reset limit") fixture.card.setResetConfirmState({ connection: reviewed, resetCreditCount: 1 });
+      else fixture.card.setDeleteConfirmState(reviewed);
+    });
+    expect(dialogButton(action)).toBeDefined();
+    expect(document.querySelector("dialog").textContent).toContain(reviewed.name);
+    fetchMock.mockClear();
+  }
+
+  async function pollRows(connections, credits = 1) {
+    fetchMock.mockImplementation(async (url, options) => {
+      if (url.startsWith("/api/providers/client")) return connections
+        ? jsonResponse({ connections, providerOptions: ["codex"] })
+        : { status: 503, ok: false };
+      if (options?.method === "DELETE" || options?.method === "POST") return { ...jsonResponse({}), ok: false, status: 403 };
+      return quotaResponse(credits);
+    });
+    await act(async () => { await schedulerStart.mock.calls[0][0](false); });
+  }
+
+  it.each(["Delete connection", "Reset limit"])("invalidates %s when its account leaves the page during a poll", async (action) => {
+    await reviewRow(action);
+    await pollRows([other]);
+    expect(fixture.card.group.connections.map(c => c.id)).toEqual([other.id]);
+    await act(async () => { dialogButton(action)?.click(); });
+    expect(mutations()).toEqual([]);
+    expect(dialogButton(action)).toBeUndefined();
+    expect(alertText()).toMatch(/account list changed/i);
+    await pollRows([reviewed, other]);
+    expect(dialogButton(action)).toBeUndefined();
+    expect(mutations()).toEqual([]);
+  });
+
+  it.each(["Delete connection", "Reset limit"])("keeps %s bound to the reviewed account after a reorder", async (action) => {
+    await reviewRow(action);
+    await pollRows([other, { ...reviewed }]);
+    expect(fixture.card.group.connections[0].id).toBe(other.id);
+    await act(async () => { dialogButton(action).click(); });
+    expect(mutations()).toEqual(action === "Delete connection"
+      ? [["/api/providers/first", { method: "DELETE" }]]
+      : [["/api/usage/first/codex-reset-credits", { method: "POST" }]]);
+    if (action === "Delete connection") expect(alertText()).toContain("Could not delete the account.");
+  });
+
+  it("requires a new review when a provider changes or a poll fails with the old rows still visible", async () => {
+    await reviewRow("Reset limit");
+    await pollRows([{ ...reviewed, provider: "claude" }, other]);
+    expect(dialogButton("Reset limit")).toBeUndefined();
+    await act(async () => { fixture.card.setDeleteConfirmState(other); });
+    expect(dialogButton("Delete connection")).toBeDefined();
+    await pollRows(null);
+    expect(dialogButton("Delete connection")).toBeUndefined();
+    expect(host.textContent).toContain("Last received accounts remain visible");
+    expect(fixture.card.accountsStale).toBe(true);
+    await pollRows([other]);
+    expect(fixture.card.accountsStale).toBe(false);
+    expect(dialogButton("Delete connection")).toBeUndefined();
+    expect(mutations()).toEqual([]);
+  });
+
+  it("does not spend a reset credit after a poll changes the reviewed balance", async () => {
+    await reviewRow("Reset limit");
+    await pollRows([reviewed, other], 0);
+    await act(async () => { dialogButton("Reset limit")?.click(); });
+    expect(mutations()).toEqual([]);
+    expect(dialogButton("Reset limit")).toBeUndefined();
+    expect(alertText()).toMatch(/reset credits changed/i);
+  });
+
+  it("requires a new review if the Claude grant changes without changing the balance", async () => {
+    const claude = { ...reviewed, provider: "claude" };
+    await mount(jsonResponse({ nodes: [] }), jsonResponse({ proxyPools: [] }), [claude]);
+    await act(async () => {
+      fixture.card.setResetConfirmState({ connection: claude, resetCreditCount: 1, grantId: "reviewed" });
+    });
+    expect(dialogButton("Reset limit")).toBeDefined();
+    fetchMock.mockImplementation(async url => url.startsWith("/api/providers/client")
+      ? jsonResponse({ connections: [claude], providerOptions: ["claude"] })
+      : jsonResponse({ quotas: [], resetCredits: { availableCount: 1, nextGrantId: "new" } }));
+    await act(async () => { await schedulerStart.mock.calls[0][0](false); });
+    await act(async () => { dialogButton("Reset limit").click(); });
+    expect(mutations()).toEqual([]);
+    expect(alertText()).toMatch(/reset credits changed/i);
+  });
+
+  it("does not flag a confirmed delete as a disappeared account when its own reload completes", async () => {
+    await reviewRow("Delete connection");
+    const pending = Promise.withResolvers();
+    fetchMock.mockImplementation(async (url, options) => {
+      if (url.startsWith("/api/providers/client")) return jsonResponse({ connections: [other], providerOptions: ["codex"] });
+      if (options?.method === "DELETE") return pending.promise;
+      throw new Error(`Unexpected request: ${url}`);
+    });
+    await act(async () => { dialogButton("Delete connection").click(); });
+    expect(dialogButton("Deleting…").disabled).toBe(true);
+    expect(dialogButton("Cancel").disabled).toBe(true);
+    await act(async () => { pending.resolve(jsonResponse({})); });
+    expect(mutations()).toEqual([["/api/providers/first", { method: "DELETE" }]]);
+    expect(fixture.card.group.connections).toEqual([other]);
+    expect(alertText()).toBeUndefined();
+    expect(dialogButton("Deleting…")).toBeUndefined();
+  });
+
+  it("rejects ambiguous or malformed account rows without replacing the known list", async () => {
+    await reviewRow("Delete connection");
+    for (const invalid of [[other, null], [other, { id: "missing-provider" }], [other, { ...other }], [{ ...other, name: {} }]]) {
+      await pollRows(invalid);
+      expect(alertText()).toContain("Invalid connection list response.");
+      expect(fixture.card.group.connections).toEqual([reviewed, other]);
+    }
+    expect(mutations()).toEqual([]);
+  });
+
+  it("keeps one scheduler and skips ticks during initialization and overlapping refreshes", async () => {
+    const initial = Promise.withResolvers();
+    await mountList(initial.promise);
+    expect(schedulerStart).toHaveBeenCalledTimes(1);
+    const tick = schedulerStart.mock.calls[0][0];
+    await act(async () => { await tick(false); });
+    expect(listCalls()).toHaveLength(1);
+    await act(async () => { initial.resolve(loaded("one")); });
+
+    const pending = Promise.withResolvers();
+    listResponse.current = pending.promise;
+    let first;
+    await act(async () => {
+      first = tick(false);
+      await tick(true);
+    });
+    expect(listCalls()).toHaveLength(2);
+    listResponse.current = loaded("two");
+    await act(async () => { await fixture.card.fetchConnections(); });
+    const usageCalls = () => fetchMock.mock.calls.filter(([url]) => url.startsWith("/api/usage/"));
+    const before = usageCalls().length;
+    await act(async () => {
+      pending.resolve(loaded("stale"));
+      await first;
+    });
+    expect(usageCalls()).toHaveLength(before);
+    expect(fixture.card.group.connections[0].id).toBe("two");
+    await act(async () => { await tick(false); });
+    expect(listCalls()).toHaveLength(4);
+    expect(schedulerStart).toHaveBeenCalledTimes(1);
+  });
 
   it.each([204, 205])("retains the list parse error and bare filtered pagination request on %i", async (status) => {
     const json = vi.fn(async () => { throw new SyntaxError("empty JSON"); });
@@ -247,7 +426,7 @@ describe("ProviderLimits JSON transport", () => {
 
   it("does not turn a JSON null list into an empty list", async () => {
     await mountList(jsonResponse(null));
-    expect(alertText()).toContain("Cannot read properties of null");
+    expect(alertText()).toContain("Invalid connection list response.");
     expect(alertText()).toContain("Retry to load your connections.");
     expect(host.textContent).not.toContain("Loading provider limits...");
   });

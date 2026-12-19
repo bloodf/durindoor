@@ -320,7 +320,7 @@ export default function Modal({
         className={`${surfaceClass} ${surfaceClassName}`}
       >
         {/* Modal content uses 16px padding on narrow screens and the canonical 20px from sm upward. */}
-        <header className="flex min-w-0 flex-wrap items-start justify-between gap-3 border-b border-dd-border-subtle px-4 py-4 sm:px-5">
+        <header className="flex min-w-0 flex-wrap items-start justify-between gap-3 border-b border-dd-border-subtle px-4 py-3.5 sm:px-5">
           <div className="flex min-w-0 flex-1 basis-48 flex-col gap-0.5 break-words">
             {title ? <h2 id={titleId} className="text-base font-semibold text-dd-text break-words">{title}</h2> : null}
             {subtitle ? <p id={descriptionId} className="text-xs text-dd-muted break-words">{subtitle}</p> : null}
@@ -331,14 +331,14 @@ export default function Modal({
             aria-label="Close"
             disabled={!dismissible}
             onClick={requestClose}
-            className="-mr-2 -mt-2 flex h-11 w-11 shrink-0 items-center justify-center rounded-dd text-dd-muted outline-none transition-colors hover:bg-dd-surface-2 hover:text-dd-text focus-visible:shadow-dd-focus disabled:cursor-not-allowed disabled:opacity-50 motion-reduce:transition-none"
+            className="-me-2 -my-1.5 flex size-dd-control shrink-0 items-center justify-center rounded-dd text-dd-muted outline-none transition-colors hover:bg-dd-surface-2 hover:text-dd-text focus-visible:shadow-dd-focus disabled:cursor-not-allowed disabled:opacity-50 motion-reduce:transition-none"
           >
             <span aria-hidden="true" className="material-symbols-outlined text-[20px] leading-none">close</span>
           </button>
           ) : null}
         </header>
         <div className="min-h-0 min-w-0 flex-1 overflow-y-auto px-4 py-4 text-[13px] leading-relaxed text-dd-text sm:px-5">{children}</div>
-        {footer ? <footer className="flex min-w-0 flex-wrap items-center justify-end gap-2 border-t border-dd-border-subtle px-4 py-3.5 sm:px-5 [&>*]:max-w-full [&>*]:min-w-0 [&>*]:whitespace-normal [&>*]:break-words [&>a]:min-h-11 [&>button]:min-h-11">{footer}</footer> : null}
+        {footer ? <footer className="flex min-w-0 flex-wrap items-center justify-end gap-2 border-t border-dd-border-subtle px-4 py-3 sm:px-5 [&>*]:max-w-full [&>*]:min-w-0 [&>*]:whitespace-normal [&>*]:break-words [&>a]:min-h-11 [&>button]:min-h-11">{footer}</footer> : null}
       </section>
     </dialog>,
     document.body,

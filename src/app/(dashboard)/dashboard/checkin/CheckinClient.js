@@ -1,12 +1,15 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import Link from "next/link";
 import PageHeader from "@/shared/ui/components/PageHeader.jsx";
-import { Card, CardContent, CardHeader } from "@/shared/ui/components/Card.jsx";
+import Disclosure from "@/shared/ui/components/Disclosure.jsx";
+import { Card, CardContent } from "@/shared/ui/components/Card.jsx";
 import Field from "@/shared/ui/components/Field.jsx";
 import Input from "@/shared/ui/components/Input.jsx";
 import Select from "@/shared/ui/components/Select.jsx";
 import Checkbox from "@/shared/ui/components/Checkbox.jsx";
+import IconButton from "@/shared/ui/components/IconButton.jsx";
 import Button from "@/shared/ui/components/Button.jsx";
 import ConfirmDialog from "@/shared/ui/components/ConfirmDialog.jsx";
 import api from "@/shared/utils/api.js";
@@ -25,6 +28,13 @@ const OUTCOMES = {
 };
 const emptyConfig = () => ({ enabled: false, selections: [] });
 const pairKey = (row) => JSON.stringify([row.provider, row.accountId]);
+
+// A reload can return the same settings with a different JSON key order.
+function sameSettings(left, right) {
+  return left.enabled === right.enabled && left.timezoneId === right.timezoneId &&
+    left.selections.length === right.selections.length &&
+    left.selections.every((row, index) => pairKey(row) === pairKey(right.selections[index]));
+}
 
 function configError(config) {
   if (!isRecord(config) || ![true, false].includes(config.enabled) || !Array.isArray(config.selections) ||
@@ -112,7 +122,7 @@ export default function CheckinClient() {
     setPending("");
   };
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (unsaved = null) => {
     const task = begin("load");
     if (!task) return;
     setReady(false);
@@ -123,8 +133,14 @@ export default function CheckinClient() {
       const nextChoices = safeChoices(accounts);
       if (!mounted.current || task.id !== sequence.current) return;
       setSaved(config);
-      setDraft(config);
+      // Refresh after an uncertain save must reconcile against the server
+      // before allowing another action, without silently dropping a draft.
+      const keepDraft = unsaved && !sameSettings(unsaved, config);
+      setDraft(keepDraft ? unsaved : config);
+      if (keepDraft) setNotice("Settings reloaded. Your unsaved changes are still here.");
       setChoices(nextChoices);
+      // A reload may remove the last account for the current provider.
+      setFilter(previous => nextChoices.some(row => row.provider === previous) ? previous : "all");
       setValidation("");
       setResults(null);
       setReady(true);
@@ -150,9 +166,11 @@ export default function CheckinClient() {
     };
   }, [load]);
 
-  const dirty = saved !== null && JSON.stringify(draft) !== JSON.stringify(saved);
+  const dirty = saved !== null && !sameSettings(draft, saved);
   const unavailable = !ready || Boolean(pending);
   const actionsDisabled = unavailable || !saved?.enabled || dirty || confirm;
+  const providers = PROVIDERS.filter(provider => choices.some(row => row.provider === provider));
+  const showTimezone = Boolean(draft.timezoneId || saved?.timezoneId || draft.selections.some(row => row.provider === "minimax-code"));
   const visibleChoices = choices.filter(row => filter === "all" || row.provider === filter);
   const missing = draft.selections.filter(row => !choices.some(choice => pairKey(choice) === pairKey(row)));
 
@@ -160,6 +178,7 @@ export default function CheckinClient() {
     setDraft(next);
     setValidation("");
     setNotice("");
+    if (ready && saved && sameSettings(next, saved)) setError("");
     setResults(null);
   }
 
@@ -179,13 +198,21 @@ export default function CheckinClient() {
     setResults(null);
     try {
       const response = await api.patch("/api/checkin", draft, { signal: task.signal, strictJson: true });
-      if (configError(response?.config)) throw new Error("Invalid response");
+      if (configError(response?.config) || !sameSettings(response.config, draft)) {
+        throw new Error("Check-in save was not confirmed");
+      }
       const body = await api.get("/api/checkin", { signal: task.signal, cache: "no-store", defaultHeaders: false, skipErrorBody: true, strictJson: true });
       const config = readConfig(body);
       if (!current(task)) return;
       setSaved(config);
-      setDraft(config);
       setReady(true);
+      // A second editor can save between PATCH and GET. Discard should restore
+      // the latest server values, while the submitted draft stays editable.
+      if (!sameSettings(config, draft)) {
+        setError("Saved settings changed before confirmation. Your draft is still here. Review it before saving again.");
+        return;
+      }
+      setDraft(config);
       setNotice("Settings saved and reloaded. Background lifecycle is stopped.");
     } catch (failure) {
       if (current(task)) setError(fixedError(failure, "save"));
@@ -223,25 +250,26 @@ export default function CheckinClient() {
   }
 
   return (
-    <div className="flex min-w-0 flex-col gap-5">
-      <PageHeader icon="event_available" title="Provider check-in" subtitle="Save an opt-in, then explicitly probe or claim for selected accounts." />
+    <div className="flex min-w-0 flex-col gap-3">
+      <PageHeader icon="event_available" title="Provider check-in" />
       <Card padding={false}>
-        <CardHeader title="Saved opt-in" />
-        <CardContent className="flex flex-col gap-4">
-          <p className="text-[13px] text-dd-muted" role="status">{saved ? `Saved opt-in: ${saved.enabled ? "enabled" : "disabled"}. Lifecycle: stopped.` : "Saved opt-in and lifecycle have not loaded."}</p>
-          <p className="text-[13px] text-dd-muted">Actions last only for the current request. Enabling saves permission; background scheduling still requires startup integration.</p>
+        <CardContent className="flex flex-col gap-3">
+          <div className="flex items-center gap-2">
+            <p className="me-auto text-[13px] font-medium text-dd-text" role="status">{saved ? `Saved opt-in: ${saved.enabled ? "enabled" : "disabled"}. Lifecycle: stopped.` : "Saved opt-in and lifecycle have not loaded."}</p>
+            <IconButton label="Reload saved settings" title="Reload saved settings" icon="refresh" disabled={Boolean(pending) || confirm} onClick={() => load(dirty ? draft : null)} />
+          </div>
           {pending ? <p role="status" className="text-[13px] text-dd-muted">{pending === "load" ? "Loading…" : pending === "save" ? "Saving and reloading…" : pending === "probe" ? "Probing…" : "Claiming…"}</p> : null}
           {error ? <p role="alert" className="text-[13px] text-dd-danger">{error}</p> : null}
           {notice ? <p role="status" className="text-[13px] text-dd-success">{notice}</p> : null}
-          <Button disabled={Boolean(pending) || confirm} onClick={load}>Reload saved settings</Button>
-          <form ref={form} onSubmit={save} className="flex flex-col gap-4" aria-busy={Boolean(pending)}>
-            <Checkbox label="Enable check-in opt-in" checked={draft.enabled} disabled={unavailable || confirm} onChange={enabled => edit({ ...draft, enabled })} />
-            <Field label="Filter accounts by provider">
-              <Select value={filter} disabled={unavailable || confirm} onChange={setFilter} options={[{ value: "all", label: "All supported providers" }, ...PROVIDERS.map(provider => ({ value: provider, label: provider }))]} />
-            </Field>
-            <Field label="Selected accounts" group error={validation && !validation.includes("timezone") ? validation : undefined} hint="Only active supported connections appear. The server verifies credentials and proxy eligibility when you save.">
-              <div className="flex flex-col gap-2">
-                {ready && !visibleChoices.length ? <p className="text-[13px] text-dd-muted">No eligible accounts match. Add or enable a supported account in Providers, then reload.</p> : null}
+          <form ref={form} onSubmit={save} className="flex flex-col gap-3" aria-busy={Boolean(pending)}>
+            <div className="flex flex-wrap items-center gap-3">
+              <Checkbox label="Enable check-in opt-in" checked={draft.enabled} disabled={unavailable || confirm} onChange={enabled => edit({ ...draft, enabled })} />
+              <span className="me-auto text-xs text-dd-muted">{draft.selections.length} selected</span>
+              {providers.length > 1 && <Select aria-label="Filter accounts by provider" fullWidth={false} className="w-52 max-w-full" value={filter} disabled={unavailable || confirm} onChange={setFilter} options={[{ value: "all", label: "All providers" }, ...providers.map(provider => ({ value: provider, label: provider }))]} />}
+            </div>
+            <Field label="Accounts" group error={validation && !validation.includes("timezone") ? validation : undefined}>
+              <div className="grid gap-x-4 gap-y-1 sm:grid-cols-2 xl:grid-cols-3">
+                {ready && !visibleChoices.length ? <p className="col-span-full text-[13px] text-dd-muted">No eligible accounts match. Add or enable a supported account in <Link className="text-dd-accent underline" href="/dashboard/providers">Providers</Link>, then reload.</p> : null}
                 {visibleChoices.map(row => (
                   <Checkbox key={pairKey(row)} label={`${row.name} (${row.provider})`} className="[overflow-wrap:anywhere]" checked={draft.selections.some(selected => pairKey(selected) === pairKey(row))} disabled={unavailable || confirm}
                     onChange={checked => edit({ ...draft, selections: checked ? [...draft.selections, { provider: row.provider, accountId: row.accountId }] : draft.selections.filter(selected => pairKey(selected) !== pairKey(row)) })} />
@@ -252,7 +280,7 @@ export default function CheckinClient() {
                 ))}
               </div>
             </Field>
-            <Input ref={timezone} label="IANA timezone" name="timezoneId" autoComplete="off" spellCheck={false} value={draft.timezoneId || ""} disabled={unavailable || confirm}
+            {showTimezone && <Input ref={timezone} label="IANA timezone" name="timezoneId" autoComplete="off" spellCheck={false} value={draft.timezoneId || ""} disabled={unavailable || confirm}
               hint="Required for MiniMax CN. Example: Asia/Shanghai. Other providers use UTC+8."
               error={validation.includes("timezone") ? validation : undefined}
               onChange={event => {
@@ -260,25 +288,24 @@ export default function CheckinClient() {
                 if (event.target.value) next.timezoneId = event.target.value;
                 else delete next.timezoneId;
                 edit(next);
-              }} />
-            {dirty ? <p role="status" className="text-[13px] text-dd-muted">Unsaved changes. Save and reload before any action.</p> : null}
-            <div><Button type="submit" variant="primary" disabled={unavailable || confirm} loading={pending === "save"}>Save settings</Button></div>
+              }} />}
+            <div className="flex flex-wrap items-center gap-2 border-t border-dd-border-subtle pt-3">
+              <Button size="sm" type="submit" variant="primary" disabled={unavailable || confirm} loading={pending === "save"}>Save settings</Button>
+              {dirty && <Button size="sm" type="button" variant="ghost" disabled={unavailable || confirm} onClick={() => edit(saved)}>Discard changes</Button>}
+              {dirty && <p role="status" className="text-xs text-dd-muted">Save changes before probing or claiming.</p>}
+              {saved?.enabled && saved.selections.length > 0 ? <div className="ms-auto flex flex-wrap gap-2">
+                <Button size="sm" aria-label="Probe saved accounts" disabled={actionsDisabled} onClick={() => act("probe")}>Probe</Button>
+                <Button size="sm" aria-label="Claim saved accounts" disabled={actionsDisabled || uncertain} onClick={() => setConfirm(true)}>Claim</Button>
+              </div> : !dirty && ready ? <p className="text-xs text-dd-muted">Enable check-in and save an account to probe or claim manually.</p> : null}
+            </div>
           </form>
-        </CardContent>
-      </Card>
-      <Card padding={false}>
-        <CardHeader title="Explicit actions" />
-        <CardContent className="flex flex-col gap-4">
-          <p className="text-[13px] text-dd-muted">Probe checks status without claiming. Claim requests rewards for the saved selections only.</p>
-          <div className="flex flex-wrap gap-2">
-            <Button disabled={actionsDisabled} onClick={() => act("probe")}>Probe saved accounts</Button>
-            <Button disabled={actionsDisabled || uncertain} onClick={() => setConfirm(true)}>Claim saved accounts</Button>
-          </div>
-          {!saved?.enabled ? <p className="text-[13px] text-dd-muted">Save an enabled opt-in with at least one account to allow actions.</p> : null}
           {uncertain ? <p role="alert" className="text-[13px] text-dd-danger">A result is unconfirmed. Claims are blocked in this page session. No automatic retry occurs. Check provider history before any further claim; the server preserves unknown reservations.</p> : null}
           {results ? <div role="status" className="text-[13px] text-dd-text">
             {results.length ? <ul className="flex flex-col gap-2">{results.map((row, index) => <li key={index} className="[overflow-wrap:anywhere]">{row.provider}: {OUTCOMES[row.kind]}{row.credit !== undefined ? ` Credit: ${row.credit}.` : ""}</li>)}</ul> : <p>No outcomes returned. Accounts may have been skipped or fenced. No claim success is confirmed.</p>}
           </div> : null}
+          <Disclosure title="How check-in works" icon="info">
+            <p className="text-dd-muted">Save an enabled opt-in with at least one active account. Saving verifies eligibility and does not schedule check-ins. Probe checks status without claiming. Claim requests rewards for saved accounts only.</p>
+          </Disclosure>
         </CardContent>
       </Card>
       <ConfirmDialog open={confirm} title="Claim for saved accounts?" message={`Request a claim for ${saved?.selections.length || 0} saved account(s). Unsaved edits are never sent. Unknown outcomes must not be replayed automatically.`} confirmLabel="Confirm claim" pendingLabel="Claiming…" tone="primary" pending={pending === "claim"} onConfirm={() => act("claim")} onCancel={() => setConfirm(false)} />

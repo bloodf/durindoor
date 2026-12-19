@@ -68,20 +68,18 @@ export default function GheCopilotAuthModal({
 
   return (
     <Modal surfaceClassName="max-[480px]:max-h-[calc(100dvh-2rem)] max-[480px]:w-full max-[480px]:max-w-none border-dd-border bg-dd-surface shadow-dd-elevated [&>header]:bg-dd-surface-2" open={isOpen} title="Connect GitHub Enterprise Copilot" onClose={handleClose} size="md">
-      <div className="flex flex-col gap-4">
-        <p className="text-[13px] text-dd-muted">
-          Enter your GitHub Enterprise address. You will then sign in there with a device code.
-        </p>
-        <Input
+      <div className="flex flex-col gap-3">
+        <Input size="sm"
           label="GitHub Enterprise URL"
+          hint="You’ll sign in at this address with a device code."
           value={gheUrl}
           onChange={(e) => setGheUrl(e.target.value)}
           placeholder="https://ghe.company.com"
           error={error || undefined} />
 
-        <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-          <Button onClick={handleClose} variant="ghost">Cancel</Button>
-          <Button onClick={handleContinue} variant="primary" disabled={!gheUrl.trim()} icon="login">Continue</Button>
+        <div className="flex flex-wrap items-center justify-end gap-2">
+          <Button size="sm" onClick={handleClose} variant="ghost">Cancel</Button>
+          <Button size="sm" onClick={handleContinue} variant="primary" disabled={!gheUrl.trim()} icon="login">Continue</Button>
         </div>
       </div>
     </Modal>);

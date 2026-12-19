@@ -41,7 +41,10 @@ export const LayoutDraftSaveAndReopen = {
     await userEvent.click(dialog.getByRole("combobox", { name: "Widget width" }));
     await userEvent.click(within(document.body).getByRole("option", { name: "Full width" }));
     await userEvent.click(dialog.getByRole("button", { name: "Apply changes" }));
-    await userEvent.click(canvas.getByRole("button", { name: "Move My provider connections earlier" }));
+    const providerIndex = USAGE_WIDGETS.findIndex((widget) => widget.id === "topology");
+    for (let step = 0; step < providerIndex; step++) {
+      await userEvent.click(canvas.getByRole("button", { name: "Move My provider connections earlier" }));
+    }
     await userEvent.click(canvas.getByRole("button", { name: "Hide API key limits" }));
     await userEvent.click(canvas.getByRole("button", { name: "Save layout" }));
     await expect(canvas.getByRole("region", { name: "My provider connections" })).toHaveAttribute("data-span", "12");
@@ -256,7 +259,7 @@ export const LoadingReports = {
     await expect(await within(canvas.getByRole("region", { name: "Token and cost trend" })).findByText("Loading…")).toBeVisible();
     const combo = within(canvas.getByRole("region", { name: "Combo connection usage" }));
     await expect(combo.getByRole("table")).toHaveAttribute("aria-busy", "true");
-    await expect(combo.getByText("Loading attribution boundary…")).toBeVisible();
+    await expect(combo.getByText("Combo connection usage", { selector: ":not(.sr-only)" })).toBeVisible();
     await expect(await canvas.findByText("Requests / minute")).toBeVisible();
   },
 };

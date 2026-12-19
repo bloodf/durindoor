@@ -39,7 +39,7 @@ describe("review usage layout", () => {
     const layout = normalizeUsageLayout([{ id: "topology", title: " ", span: 99, visible: "false" }, { id: "topology", visible: false }, { id: "unknown" }]);
     expect(layout).toHaveLength(8);
     expect(layout.map((widget) => widget.id)).toContain("monitoring");
-    expect(layout[0]).toMatchObject(USAGE_WIDGETS[1]);
+    expect(layout[0]).toMatchObject(USAGE_WIDGETS.find(({ id }) => id === "topology"));
     expect(new Set(layout.map((widget) => widget.id)).size).toBe(8);
   });
   it("moves visible widgets without deleting hidden widgets or mutating the saved layout", () => {
@@ -229,7 +229,10 @@ describe("review usage composition", () => {
     expect(container.querySelectorAll("[data-widget-id]")).toHaveLength(USAGE_WIDGETS.length - 1);
     await click("Cancel layout changes");
     expect([...container.querySelectorAll("[data-widget-id]")].map((node) => node.dataset.widgetId)).toEqual(USAGE_WIDGETS.map((widget) => widget.id));
-    await click("Customize dashboard"); await click("Hide API key limits"); await click("Move Provider connections earlier"); await click("Save layout");
+    await click("Customize dashboard"); await click("Hide API key limits");
+    const providerIndex = USAGE_WIDGETS.findIndex(({ id }) => id === "topology");
+    for (let step = 0; step < providerIndex; step++) await click("Move Provider connections earlier");
+    await click("Save layout");
     expect(container.querySelector("[data-widget-id]").dataset.widgetId).toBe("topology");
     await click("Customize dashboard"); await click("Add widgets");
     const keySwitch = [...container.querySelectorAll('[role="switch"]')].find((node) => document.querySelector(`label[for="${node.id}"]`)?.textContent === "API key limits");

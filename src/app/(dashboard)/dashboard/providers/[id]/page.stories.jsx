@@ -131,6 +131,7 @@ export const ZCodeProvider = {
 export const SettingsControls = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
+    await userEvent.click(await canvas.findByText("Routing & limits"));
     const retryDelay = await canvas.findByLabelText("Retry delay");
     await userEvent.click(retryDelay);
     await userEvent.click(await within(document.body).findByRole("option", { name: "Retry: 15s" }));

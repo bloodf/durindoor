@@ -47,7 +47,7 @@ class Source {
 }
 afterEach(async () => { if (root) await act(() => root.unmount()); container?.remove(); root = null; Source.instances = []; window.localStorage.clear(); vi.useRealTimers(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 function stubFetch(handler) { vi.stubGlobal("EventSource", Source); return vi.stubGlobal("fetch", vi.fn(handler)); }
-const monitoring = { runtime: { memoryRssMB: 146 }, activity: { today: { requests: 2 } }, latencyMs: 12 };
+const monitoring = { runtime: { memoryRssMB: 146, activeDetail: [] }, activity: { today: { requests: 2 } }, health: [], latencyMs: 12 };
 const settings = { rtkEnabled: true, cavemanEnabled: true, cavemanLevel: "full", ponytailEnabled: true, ponytailLevel: "full", headroomEnabled: true, headroomUrl: "http://localhost:8787", pxpipeEnabled: false, pxpipeMinChars: 25000, pxpipeAllowedModels: ["known"] };
 const settingsFetch = (patch) => async (url, options = {}) => {
   if (url === "/api/settings") return options.method === "PATCH" ? patch(options) : response(settings);
@@ -172,7 +172,9 @@ describe("Visant truthful dashboard reads", () => {
     const table = container.querySelector('[aria-label="Recorded provider health table"]');
     table.focus();
     expect(document.activeElement).toBe(table);
-    expect(health).not.toBeNull(); expect(health.querySelector("tbody td").textContent).toBe("OpenAI");
+    expect(health).not.toBeNull();
+    expect(health.querySelector('tbody th[scope="row"]').textContent).toBe("OpenAI");
+    expect(health.querySelector("tbody td").textContent).toContain("2");
   });
   it("keeps first monitoring load unknown and rejects an older refresh arriving after a newer one", async () => {
     vi.useFakeTimers();
@@ -201,7 +203,11 @@ describe("Visant transport and dashboard lifecycle", () => {
     await render(React.createElement(ConsoleLogClient)); const source = Source.instances[0];
     await click("Pause"); await act(() => source.emit({ type: "init", logs: ["[12:00:00] [INFO] initial", "[12:00:01] [INFO] arriving"] }));
     expect(container.textContent).not.toContain("arriving"); expect(container.textContent).toContain("1 new");
-    await click("Clear"); expect(container.textContent).toContain("Console logs were not cleared"); expect(container.textContent).toContain("initial");
+    await click("Clear");
+    expect(container.textContent).toContain("including lines hidden by filters or pause");
+    expect(container.textContent).not.toContain("Console logs were not cleared");
+    await click("Clear all logs");
+    expect(container.textContent).toContain("Console logs were not cleared"); expect(container.textContent).toContain("initial");
     await click("Resume"); expect(container.textContent).toContain("arriving");
   });
   it("does not subscribe hidden Usage, Saver or PXPIPE resources on a monitoring-only dashboard", async () => {

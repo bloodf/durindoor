@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import PropTypes from "prop-types";
 import { marked } from "marked";
 import EmptyState from "@/shared/ui/components/EmptyState.jsx";
@@ -49,64 +49,49 @@ marked.use({
 });
 
 export default function ChangelogModal({ isOpen, onClose }) {
-  const [html, setHtml] = useState("");
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState("");
-  const [loaded, setLoaded] = useState(false);
-  const activeRequestIdRef = useRef(0);
+  // A null result is pending. Cache even empty successes, but retry failures on reopen.
+  const [result, setResult] = useState(null);
+  const { html, error } = result ?? {};
+
+  if (!isOpen && error) setResult(null);
 
   useEffect(() => {
-    if (!isOpen || loaded) return undefined;
-    const controller = new AbortController();
-    const requestId = activeRequestIdRef.current + 1;
-    activeRequestIdRef.current = requestId;
-    setLoading(true);
-    setError("");
-    fetch(GITHUB_CONFIG.changelogUrl, { signal: controller.signal })
-      .then((res) => {
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        return res.text();
-      })
-      .then((markdown) => {
-        if (activeRequestIdRef.current !== requestId) return;
-        setHtml(marked.parse(markdown));
-        setLoaded(true);
-      })
-      .catch((err) => {
-        if (err.name === "AbortError" || activeRequestIdRef.current !== requestId) return;
-        setError(err.message || "Failed to load");
-        setLoaded(true);
-      })
-      .finally(() => {
-        if (activeRequestIdRef.current === requestId) setLoading(false);
-      });
-    return () => {
-      controller.abort();
-      activeRequestIdRef.current += 1;
-    };
-  }, [isOpen, loaded]);
+    if (!isOpen || result) return;
 
-  const retry = () => {
-    setHtml("");
-    setError("");
-    setLoaded(false);
-  };
+    const controller = new AbortController();
+    const { signal } = controller;
+    // Let React replay clean up the first effect before sending the GET.
+    queueMicrotask(async () => {
+      if (signal.aborted) return;
+      try {
+        const res = await fetch(GITHUB_CONFIG.changelogUrl, { signal });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const markdown = await res.text();
+        if (!signal.aborted) setResult({ html: marked.parse(markdown) });
+      } catch (err) {
+        if (!signal.aborted) setResult({ error: err?.message || "Failed to load" });
+      }
+    });
+    return () => controller.abort();
+  }, [isOpen, result]);
+
+  const retry = () => setResult(null);
 
   return (
     <Modal open={isOpen} onClose={onClose} title="Change Log" size="lg">
       <div role="status" aria-live="polite" className="sr-only">
-        {loading || !loaded ? "Loading changelog" : error ? "Failed to load changelog" : "Changelog loaded"}
+        {!result ? "Loading changelog" : error ? "Failed to load changelog" : "Changelog loaded"}
       </div>
-      {loading || !loaded ? (
-        <div className="flex min-w-0 items-center justify-center gap-2 py-10 text-[13px] text-dd-muted">
+      {!result ? (
+        <div className="flex min-w-0 items-center justify-center gap-2 py-4 text-[13px] text-dd-muted">
           <MotionIcon name="progress_activity" size={18} className="animate-spin text-dd-muted" />
           Loading…
         </div>
       ) : error ? (
         <div role="alert" className="flex min-w-0 flex-wrap items-center justify-between gap-3 rounded-dd border border-dd-danger bg-dd-danger/10 px-3 py-2 text-[13px] text-dd-danger">
-          <span className="flex items-start gap-2">
+          <span className="flex min-w-0 items-start gap-2">
             <MotionIcon name="error" size={16} className="mt-0.5 shrink-0" />
-            <span>Failed to load changelog: {error}</span>
+            <span className="min-w-0 [overflow-wrap:anywhere]">Failed to load changelog: {error}</span>
           </span>
           <Button variant="secondary" size="sm" icon="refresh" onClick={retry}>
             Retry

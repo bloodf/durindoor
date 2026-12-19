@@ -1,0 +1,25 @@
+.v5-login-production .v5-login-fields button.min-h-11 {
+  min-height: var(--dd-control);
+}
+.v5-login-production .v5-login-fields button.dd-control-sm {
+  min-height: var(--dd-control-sm);
+}
+.v5-login-production .v5-login-form {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  padding-block: clamp(1.5rem, 6vh, 3rem);
+}
+@media (max-width: 760px) {
+  .v5-login-production.v5-login-review {
+    grid-template-columns: minmax(0, 1fr);
+    align-content: center;
+  }
+  .v5-login-production.v5-login-review .v5-login-scene {
+    display: none;
+  }
+}
+@media (max-height: 460px) {
+  .v5-login-production .v5-login-scene-caption {
+    display: none;
+  }
+}

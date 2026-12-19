@@ -75,6 +75,42 @@ describe("pricing settings JSON read", () => {
     expect(alertText()).toBeNull();
   });
 
+  it("filters all providers locally, reveals matching rates, and distinguishes free rates from missing ones", async () => {
+    fetchMock.mockResolvedValueOnce(jsonBody({ ...PRICING, zebra: { "local-text": { input: 0 } } }));
+    await render();
+    expect(host.querySelector('a[href="/dashboard/profile"]')).not.toBeNull();
+    expect(host.querySelector("details[open]")).toBeNull();
+    expect(host.querySelector("table")).toBeNull();
+    const first = host.querySelector("details");
+    await act(async () => {
+      first.querySelector("summary").click();
+      first.dispatchEvent(new Event("toggle"));
+    });
+    expect(first.open).toBe(true);
+    expect(host.querySelectorAll("table")).toHaveLength(1);
+    const search = host.querySelector('input[type="search"]');
+    const typeSearch = (value) => act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(search, value);
+      search.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await typeSearch("LOCAL-TEXT");
+    expect(host.textContent).not.toContain("OPENAI");
+    const group = host.querySelector("details[open]");
+    expect(group.textContent).toContain("ZEBRA");
+    expect([...group.querySelectorAll("td")].map((cell) => cell.textContent)).toEqual(["0", "—", "—", "—", "—"]);
+    await typeSearch("unknown-id");
+    await click("Clear search");
+    expect(host.textContent).toContain("OPENAI");
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("reports malformed provider entries without claiming that cost tracking is active", async () => {
+    fetchMock.mockResolvedValueOnce(jsonBody({ openai: null }));
+    await render();
+    expect(alertText()).toContain("Unable to load pricing data.");
+    expect(host.textContent).not.toContain("Active");
+  });
+
   it("keeps an HTTP failure on the status branch without reading the failed body", async () => {
     const failed = jsonBody({ error: "Pricing unavailable" }, { status: 503, statusText: "Service Unavailable" });
     fetchMock.mockResolvedValueOnce(failed);

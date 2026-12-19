@@ -12,6 +12,7 @@ import McpGatewayErrorView from "../../src/app/(dashboard)/dashboard/mcp-gateway
 import PxpipeError from "../../src/app/(dashboard)/dashboard/pxpipe/error.js";
 import MitmError from "../../src/app/(dashboard)/dashboard/mitm/error.js";
 import TranslatorError from "../../src/app/(dashboard)/dashboard/translator/error.js";
+import { useNotificationStore } from "../../src/store/notificationStore.js";
 import { GITHUB_CONFIG } from "../../src/shared/constants/config.js";
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
@@ -203,6 +204,68 @@ describe("D04 dialogs", () => {
     });
     const probe = writeCalls().find(([method, url]) => method === "POST" && url === "/api/cli-tools/cowork-mcp-tools");
     expect(probe).toEqual(["POST", "/api/cli-tools/cowork-mcp-tools", JSON.stringify({ url: "https://example.com/mcp/fs" })]);
+  });
+
+  it("ManualConfigModal lets users expand files and copy a collapsed snippet verbatim", async () => {
+    const configs = [
+      { filename: "first.json", content: "first" },
+      { filename: "long-path".repeat(20), content: "  second\r\n\tvalue  \n" },
+    ];
+    const write = vi.spyOn(navigator.clipboard, "writeText").mockResolvedValue(undefined);
+    try {
+      await render(React.createElement(ManualConfigModal, { isOpen: true, onClose: vi.fn(), configs }));
+      const [first, second] = document.querySelectorAll("dialog pre");
+      expect(first.hidden).toBe(false);
+      expect(second.hidden).toBe(true);
+      const section = second.closest("section");
+      const toggle = section.querySelector("[aria-expanded]");
+      expect(toggle.getAttribute("aria-controls")).toBe(second.id);
+      const copy = section.querySelector("button[aria-expanded] + button");
+      await act(async () => copy.click());
+      expect(write).toHaveBeenCalledWith(configs[1].content);
+      expect(copy.textContent).toContain("Copied!");
+      expect(document.querySelector("dialog").textContent.match(/Copied/g)).toHaveLength(1);
+      await act(async () => toggle.click());
+      expect(second.hidden).toBe(false);
+      expect(first.hidden).toBe(false);
+      await act(async () => toggle.click());
+      expect(second.hidden).toBe(true);
+    } finally {
+      write.mockRestore();
+    }
+  });
+
+  it("ManualConfigModal reports failure once and ignores superseded and previous-session writes", async () => {
+    const configs = [{ filename: "config", content: "private" }];
+    const modal = (isOpen) => React.createElement(ManualConfigModal, { isOpen, onClose: vi.fn(), configs });
+    const pending = [];
+    const write = vi.spyOn(navigator.clipboard, "writeText")
+      .mockImplementation(() => new Promise((resolve, reject) => pending.push({ resolve, reject })));
+    const error = vi.spyOn(useNotificationStore.getState(), "error").mockImplementation(() => {});
+    const original = document.execCommand;
+    document.execCommand = vi.fn(() => false);
+    const copy = () => document.querySelector('section[aria-label="config"] button');
+    try {
+      await render(modal(true));
+      await act(async () => copy().click());
+      await act(async () => copy().click());
+      await act(async () => pending[1].reject(new Error("denied")));
+      expect(error).toHaveBeenCalledTimes(1);
+      expect(error).toHaveBeenCalledWith(expect.stringContaining("copy it manually"));
+      await act(async () => pending[0].resolve());
+      expect(copy().textContent).not.toContain("Copied!");
+      await act(async () => copy().click());
+      await render(modal(false));
+      await render(modal(true));
+      await act(async () => pending[2].reject(new Error("denied")));
+      expect(error).toHaveBeenCalledTimes(1);
+      expect(copy().textContent).not.toContain("Copied!");
+    } finally {
+      write.mockRestore();
+      error.mockRestore();
+      if (original) document.execCommand = original;
+      else delete document.execCommand;
+    }
   });
 
   it("ManualConfigModal keeps copyable regions and empty feedback", async () => {

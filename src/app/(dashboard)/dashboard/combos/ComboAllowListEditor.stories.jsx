@@ -20,13 +20,6 @@ const meta = {
   title: "Production/Combos/ComboAllowListEditor",
   component: ComboAllowListEditor,
   parameters: { layout: "padded" },
-  decorators: [
-    (Story) => (
-      <div style={{ minWidth: 360 }}>
-        <Story />
-      </div>
-    ),
-  ],
 };
 
 export default meta;
@@ -41,8 +34,9 @@ export const Unrestricted = {
   play: async () => {
     const canvas = within(document.body);
     await expect(
-      canvas.getByText("Unrestricted — allow any eligible connection")
+      canvas.getByText("Connection allow-list (unrestricted)")
     ).toBeInTheDocument();
+    await expect(canvas.getByRole("combobox", { name: "Add connection" })).toBeVisible();
   },
 };
 

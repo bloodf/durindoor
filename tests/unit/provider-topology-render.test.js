@@ -11,7 +11,7 @@ vi.mock("@xyflow/react", () => ({
 vi.mock("@/shared/constants/providers", () => ({ AI_PROVIDERS: {} }));
 vi.mock("@/shared/utils/visiblePoller", () => ({ createVisiblePoller: () => ({ start() {}, stop() {} }) }));
 
-const { ProviderNode } = await import("../../src/app/(dashboard)/dashboard/usage/components/ProviderTopology.js");
+const { ProviderNode, buildLayout } = await import("../../src/app/(dashboard)/dashboard/usage/components/ProviderTopology.js");
 
 function render(active) {
   return renderToStaticMarkup(React.createElement(ProviderNode, {
@@ -51,5 +51,22 @@ describe("ProviderNode active API-key tooltip", () => {
     expect(html).not.toContain("tabindex=");
     expect(html).not.toContain("aria-describedby");
     expect(html).not.toContain('role="tooltip"');
+  });
+});
+
+describe("provider map layout", () => {
+  it("keeps every provider in a separate row on its side of the router", () => {
+    const providers = Array.from({ length: 17 }, (_, index) => ({ provider: `test-${index}`, name: "Long provider ".repeat(12) }));
+    const { nodes, edges } = buildLayout(providers, new Set(["test-0"]), new Set(), new Set());
+    expect(nodes).toHaveLength(18);
+    expect(edges).toHaveLength(17);
+    expect(edges[0]).toMatchObject({ animated: true, sourceHandle: "left", targetHandle: "right" });
+    expect(edges.at(-1)).toMatchObject({ sourceHandle: "right", targetHandle: "left" });
+    for (const side of [true, false]) {
+      const bank = nodes.filter(({ data }) => data.right === side);
+      for (let index = 1; index < bank.length; index++) {
+        expect(bank[index].position.y - bank[index - 1].position.y).toBeGreaterThan(44);
+      }
+    }
   });
 });

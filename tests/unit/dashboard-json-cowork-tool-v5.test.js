@@ -4,16 +4,18 @@ import { createRoot } from "react-dom/client";
 import { within } from "@testing-library/dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const modals = vi.hoisted(() => ({ combo: null, manual: null }));
+const modals = vi.hoisted(() => ({ combo: null, manual: null, model: null, key: null }));
 vi.mock("@/shared/components", () => ({
   ComboFormModal: (props) => { modals.combo = props; return null; },
   ManualConfigModal: (props) => { modals.manual = props; return null; },
   McpMarketplaceModal: () => null,
-  ModelSelectModal: () => null,
+  ModelSelectModal: (props) => { modals.model = props; return null; },
 }));
 vi.mock("next/image", () => ({ default: () => null }));
 vi.mock("../../src/app/(dashboard)/dashboard/cli-tools/components/BaseUrlSelect.js", () => ({ default: () => null }));
-vi.mock("../../src/app/(dashboard)/dashboard/cli-tools/components/ApiKeySelect.js", () => ({ default: () => null }));
+vi.mock("../../src/app/(dashboard)/dashboard/cli-tools/components/ApiKeySelect.js", () => ({
+  default: (props) => { modals.key = props; return null; },
+}));
 
 import CoworkToolCard from "../../src/app/(dashboard)/dashboard/cli-tools/components/CoworkToolCard.js";
 
@@ -84,6 +86,41 @@ afterEach(() => {
 });
 
 describe("Cowork status read", () => {
+  it("keeps unreadable settings read-only until a valid response arrives", async () => {
+    await mount({ initialStatus: { ...installed, cowork: { ...installed.cowork, plugins: [null] } } });
+    expect(text()).toContain("Could not read Cowork settings");
+    expect(text()).not.toContain("Apply");
+    await press("Retry");
+    expect(text()).toContain("claude-a");
+    expect(calls("POST")).toEqual([]);
+  });
+
+  it("opens the model picker without creating a combo and retains edits across refreshes", async () => {
+    await mount({ initialStatus: installed });
+    expect([...container.querySelectorAll("details")].map((section) => section.open)).toEqual([false, false]);
+    await press("Add model");
+    expect(modals.model.isOpen).toBe(true);
+    await act(async () => modals.model.onSelect({ value: "test/selected" }));
+    await act(async () => modals.model.onDeselect("claude-a"));
+    await act(async () => modals.model.onClose());
+    await mount({ initialStatus: { ...installed } });
+    expect(modals.model.addedModelValues).toEqual(["test/selected"]);
+    expect(modals.model.isOpen).toBe(false);
+    expect(calls("POST")).toEqual([]);
+  });
+
+  it("keeps the selected key and URL parameters out of the manual example", async () => {
+    await mount({ initialStatus: { ...installed, cowork: { ...installed.cowork, baseUrl: "https://gate.example/v1?project=private" } } });
+    await act(async () => modals.key.onChange("demo-credential"));
+    await press("Manual Config");
+    const example = modals.manual.configs[0].content;
+    expect(example).toContain("<API_KEY_FROM_DASHBOARD>");
+    expect(example).toContain("<ENDPOINT_URL>");
+    expect(example).not.toContain("demo-credential");
+    expect(example).not.toContain("project=private");
+    expect(calls("POST")).toEqual([]);
+  });
+
   it("sends a bare GET and clears the loading state once the body arrives", async () => {
     const pending = deferred();
     routes.GET = [pending.promise];
@@ -168,6 +205,13 @@ describe.each([
 });
 
 describe("Cowork write requests", () => {
+  it("respects an installed configuration with all default plugins disabled", async () => {
+    routes.POST = [response(200, { success: true })];
+    await mount({ initialStatus: { ...installed, defaultPlugins: [{ name: "docs" }] } });
+    await press("Apply");
+    expect(JSON.parse(calls("POST")[0][1].body).plugins).toEqual([]);
+  });
+
   it("keeps the apply payload and headers", async () => {
     routes.POST = [response(200, { success: true })];
     await mount();

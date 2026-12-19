@@ -23,11 +23,58 @@ const routes = {
 const meta = { title: "Production/savers/HeadroomClient", component: HeadroomClient, parameters: { layout: "fullscreen" } };
 export default meta;
 
-/** Covers settings toggles, period tabs, chart, and client-paged event table against route fixtures. */
-export const RunningWithEvents = { parameters: { storyFixture: { scenario: "default", pathname: "/dashboard/headroom", params: {}, routes } }, play: async ({ canvasElement }) => { const canvas = within(canvasElement); await expect(await canvas.findByText("Running")).toBeTruthy(); await userEvent.click(canvas.getByRole("tab", { name: "30 days" })); await expect(canvas.getByRole("tab", { name: "30 days" })).toHaveAttribute("aria-selected", "true"); await expect(await canvas.findByText("774.1K")).toBeTruthy(); await userEvent.click(canvas.getByLabelText("Compress user messages")); await expect(canvas.getByLabelText("Compress user messages")).toHaveAttribute("aria-checked", "true"); const events = await canvas.findByRole("region", { name: "Recent Headroom compression events rows" }); await expect(await within(events).findByText(/claude-sonnet-4/)).toBeTruthy(); await expect(within(events).getByRole("row", { name: /claude-sonnet-4/ })).toHaveTextContent("Compressed"); } };
+/** Exercise the period control exposed by the pane, including the portalled listbox. */
+export const RunningWithEvents = {
+  parameters: { storyFixture: { scenario: "default", pathname: "/dashboard/headroom", params: {}, routes } },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(await canvas.findByText("Running")).toBeVisible();
+    const period = canvas.queryByRole("combobox", { name: "Summary period" });
+    if (period) {
+      await userEvent.click(period);
+      const options = await within(canvasElement.ownerDocument.body).findByRole("listbox", { name: "Summary period" });
+      await userEvent.click(within(options).getByRole("option", { name: "30 days" }));
+      await expect(period).toHaveTextContent("30 days");
+      await expect(period).toHaveAttribute("aria-expanded", "false");
+    } else {
+      const tab = canvas.getByRole("tab", { name: "30 days" });
+      await userEvent.click(tab);
+      await expect(tab).toHaveAttribute("aria-selected", "true");
+    }
+    await expect(await canvas.findByText("774.1K")).toBeVisible();
+    const toggle = canvas.getByRole("switch", { name: "Compress user messages" });
+    await expect(toggle).toHaveAttribute("aria-checked", "false");
+    await userEvent.click(toggle);
+    await expect(toggle).toHaveAttribute("aria-checked", "true");
+    const events = await canvas.findByRole("region", { name: "Recent Headroom compression events rows" });
+    const row = await within(events).findByRole("row", { name: /claude-sonnet-4/ });
+    await expect(row).toBeVisible();
+    await expect(row).toHaveTextContent("Compressed");
+  },
+};
 
 /** Covers service diagnostic state while retaining settings controls and no-event DataTable state. */
-export const SetupDiagnostic = { parameters: { storyFixture: { scenario: "default", pathname: "/dashboard/headroom", params: {}, routes: { ...routes, "GET /api/headroom/status": { body: { ok: false, diagnostic: { code: "NOT_INSTALLED", summary: "Headroom is not installed", fixes: [] } } }, "GET /api/headroom/stats": { body: { windows: {}, timeline: [], recent: [] } } } } }, play: async ({ canvasElement }) => { const canvas = within(canvasElement); const diagnostic = await canvas.findByRole("alert"); await expect(diagnostic).toHaveTextContent("Headroom is not installed"); await expect(await canvas.findByLabelText("Enable Headroom")).toHaveAttribute("disabled"); const events = await canvas.findByRole("region", { name: "Recent Headroom compression events rows" }); await expect(within(events).getByText("No events recorded")).toBeTruthy(); } };
+export const SetupDiagnostic = {
+  parameters: {
+    storyFixture: {
+      scenario: "default", pathname: "/dashboard/headroom", params: {},
+      routes: {
+        ...routes,
+        "GET /api/headroom/status": { body: { ok: false, diagnostic: { code: "NOT_INSTALLED", summary: "Headroom is not installed", fixes: [] } } },
+        "GET /api/headroom/stats": { body: { windows: {}, timeline: [], recent: [] } },
+      },
+    },
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const diagnostic = await canvas.findByRole("alert");
+    await expect(diagnostic).toHaveTextContent("Headroom is not installed");
+    await expect(within(diagnostic).getByRole("button", { name: "Retry" })).toBeEnabled();
+    await expect(canvas.getByRole("switch", { name: "Enable Headroom" })).toBeDisabled();
+    await expect(await canvas.findByText("No events recorded")).toBeVisible();
+    await expect(canvas.getByText("Events appear after Headroom processes requests.")).toBeVisible();
+  },
+};
 
 export const LoadFailure = {
   parameters: { storyFixture: { scenario: "default", pathname: "/dashboard/headroom", routes: { ...routes, "GET /api/headroom/stats": { status: 503, body: {} } } } },

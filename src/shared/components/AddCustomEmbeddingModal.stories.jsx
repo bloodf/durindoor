@@ -33,6 +33,7 @@ export const Open = {
   render: (args) => <AddCustomEmbeddingModal {...args} />,
   play: async () => {
     const dialog = await within(document.body).findByRole("dialog", { name: "Add Custom Embedding" });
+    await userEvent.click(within(dialog).getByText("Validate endpoint (optional)"));
     await userEvent.type(within(dialog).getByLabelText("API Key"), "sk-voyage-test");
     await userEvent.type(within(dialog).getByLabelText("Model ID"), "voyage-3");
     await userEvent.click(within(dialog).getByRole("button", { name: "Check" }));
@@ -46,6 +47,7 @@ export const InvalidEndpoint = {
   parameters: { storyFixture: fixture({ body: { valid: false, error: "Embedding endpoint rejected this key" }, status: 200 }) },
   play: async () => {
     const dialog = await within(document.body).findByRole("dialog", { name: "Add Custom Embedding" });
+    await userEvent.click(within(dialog).getByText("Validate endpoint (optional)"));
     await userEvent.type(within(dialog).getByLabelText("API Key"), "sk-invalid");
     await userEvent.type(within(dialog).getByLabelText("Model ID"), "missing-model");
     await userEvent.click(within(dialog).getByRole("button", { name: "Check" }));

@@ -1,19 +1,19 @@
 "use client";
 
-import { useState, useEffect, useRef } from "react";
+import { useCallback, useState, useEffect, useRef } from "react";
 import { ModelSelectModal, ManualConfigModal } from "@/shared/components";
 import { Card } from "@/shared/ui/components/Card";
 import Button from "@/shared/ui/components/Button";
 import IconButton from "@/shared/ui/components/IconButton";
 import { Badge } from "@/shared/ui/components/Badge";
 import Image from "next/image";
-import BaseUrlSelect from "./BaseUrlSelect";
-import ApiKeySelect from "./ApiKeySelect";
-import { matchKnownEndpoint } from "./cliEndpointMatch";
+import { CliSettingsActions, CliConnectionFields, CliModelField } from "./CliSettingsFields";
+import { ensureV1, matchKnownEndpoint } from "./cliEndpointMatch";
 import DocsLink from "@/shared/components/DocsLink";
-import { loadModelAliases } from "@/shared/utils/modelAliases";
+import { previewCliUrl, useCliAliases, useCliStatus, useCliWrite } from "./cliToolState";
 import api from "@/shared/utils/api";
 
+const EMPTY_MODELS = [];
 const SETTINGS_URL = "/api/cli-tools/opencode-settings";
 
 // response.json() stays authoritative: malformed and empty replies (204/205 included) reject.
@@ -39,58 +39,41 @@ async function readSettingsReply(request) {
  */
 const STATUS_ONLY = { skipSuccessBody: true, skipErrorBody: true };
 
-export default function OpenCodeToolCard({ tool, isExpanded, onToggle, baseUrl, apiKeys, activeProviders, cloudEnabled, initialStatus, tunnelEnabled, tunnelPublicUrl, tailscaleEnabled, tailscaleUrl }) {
-  const [status, setStatus] = useState(initialStatus || null);
-  const [checking, setChecking] = useState(false);
-  const [applying, setApplying] = useState(false);
-  const [restoring, setRestoring] = useState(false);
+export default function OpenCodeToolCard({ tool, isExpanded, onToggle, baseUrl, apiKeys, activeProviders, keyRequired = false, cloudEnabled, initialStatus, tunnelEnabled, tunnelPublicUrl, tailscaleEnabled, tailscaleUrl }) {
+  const readStatus = useCallback(async () => {
+    try {
+      const { data } = await readSettingsReply(api.get(SETTINGS_URL, { ...STRICT_REPLY, defaultHeaders: false }));
+      return data;
+    } catch (error) {
+      return { installed: false, error: error.message };
+    }
+  }, []);
+  const { status, checking, refresh: checkStatus } = useCliStatus(initialStatus, isExpanded, readStatus);
+  const modelAliases = useCliAliases(isExpanded);
+  const { applying, restoring, begin, finish } = useCliWrite();
   const [message, setMessage] = useState(null);
   const [selectedApiKey, setSelectedApiKey] = useState("");
-  const [selectedModel, setSelectedModel] = useState("");
-  const [subagentModel, setSubagentModel] = useState("");
+  // Untouched fields follow status. Empty strings and lists are explicit clears.
+  const [subagentDraft, setSubagentModel] = useState(null);
+  const explorer = status?.config?.agent?.explorer?.model;
+  const subagentModel = subagentDraft ?? (explorer?.startsWith("9router/") ? explorer.slice("9router/".length) : "");
   const [modalOpen, setModalOpen] = useState(false);
   const [subagentModalOpen, setSubagentModalOpen] = useState(false);
-  const [modelAliases, setModelAliases] = useState({});
   const [showManualConfigModal, setShowManualConfigModal] = useState(false);
   const [customBaseUrl, setCustomBaseUrl] = useState("");
-  const [selectedModels, setSelectedModels] = useState([]);
-  const [activeModel, setActiveModel] = useState("");
+  const [modelsDraft, setSelectedModels] = useState(null);
+  const [activeDraft, setActiveModel] = useState(null);
+  const selectedModels = modelsDraft ?? status?.opencode?.models ?? EMPTY_MODELS;
+  const activeModel = activeDraft ?? status?.opencode?.activeModel ?? "";
   const selectedModelsRef = useRef([]);
 
   useEffect(() => {
     selectedModelsRef.current = selectedModels;
   }, [selectedModels]);
 
-  useEffect(() => {
-    if (initialStatus) setStatus(initialStatus);
-  }, [initialStatus]);
-
-  useEffect(() => {
-    if (isExpanded && !status) {
-      checkStatus();
-      fetchModelAliases();
-    }
-    if (isExpanded) fetchModelAliases();
-  }, [isExpanded]);
-
-  // Sync models from existing config
-  useEffect(() => {
-    if (status?.opencode?.models) {
-      setSelectedModels(status.opencode.models);
-    }
-    if (status?.opencode?.activeModel) {
-      setActiveModel(status.opencode.activeModel);
-    }
-
-    // Parse subagent settings from agent.explorer if exists
-    if (status?.config?.agent?.explorer?.model?.startsWith("9router/")) {
-      setSubagentModel(status.config.agent.explorer.model.replace("9router/", ""));
-    }
-  }, [status]);
-
-  const fetchModelAliases = () => loadModelAliases(setModelAliases);
-
   const saveModels = async (models) => {
+    // Keep edits local while the gateway still needs a key, as for Apply.
+    if ((keyRequired && !selectedApiKey.trim()) || applying || restoring) return;
     try {
       const keyToUse = (selectedApiKey && selectedApiKey.trim())
         ? selectedApiKey
@@ -98,7 +81,7 @@ export default function OpenCodeToolCard({ tool, isExpanded, onToggle, baseUrl, 
       const validActiveModel = models.includes(activeModel) ? activeModel : (models[0] || "");
       // Best-effort save: the reply is ignored.
       await api.post(SETTINGS_URL, {
-        baseUrl: getEffectiveBaseUrl(),
+        baseUrl: effectiveBaseUrl,
         apiKey: keyToUse,
         models,
         activeModel: validActiveModel,
@@ -119,27 +102,10 @@ export default function OpenCodeToolCard({ tool, isExpanded, onToggle, baseUrl, 
 
   const configStatus = getConfigStatus();
 
-  const getEffectiveBaseUrl = () => {
-    const url = customBaseUrl || baseUrl;
-    return url.endsWith("/v1") ? url : `${url}/v1`;
-  };
-
-  const getDisplayUrl = () => customBaseUrl || `${baseUrl}/v1`;
-
-  const checkStatus = async () => {
-    setChecking(true);
-    try {
-      const { data } = await readSettingsReply(api.get(SETTINGS_URL, { ...STRICT_REPLY, defaultHeaders: false }));
-      setStatus(data);
-    } catch (error) {
-      setStatus({ installed: false, error: error.message });
-    } finally {
-      setChecking(false);
-    }
-  };
+  const effectiveBaseUrl = ensureV1(customBaseUrl || baseUrl);
 
   const handleApply = async () => {
-    setApplying(true);
+    if ((keyRequired && !selectedApiKey.trim()) || !begin("apply")) return;
     setMessage(null);
     try {
       const keyToUse = (selectedApiKey && selectedApiKey.trim())
@@ -147,7 +113,7 @@ export default function OpenCodeToolCard({ tool, isExpanded, onToggle, baseUrl, 
         : (!cloudEnabled ? "sk_durindoor" : selectedApiKey);
 
       const { ok, data } = await readSettingsReply(api.post(SETTINGS_URL, {
-        baseUrl: getEffectiveBaseUrl(),
+        baseUrl: effectiveBaseUrl,
         apiKey: keyToUse,
         models: selectedModels,
         activeModel: activeModel === "" ? "" : (activeModel || selectedModels[0]),
@@ -155,6 +121,10 @@ export default function OpenCodeToolCard({ tool, isExpanded, onToggle, baseUrl, 
       }, STRICT_REPLY));
       if (ok) {
         setMessage({ type: "success", text: "Settings applied successfully!" });
+        // A successful write can be followed by a partial status payload.
+        setSelectedModels((draft) => draft ?? selectedModels);
+        setActiveModel((draft) => draft ?? activeModel);
+        setSubagentModel((draft) => draft ?? subagentModel);
         checkStatus();
       } else {
         setMessage({ type: "error", text: data.error || "Failed to apply settings" });
@@ -162,18 +132,17 @@ export default function OpenCodeToolCard({ tool, isExpanded, onToggle, baseUrl, 
     } catch (error) {
       setMessage({ type: "error", text: error.message });
     } finally {
-      setApplying(false);
+      finish();
     }
   };
 
   const handleReset = async () => {
-    setRestoring(true);
+    if (!begin("reset")) return;
     setMessage(null);
     try {
       const { ok, data } = await readSettingsReply(api.del(SETTINGS_URL, { ...STRICT_REPLY, defaultHeaders: false }));
       if (ok) {
         setMessage({ type: "success", text: "Settings reset successfully!" });
-        setSelectedModel("");
         setSubagentModel("");
         setSelectedModels([]);
         setActiveModel("");
@@ -184,15 +153,11 @@ export default function OpenCodeToolCard({ tool, isExpanded, onToggle, baseUrl, 
     } catch (error) {
       setMessage({ type: "error", text: error.message });
     } finally {
-      setRestoring(false);
+      finish();
     }
   };
 
   const getManualConfigs = () => {
-    const keyToUse = (selectedApiKey && selectedApiKey.trim())
-      ? selectedApiKey
-      : (!cloudEnabled ? "sk_durindoor" : "<API_KEY_FROM_DASHBOARD>");
-
     const modelsToShow = selectedModels.length > 0 ? selectedModels : ["provider/model-id"];
     const activeModelToShow = activeModel || selectedModels[0] || modelsToShow[0];
     const effectiveSubagentModel = subagentModel || activeModelToShow;
@@ -208,7 +173,7 @@ export default function OpenCodeToolCard({ tool, isExpanded, onToggle, baseUrl, 
         provider: {
           "9router": {
             npm: "@ai-sdk/openai-compatible",
-            options: { baseURL: getEffectiveBaseUrl(), apiKey: keyToUse },
+            options: { baseURL: previewCliUrl(effectiveBaseUrl), apiKey: "<API_KEY_FROM_DASHBOARD>" },
             models: modelsObj,
           },
         },
@@ -264,7 +229,7 @@ export default function OpenCodeToolCard({ tool, isExpanded, onToggle, baseUrl, 
                     <p className="text-sm text-dd-muted">Manual configuration is still available if DurinDoor is deployed on a remote server.</p>
                   </div>
                 </div>
-                <div className="flex items-center gap-2 pl-9">
+                <div className="flex flex-wrap items-center gap-2 sm:pl-9">
                   <Button variant="secondary" size="sm" onClick={() => setShowManualConfigModal(true)} className="!bg-dd-surface !border-dd-warning/40 !text-dd-warning">
                     <span aria-hidden="true" className="material-symbols-outlined text-[18px] mr-1">content_copy</span>
                     Manual Config
@@ -280,37 +245,16 @@ export default function OpenCodeToolCard({ tool, isExpanded, onToggle, baseUrl, 
               <div className="flex flex-col gap-2">
                 {/* Current base URL */}
                 {/* Endpoint (selector) */}
-                <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-[8rem_auto_1fr] sm:items-center sm:gap-2">
-                  <span className="text-xs font-semibold text-dd-text sm:text-right sm:text-sm">Select Endpoint</span>
-                  <span aria-hidden="true" className="material-symbols-outlined hidden text-dd-muted text-[14px] sm:inline">arrow_forward</span>
-                  <BaseUrlSelect
-                    value={customBaseUrl || getDisplayUrl()}
-                    onChange={setCustomBaseUrl}
-                    requiresExternalUrl={tool.requiresExternalUrl}
-                    tunnelEnabled={tunnelEnabled}
-                    tunnelPublicUrl={tunnelPublicUrl}
-                    tailscaleEnabled={tailscaleEnabled}
-                    tailscaleUrl={tailscaleUrl}
-                  />
-                </div>
-
-                {/* Current configured */}
-                {status?.config?.provider?.["9router"]?.options?.baseURL && (
-                  <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-[8rem_auto_1fr_auto] sm:items-center sm:gap-2">
-                    <span className="text-xs font-semibold text-dd-text sm:text-right sm:text-sm">Current</span>
-                    <span aria-hidden="true" className="material-symbols-outlined hidden text-dd-muted text-[14px] sm:inline">arrow_forward</span>
-                    <span className="min-w-0 truncate rounded-dd bg-dd-surface-2 px-2 py-2 text-xs text-dd-muted sm:py-1.5">
-                      {status.config.provider["9router"].options.baseURL}
-                    </span>
-                  </div>
-                )}
-
-                {/* API Key */}
-                <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-[8rem_auto_1fr_auto] sm:items-center sm:gap-2">
-                  <span className="text-xs font-semibold text-dd-text sm:text-right sm:text-sm">API Key</span>
-                  <span aria-hidden="true" className="material-symbols-outlined hidden text-dd-muted text-[14px] sm:inline">arrow_forward</span>
-                  <ApiKeySelect value={selectedApiKey} onChange={setSelectedApiKey} apiKeys={apiKeys} cloudEnabled={cloudEnabled} />
-                </div>
+                <CliConnectionFields
+                  endpoint={customBaseUrl || ensureV1(baseUrl)}
+                  onEndpointChange={setCustomBaseUrl}
+                  current={status?.config?.provider?.["9router"]?.options?.baseURL}
+                  requiresExternalUrl={tool.requiresExternalUrl}
+                  tunnelEnabled={tunnelEnabled} tunnelPublicUrl={tunnelPublicUrl}
+                  tailscaleEnabled={tailscaleEnabled} tailscaleUrl={tailscaleUrl}
+                  apiKey={selectedApiKey} onKeyChange={setSelectedApiKey}
+                  apiKeys={apiKeys} keyRequired={keyRequired} cloudEnabled={cloudEnabled}
+                />
 
                 {/* Models */}
                 <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-[8rem_auto_1fr] sm:items-start sm:gap-2">
@@ -336,12 +280,14 @@ export default function OpenCodeToolCard({ tool, isExpanded, onToggle, baseUrl, 
                                 if (model === activeModel) {
                                   try {
                                     await api.patch(SETTINGS_URL, { clearActiveModel: true }, STATUS_ONLY);
-                                    setActiveModel("");
+                                    setSelectedModels((draft) => draft ?? selectedModels);
+                                    setActiveModel((draft) => (draft ?? activeModel) === model ? "" : draft);
                                     checkStatus();
                                   } catch (error) {
                                     if (error.status === undefined) console.log("Error clearing active model:", error);
                                   }
                                 } else {
+                                  setSelectedModels(selectedModels);
                                   setActiveModel(model);
                                 }
                               }}
@@ -358,11 +304,13 @@ export default function OpenCodeToolCard({ tool, isExpanded, onToggle, baseUrl, 
                               onClick={async () => {
                                 try {
                                   await api.del(`${SETTINGS_URL}?model=${encodeURIComponent(model)}`, { ...STATUS_ONLY, defaultHeaders: false });
-                                  const newModels = selectedModels.filter((m) => m !== model);
-                                  setSelectedModels(newModels);
-                                  if (activeModel === model) {
-                                    setActiveModel("");
-                                  }
+                                  // Independent removals can finish in either order. A partial
+                                  // status read must not forget a surviving active model.
+                                  setSelectedModels((draft) => (draft ?? selectedModels).filter((item) => item !== model));
+                                  setActiveModel((draft) => {
+                                    const current = draft ?? activeModel;
+                                    return current === model ? "" : current;
+                                  });
                                   checkStatus();
                                 } catch (error) {
                                   if (error.status === undefined) console.log("Error removing model:", error);
@@ -374,7 +322,7 @@ export default function OpenCodeToolCard({ tool, isExpanded, onToggle, baseUrl, 
                         ))
                       )}
                     </div>
-                    <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-[8rem_auto_1fr_auto] sm:items-center sm:gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
                       <Button onClick={() => setModalOpen(true)} disabled={!activeProviders?.length} className={`px-2 py-1 rounded-dd border text-xs transition-colors ${activeProviders?.length ? "bg-dd-surface border-dd-border text-dd-text hover:border-dd-accent cursor-pointer" : "opacity-50 cursor-not-allowed border-dd-border"}`}>Add Model</Button>
                       <span className="text-xs text-dd-muted">
                         {selectedModels.length > 0 && activeModel ? (
@@ -389,29 +337,12 @@ export default function OpenCodeToolCard({ tool, isExpanded, onToggle, baseUrl, 
                   </div>
                 </div>
 
-                {/* Subagent Model */}
-                <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-[8rem_auto_1fr_auto] sm:items-center sm:gap-2">
-                  <span className="text-xs font-semibold text-dd-text sm:text-right sm:text-sm">Subagent Model</span>
-                  <span aria-hidden="true" className="material-symbols-outlined hidden text-dd-muted text-[14px] sm:inline">arrow_forward</span>
-                  <input
-                    type="text"
-                    aria-label="Subagent model"
-                    value={subagentModel}
-                    onChange={(e) => setSubagentModel(e.target.value)}
-                    placeholder={selectedModel || "provider/model-id (defaults to main model)"}
-                    className="w-full min-w-0 px-2 py-2 bg-dd-surface rounded-dd border border-dd-border text-xs focus:outline-none focus:ring-1 focus-visible:shadow-dd-focus sm:py-1.5"
-                  />
-                  <Button
-                    onClick={() => setSubagentModalOpen(true)}
-                    disabled={!activeProviders?.length}
-                    className={`w-full sm:w-auto rounded-dd border px-2 py-2 text-xs transition-colors sm:py-1.5 whitespace-nowrap sm:shrink-0 ${activeProviders?.length ? "bg-dd-surface border-dd-border text-dd-text hover:border-dd-accent cursor-pointer" : "opacity-50 cursor-not-allowed border-dd-border"}`}
-                  >
-                    Select Model
-                  </Button>
-                  {subagentModel && (
-                    <IconButton icon="close" label="Clear subagent model" size="sm" onClick={() => setSubagentModel("")} className="text-dd-muted hover:text-dd-danger" />
-                  )}
-                </div>
+                <CliModelField
+                  label="Subagent Model" inputLabel="Subagent model" clearLabel="Clear subagent model"
+                  value={subagentModel} onChange={setSubagentModel}
+                  placeholder="provider/model-id (defaults to main model)"
+                  canPick={activeProviders?.length} onPick={() => setSubagentModalOpen(true)}
+                />
               </div>
 
               {message && (
@@ -421,17 +352,12 @@ export default function OpenCodeToolCard({ tool, isExpanded, onToggle, baseUrl, 
                 </div>
               )}
 
-              <div className="grid grid-cols-1 gap-2 sm:flex sm:items-center">
-                <Button variant="primary" size="sm" onClick={handleApply} disabled={selectedModels.length === 0} loading={applying}>
-                  <span aria-hidden="true" className="material-symbols-outlined text-[14px] mr-1">save</span>Apply
-                </Button>
-                <Button variant="secondary" size="sm" onClick={handleReset} disabled={!status.has9Router} loading={restoring}>
-                  <span aria-hidden="true" className="material-symbols-outlined text-[14px] mr-1">restore</span>Reset
-                </Button>
-                <Button variant="ghost" size="sm" onClick={() => setShowManualConfigModal(true)}>
-                  <span aria-hidden="true" className="material-symbols-outlined text-[14px] mr-1">content_copy</span>Manual Config
-                </Button>
-              </div>
+              <CliSettingsActions
+                tool={tool} applying={applying} restoring={restoring}
+                onApply={handleApply} onReset={handleReset} onManual={() => setShowManualConfigModal(true)}
+                applyDisabled={(keyRequired && !selectedApiKey.trim()) || selectedModels.length === 0}
+                resetDisabled={!status.has9Router}
+              />
             </>
           )}
         </div>

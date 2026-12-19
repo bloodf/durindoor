@@ -96,6 +96,46 @@ describe("Durin DS Tooltip", () => {
     expect(tooltip.style.top).toBe("138px");
   });
 
+  it("does not schedule a close timer for every idle tooltip", async () => {
+    const timers = vi.getTimerCount();
+    await act(async () => renderTooltip(root));
+    expect(vi.getTimerCount()).toBe(timers);
+  });
+
+  it("uses a free side when a taller translation cannot fit above or below the trigger", async () => {
+    const disconnect = vi.fn();
+    let remeasure;
+    vi.stubGlobal("ResizeObserver", class {
+      constructor(callback) { remeasure = callback; }
+      observe() {}
+      disconnect() { disconnect(); }
+    });
+    try {
+      await act(async () => renderTooltip(root));
+      const trigger = container.querySelector("span");
+      const button = container.querySelector("button");
+      const tooltip = document.getElementById(button.getAttribute("aria-describedby"));
+      const y = window.innerHeight / 2;
+      trigger.getBoundingClientRect = () => ({
+        left: 16, top: y - 10, right: 44, bottom: y + 10, width: 28, height: 20,
+      });
+      let height = 20;
+      tooltip.getBoundingClientRect = () => ({ width: 160, height });
+      await act(async () => button.focus());
+      expect(tooltip.style.top).toBe(`${y - 38}px`);
+      expect(tooltip.style.left).toBe("8px");
+      height = window.innerHeight - 32;
+      await act(async () => remeasure());
+      expect(tooltip.style.left).toBe("52px");
+      expect(tooltip.style.top).toBe("16px");
+      await act(async () => button.blur());
+      await act(async () => vi.advanceTimersByTime(200));
+      expect(disconnect).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("keeps unexpected native dismissal until trigger presence ends", async () => {
     const descriptors = Object.fromEntries(
       ["popover", "showPopover", "hidePopover", "matches"].map((key) => [

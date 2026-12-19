@@ -19,7 +19,9 @@ import { createRoot } from "react-dom/client";
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
-vi.mock("@/i18n/runtime", () => ({ reloadTranslations: vi.fn(async () => {}) }));
+vi.mock("@/i18n/runtime", async (importOriginal) => ({
+  ...await importOriginal(), reloadTranslations: vi.fn(async () => {}),
+}));
 
 import { reloadTranslations } from "@/i18n/runtime";
 import api from "@/shared/utils/api.js";

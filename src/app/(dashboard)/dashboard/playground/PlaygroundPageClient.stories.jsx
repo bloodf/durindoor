@@ -86,6 +86,19 @@ const meta = {
 
 export default meta;
 
+export const FirstUse = {
+  beforeEach: clearPlaygroundStorage,
+  parameters: {
+    storyFixture: { routes: { "GET /api/providers": { body: { connections: [] } } } },
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const link = await canvas.findByRole("link", { name: "Connect a provider" });
+    await expect(link).toHaveAttribute("href", "/dashboard/providers");
+    await expect(canvas.queryByRole("alert")).toBeNull();
+  },
+};
+
 export const EmptyConversation = {
   beforeEach: clearPlaygroundStorage,
 };
@@ -154,8 +167,18 @@ export const ChatHistoryPopover = {
     const canvas = within(canvasElement);
     await userEvent.click(await canvas.findByRole("button", { name: "History" }));
     const dialog = await canvas.findByRole("dialog", { name: "Chat history" });
-    await expect(within(dialog).getByText("Fixture chat 1")).toBeVisible();
-    await expect(within(dialog).getByRole("navigation", { name: "Pagination" })).toBeVisible();
+    const list = within(dialog).getByRole("region", { name: "Chat history conversations" });
+    await expect(await within(list).findByText("Fixture chat 1")).toBeVisible();
+    const pager = within(dialog).getByRole("navigation", { name: "Pagination" });
+    const remove = within(dialog).getByRole("button", { name: /Delete chat/ });
+    const panel = canvas.getByRole("main", { name: "Model playground" }).getBoundingClientRect();
+    for (const element of [dialog, list, pager, remove]) {
+      await expect(element).toBeVisible();
+      const bounds = element.getBoundingClientRect();
+      await expect(bounds.left).toBeGreaterThanOrEqual(panel.left);
+      await expect(bounds.right).toBeLessThanOrEqual(panel.right);
+      await expect(bounds.bottom).toBeLessThanOrEqual(panel.bottom);
+    }
   },
 };
 

@@ -1,5 +1,5 @@
 import React from "react";
-import { expect, within } from "storybook/test";
+import { expect, userEvent, waitFor, within } from "storybook/test";
 import QuotaPage from "./page";
 import QuotaLoading from "./QuotaLoading";
 
@@ -10,8 +10,12 @@ const routes = {
   "GET /api/proxy-pools": { body: { proxyPools: [] } },
 };
 
-export default { title: "Production/operations/QuotaPage", component: QuotaPage, parameters: { storyFixture: { scenario: "default", pathname: "/dashboard/quota", routes } } };
-
+const meta = {
+  title: "Production/operations/QuotaPage",
+  component: QuotaPage,
+  parameters: { storyFixture: { scenario: "default", pathname: "/dashboard/quota", routes } },
+};
+export default meta;
 
 export const EmptyProviders = { play: async ({ canvasElement }) => { const canvas = within(canvasElement); await expect(await canvas.findByText(/No Providers Connected/i)).toBeInTheDocument(); } };
 
@@ -36,8 +40,20 @@ export const AccountRows = {
   parameters: { storyFixture: { scenario: "default", pathname: "/dashboard/quota", routes: accountRoutes(() => ({ body: { plan: "Pro", rate_limit: { primary_window: { used_percent: 35, reset_at: Date.now() + 3_600_000 } } } })) } },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(await canvas.findByRole("region", { name: /owner@example\.com/ })).toBeVisible();
+    const primary = await canvas.findByRole("region", { name: /owner@example\.com/ });
+    await expect(primary).toBeVisible();
     await expect(canvas.getByRole("region", { name: /second@example\.com/ })).toBeVisible();
+    const actions = within(primary).getByRole("button", { name: "More account actions" });
+    await userEvent.click(actions);
+    await userEvent.click(within(primary).getByRole("button", { name: "Delete connection" }));
+    const page = within(canvasElement.ownerDocument.body);
+    const prompt = await page.findByRole("dialog", { name: "Delete connection?" });
+    await expect(prompt).toHaveTextContent("owner@example.com");
+    await expect(prompt).not.toHaveTextContent("second@example.com");
+    await userEvent.click(within(prompt).getByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(page.queryByRole("dialog")).toBeNull());
+    await userEvent.click(actions);
+    await expect(primary).toBeVisible();
   },
 };
 

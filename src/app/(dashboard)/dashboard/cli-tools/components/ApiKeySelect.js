@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import Link from "next/link";
+import { isRecord, isString } from "@/shared/utils/typeChecks.js";
 import Input from "@/shared/ui/components/Input.jsx";
 import CliOptionSelect from "./CliOptionSelect.js";
 import IconButton from "@/shared/ui/components/IconButton.jsx";
@@ -20,14 +22,19 @@ const SAVE_VALUE = "__save_key__";
 
 // API key field with browser-local saved presets (upstream c24a8542 behavior),
 // rebuilt on Durin DS primitives (Select/PromptDialog/ConfirmDialog/IconButton).
-// The fork never receives server key material (managed keys are masked and
-// irretrievable), so presets store the raw secret in this browser only.
-export default function ApiKeySelect({ value, onChange, apiKeys = [], cloudEnabled = false, className = "", label = "API key" }) {
+// Show only masked metadata here. The user must explicitly provide a secret or select a local preset.
+export default function ApiKeySelect({ value, onChange, apiKeys = [], keyRequired = false, cloudEnabled = false, className = "", label = "API key" }) {
   const [savedKeys, setSavedKeys] = useState([]);
   // Custom mode is sticky once the user picks it, so the input doesn't jump back to a saved option
   const [customMode, setCustomMode] = useState(false);
   const [saveOpen, setSaveOpen] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
+
+  const [presetError, setPresetError] = useState("");
+  const managedKeys = Array.isArray(apiKeys) ? apiKeys.filter((key) =>
+    isRecord(key) && (key.id || key.name) && (key.id == null || isString(key.id)) &&
+    (key.name == null || isString(key.name)) && (key.maskedKey == null || isString(key.maskedKey))
+  ) : [];
 
   useEffect(() => {
     const sync = () => setSavedKeys(readKeyPresets());
@@ -51,6 +58,7 @@ export default function ApiKeySelect({ value, onChange, apiKeys = [], cloudEnabl
   const selectOptions = [...options, ...(canSave ? [{ value: SAVE_VALUE, label: "+ Save current as…" }] : [])];
 
   const handleSelect = (next) => {
+    setPresetError("");
     if (next === SAVE_VALUE) {
       if ((value || "").trim()) setSaveOpen(true);
       return;
@@ -69,47 +77,76 @@ export default function ApiKeySelect({ value, onChange, apiKeys = [], cloudEnabl
 
   const savePreset = (name) => {
     const trimmed = (value || "").trim();
-    upsertKeyPreset(trimmed, name);
+    setSaveOpen(false);
+    if (!upsertKeyPreset(trimmed, name)) {
+      setPresetError("Could not save the key. Check this browser’s storage and try again.");
+      return;
+    }
+    setPresetError("");
     // Normalize the controlled value to the stored (trimmed) key so the
     // exact-match lookup re-selects the new preset after the change event.
     if (trimmed !== (value || "")) onChange(trimmed);
-    setSaveOpen(false);
     setCustomMode(false);
   };
 
   const handleDelete = () => {
     if (!isSaved) return;
-    deleteKeyPreset(mode.slice(6));
     setConfirmDelete(false);
+    if (!deleteKeyPreset(mode.slice(6))) {
+      setPresetError("Could not delete the saved key. Check this browser’s storage and try again.");
+      return;
+    }
+    setPresetError("");
     // The deleted preset's key stays in the input as a custom value
     setCustomMode(true);
   };
 
   return (
-    <div className={`flex flex-col gap-1.5 ${className}`}>
-      <div className="flex items-center gap-2">
-        <CliOptionSelect value={mode} onChange={handleSelect} options={selectOptions} size="sm" aria-label="API key preset" className="flex-1" />
-        {isSaved ? <IconButton icon="delete" label="Delete saved key" size="sm" onClick={() => setConfirmDelete(true)} /> : null}
+    <div className={`flex min-w-0 flex-col gap-1.5 ${className}`}>
+      <div className="flex min-w-0 flex-wrap items-end gap-2">
+        {!isSaved && (
+          <div className="min-w-0 flex-[2_1_12rem]">
+            <Input
+              label={label}
+              aria-label={label || "API key"}
+              type="password"
+              value={value || ""}
+              onChange={(event) => { setPresetError(""); setCustomMode(true); onChange(event.target.value); }}
+              autoComplete="off"
+              placeholder={keyRequired || cloudEnabled ? "Paste the API key secret" : "sk_durindoor or a saved secret"}
+              size="sm"
+            />
+          </div>
+        )}
+        {(savedKeys.length > 0 || canSave) && (
+          <div className="flex min-w-0 flex-[1_1_9rem] items-center gap-2">
+            <CliOptionSelect value={mode} onChange={handleSelect} options={selectOptions} size="sm" aria-label="API key preset" className="min-w-0 flex-1" />
+            {isSaved && <IconButton icon="delete" label="Delete saved key" size="sm" onClick={() => setConfirmDelete(true)} />}
+          </div>
+        )}
       </div>
-      {!isSaved ? (
-        <Input
-          label={label}
-          type="password"
-          value={value || ""}
-          onChange={(event) => { setCustomMode(true); onChange(event.target.value); }}
-          autoComplete="off"
-          placeholder={cloudEnabled ? "Paste the API key secret" : "sk_durindoor or a saved secret"}
-          size="sm"
-        />
-      ) : null}
-      {apiKeys.length > 0 ? (
-        <p className="text-[11px] text-dd-muted">
-          Managed keys: {apiKeys.map((key) => `${key.name || "Key"} (${key.maskedKey || "***"})`).join(", ")}. Stored secrets cannot be retrieved.
+      {presetError && <p role="alert" className="text-xs text-dd-danger">{presetError}</p>}
+      {keyRequired && !(value || "").trim() && (
+        <p className="text-xs text-dd-muted">
+          API key required. <Link href="/dashboard/keys" target="_blank" rel="noopener noreferrer" className="text-dd-accent hover:underline">Get a key</Link>
         </p>
-      ) : null}
+      )}
+      {managedKeys.length > 0 && (
+        <details className="text-xs text-dd-muted">
+          <summary className="cursor-pointer hover:text-dd-text">Managed keys ({managedKeys.length})</summary>
+          <ul className="mt-1.5 space-y-1">
+            {managedKeys.map((key) => (
+              <li key={key.id || key.name} className="flex flex-wrap gap-2 [overflow-wrap:anywhere]">
+                <span>{key.name || "Key"}</span><code>{key.maskedKey || "***"}</code>
+              </li>
+            ))}
+          </ul>
+          <Link href="/dashboard/keys" target="_blank" rel="noopener noreferrer" className="mt-1.5 inline-block text-dd-accent hover:underline">Manage API keys</Link>
+        </details>
+      )}
       <PromptDialog
         open={saveOpen}
-        title="Save API key"
+        title="Save API key in this browser"
         label="Preset name"
         defaultValue={maskApiKey((value || "").trim())}
         submitLabel="Save"

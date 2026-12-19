@@ -57,7 +57,7 @@ it("preserves the HTTP fallback and the error from a JSON null HTTP failure", as
     : Response.json(null, { status: 502 })));
   await render();
   expect(host.textContent).toContain("Health request failed (503) Provider measurements are unknown.");
-  expect(host.textContent).toContain("Headroom status: Cannot read properties of null (reading 'error'). Status is unknown.");
+  expect(host.textContent).toContain("Headroom status: Health request failed (502). Status is unknown.");
 });
 
 it("keeps refresh requests and ignores responses that arrive after supersession", async () => {
@@ -90,4 +90,61 @@ it("keeps refresh requests and ignores responses that arrive after supersession"
   await act(async () => initial.resolve(Response.json({ error: "Superseded error" }, { status: 500 })));
   expect(host.textContent).toContain("Fresh connection");
   expect(host.textContent).not.toContain("Superseded error");
+});
+
+it("filters the current snapshot and clears empty filters without network calls", async () => {
+  const fetch = vi.fn(async url => Response.json(url === headroom ? { running: true } : {
+    providers: [
+      { id: "1", name: "Working", provider: "openai", state: "healthy" },
+      { id: "2", name: "Offline", provider: "openai", state: "down" },
+    ],
+  }));
+  vi.stubGlobal("fetch", fetch);
+  await render();
+  const click = text => act(async () => [...host.querySelectorAll("button")].find(button => button.textContent.includes(text)).click());
+  await click("Down");
+  expect(host.textContent).toContain("Offline");
+  expect(host.textContent).not.toContain("Working");
+  await click("Blocked");
+  expect(host.textContent).toContain("No matching connections");
+  await click("Show all");
+  expect(host.textContent).toContain("Working");
+  expect(fetch).toHaveBeenCalledTimes(2);
+});
+
+it("keeps manual refresh in control through cache clearing and both reads, then resumes polling", async () => {
+  const initial = Promise.withResolvers();
+  const clear = Promise.withResolvers();
+  const status = Promise.withResolvers();
+  const fetch = vi.fn()
+    .mockReturnValueOnce(initial.promise)
+    .mockResolvedValueOnce(Response.json({ running: true }))
+    .mockReturnValueOnce(clear.promise)
+    .mockResolvedValueOnce(Response.json({ error: "Forced read failed" }, { status: 503 }))
+    .mockReturnValueOnce(status.promise)
+    .mockImplementation(async () => Response.json({}));
+  vi.stubGlobal("fetch", fetch);
+  const poll = () => act(async () => { document.dispatchEvent(new Event("visibilitychange")); });
+  await render();
+  await refresh();
+  expect(fetch.mock.calls[0][1].signal.aborted).toBe(true);
+  await act(async () => initial.resolve(Response.json({ error: "Late error" }, { status: 500 })));
+  await poll();
+  expect(fetch).toHaveBeenCalledTimes(3);
+  expect(host.textContent).not.toContain("Late error");
+  expect(host.textContent).toContain("Refreshing…");
+
+  await act(async () => clear.resolve(new Response(null, { status: 204 })));
+  await poll();
+  expect(fetch).toHaveBeenCalledTimes(5);
+  expect(fetch.mock.calls[3][0]).toBe(providers + "?force=1");
+  expect(fetch.mock.calls[4][1].signal.aborted).toBe(false);
+  expect(host.textContent).toContain("Forced read failed");
+  expect(host.textContent).toContain("Refreshing…");
+
+  await act(async () => status.resolve(Response.json({ running: true, url: "fresh-status" })));
+  expect(host.textContent).toContain("fresh-status");
+  expect(host.textContent).not.toContain("Refreshing…");
+  await poll();
+  expect(fetch.mock.calls.slice(5).map(([url]) => url)).toEqual([providers, headroom]);
 });

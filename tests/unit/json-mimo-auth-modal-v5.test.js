@@ -511,6 +511,22 @@ describe("XiaomiMimoAuthModal browser login", () => {
     expect(text()).not.toContain("Waiting for login...");
   });
 
+  it("ignores a completed poll from the previous opening without writing credentials", async () => {
+    let release;
+    routes[LOGIN_STATUS] = () => new Promise((resolve) => { release = resolve; });
+    await signIn();
+    await pollOnce();
+    await render(false);
+    await open();
+    release(json(DONE)());
+    await settle();
+    await pollOnce();
+    expect(calls(LOGIN_STATUS)).toHaveLength(1);
+    expect(calls(API_KEY)).toHaveLength(0);
+    expect(onSuccess).not.toHaveBeenCalled();
+    expect(button("Choose cluster & sign in").disabled).toBe(false);
+  });
+
   it("gives up on the login session after the unchanged 14 minute timeout", async () => {
     await signIn();
 

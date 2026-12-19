@@ -49,103 +49,59 @@ export default function ModelRow({
   const token = STATUS_TOKENS[testStatus] || STATUS_TOKENS.default;
 
   return (
-    <div
-      className={[
-        "group min-w-0 max-w-full rounded-dd border bg-dd-surface px-3 py-2 transition-colors hover:bg-dd-surface-2",
-        token.border,
-      ].join(" ")}
-    >
-      <div className="flex min-w-0 items-start gap-2 sm:items-center">
-        {onSelect && <input type="checkbox" aria-label={`Select ${fullModel}`} checked={selected} onChange={onSelect} />}
-        <span
-          aria-hidden="true"
-          className={`material-symbols-outlined shrink-0 text-[18px] leading-none ${token.iconClass}`}
-        >
-          {token.icon}
-        </span>
-        <div className="flex min-w-0 flex-1 flex-col gap-1">
-          <code className="max-w-[72vw] truncate rounded-dd bg-dd-surface-2 px-1.5 py-0.5 font-mono text-xs text-dd-text sm:max-w-[360px]">
-            {displayModel}
-          </code>
-          <InferenceStatus status={testStatus} testing={isTesting} />
-          <span className="flex flex-wrap gap-x-2 text-xs text-dd-subtle">
-            {[ ["vision", "Vision"], ["tools", "Tools"] ].map(([key, label]) => (
+    <div className={`flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 rounded-dd border bg-dd-surface px-2 py-1.5 transition-colors hover:bg-dd-surface-2 ${token.border}`}>
+      {onSelect && <input type="checkbox" aria-label={`Select ${fullModel}`} checked={selected} onChange={onSelect} />}
+      <span aria-hidden="true" className={`material-symbols-outlined shrink-0 text-[17px] leading-none ${token.iconClass}`}>
+        {token.icon}
+      </span>
+      <div className="min-w-0 flex-1 basis-40">
+        <div className="flex min-w-0 flex-wrap items-center gap-x-2">
+          <code className="break-all font-mono text-xs text-dd-text">{displayModel}</code>
+          {alias && <span className="break-all text-xs text-dd-muted">→ {alias}</span>}
+          {isFree && <span className="text-xs text-dd-success">Free</span>}
+        </div>
+        {(testStatus || isTesting) && <InferenceStatus status={testStatus} testing={isTesting} />}
+        <details className="text-xs text-dd-muted">
+          <summary className="cursor-pointer hover:text-dd-accent">
+            <span className="inline-flex max-w-full flex-wrap items-center gap-x-2 align-middle">
+              {model.name && model.name !== model.id ? <span className="break-all">{model.name}</span> : "Details"}
+              <CapacityBadges caps={caps} colorOverride="text-dd-subtle" size={12} />
+              {caps?.contextWindow ? <span>{caps.contextWindow.toLocaleString("en-US")} ctx</span> : null}
+            </span>
+          </summary>
+          <div className="flex flex-col gap-0.5 py-1">
+            {!testStatus && !isTesting && <InferenceStatus />}
+            {[["vision", "Vision"], ["tools", "Tools"]].map(([key, label]) => (
               <span key={key}>
                 {label} metadata: {declaredCaps?.[key] === false ? "declared unsupported" :
                   declaredCaps?.[key] === true ? "declared supported" : "UNKNOWN"}
               </span>
             ))}
-          </span>
-          <span className="flex min-w-0 items-center gap-1 pl-1 text-xs">
-            {model.name ? (
-              <span className="truncate text-xs italic text-dd-subtle">{model.name}</span>
-            ) : null}
-            <CapacityBadges caps={caps} colorOverride="text-dd-subtle" size={12} />
-            {caps?.contextWindow ? (
-              <span className="shrink-0 rounded-dd bg-dd-surface-2 px-1 text-xs font-medium text-dd-subtle">
-                {caps.contextWindow.toLocaleString("en-US")}{" "}
-                ctx
-              </span>
-            ) : null}
-            {alias ? <span className="text-dd-subtle">→ {alias}</span> : null}
-          </span>
-        </div>
-        {onTest ? (
-          <div className="relative shrink-0 group/btn">
-            <IconButton
-              label={isTesting ? "Testing model" : "Test model"}
-              variant="ghost"
-              size="sm"
-              icon={isTesting ? "progress_activity" : "science"}
-              className={isTesting ? "animate-spin" : "opacity-100 sm:opacity-0 sm:group-hover:opacity-100"}
-              onClick={onTest}
-              disabled={isTesting}
-            />
-            <span className="pointer-events-none absolute top-full left-1/2 mt-1 -translate-x-1/2 whitespace-nowrap text-[10px] text-dd-muted opacity-0 transition-opacity group-hover/btn:opacity-100">
-              {isTesting ? "Testing..." : "Test"}
-            </span>
           </div>
-        ) : null}
-        <div className="relative shrink-0 group/btn">
+        </details>
+      </div>
+      <div className="ms-auto flex items-center">
+        {onTest && (
           <IconButton
-            label="Copy model id"
-            variant="ghost"
+            label={isTesting ? "Testing model" : "Test model"}
             size="sm"
-            icon={copied === `model-${model.id}` ? "check" : "content_copy"}
-            onClick={() => onCopy(displayModel, `model-${model.id}`)}
+            icon={isTesting ? "progress_activity" : "science"}
+            className={isTesting ? "animate-spin motion-reduce:animate-none" : ""}
+            onClick={onTest}
+            disabled={isTesting}
           />
-          <span className="pointer-events-none absolute top-full left-1/2 mt-1 -translate-x-1/2 whitespace-nowrap text-[10px] text-dd-muted opacity-0 transition-opacity group-hover/btn:opacity-100">
-            {copied === `model-${model.id}` ? "Copied!" : "Copy"}
-          </span>
-        </div>
-        {onEdit ? (
-          <IconButton
-            label="Edit capabilities"
-            variant="ghost"
-            size="sm"
-            icon="edit"
-            onClick={onEdit}
-            className="ml-auto opacity-100 sm:opacity-0 sm:group-hover:opacity-100"
-          />
-        ) : null}
+        )}
+        <IconButton
+          label="Copy model id"
+          size="sm"
+          icon={copied === `model-${model.id}` ? "check" : "content_copy"}
+          onClick={() => onCopy(displayModel, `model-${model.id}`)}
+        />
+        {onEdit && <IconButton label="Edit capabilities" size="sm" icon="edit" onClick={onEdit} />}
         {isCustom ? (
-          <IconButton
-            label="Remove custom model"
-            variant="ghost"
-            size="sm"
-            icon="close"
-            onClick={onDeleteAlias}
-            className="opacity-100 text-dd-muted hover:text-dd-danger sm:opacity-0 sm:group-hover:opacity-100"
-          />
+          <IconButton label="Remove custom model" size="sm" icon="delete" onClick={onDeleteAlias} className="hover:text-dd-danger" />
         ) : onDisable ? (
-          <IconButton
-            label="Disable model"
-            variant="ghost"
-            size="sm"
-            icon="close"
-            onClick={onDisable}
-            className="ml-auto opacity-100 text-dd-muted hover:text-dd-danger sm:opacity-0 sm:group-hover:opacity-100"
-          />
+          <IconButton label="Disable model" size="sm" icon="block" onClick={onDisable} className="hover:text-dd-danger" />
         ) : null}
       </div>
     </div>

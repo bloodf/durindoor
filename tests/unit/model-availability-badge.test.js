@@ -93,6 +93,22 @@ describe("ModelAvailabilityBadge", () => {
     return container.querySelector('[role="dialog"]');
   }
 
+  it("never reports a failed or malformed refresh as healthy and retries without reopening the page", async () => {
+    const dialog = await openPopup();
+    fetch.mockRejectedValueOnce(new Error("offline"))
+      .mockResolvedValueOnce(response({}))
+      .mockResolvedValueOnce(response({ models: [null] }))
+      .mockResolvedValueOnce(response({ models: [{ ...availability.models[0], lastError: { code: 500 } }] }))
+      .mockResolvedValueOnce(response({ models: [] }));
+    await act(async () => dialog.querySelector('[aria-label="Refresh model availability"]').click());
+    for (let i = 0; i < 4; i++) {
+      expect(container.textContent).toContain("Retry model status");
+      expect(container.textContent).not.toContain("No recorded issues");
+      await act(async () => container.querySelector("button").click());
+    }
+    expect(container.textContent).toContain("No recorded issues");
+  });
+
   it("groups issues by provider and distinct account without exposing duplicate sentinels", async () => {
     const dialog = await openPopup();
 

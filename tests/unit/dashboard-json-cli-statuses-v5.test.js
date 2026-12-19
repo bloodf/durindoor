@@ -67,6 +67,46 @@ describe("CLI Tools status read", () => {
     expect(card("codex").textContent).toContain("Not configured");
   });
 
+  it("keeps confirmed installations and valid siblings when individual probes are malformed", async () => {
+    const fetchMock = await mount(async () => ok(JSON.stringify({
+      ...statuses,
+      openclaw: { installed: "false", has9Router: true },
+      opencode: { installed: true, has9Router: "false" },
+      droid: { installed: true },
+      cline: { installed: false, message: "CLI is not installed" },
+      hermes: { installed: false, error: "private probe failure" },
+      kilo: null,
+      cursor: { installed: true, has9Router: true },
+    })));
+    expect(alertBox()).toBeNull();
+    expect(host.textContent).not.toContain("private probe failure");
+    expect(card("claude").textContent).toContain("Connected");
+    expect(card("codex").textContent).toContain("Not configured");
+    expect(card("cline").textContent).toContain("Not installed");
+    expect(card("cursor").textContent).toContain("Guide");
+    for (const id of ["openclaw", "opencode", "droid", "hermes", "kilo"]) {
+      expect(card(id).textContent).toContain("Unknown");
+    }
+
+    await act(async () => host.querySelectorAll('[role="radio"]')[1].click());
+    expect([...host.querySelectorAll('a[href^="/dashboard/cli-tools/"]')]).toEqual(
+      ["claude", "codex", "opencode", "droid"].map(card)
+    );
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("distinguishes unavailable probes from confirmed absence in the Installed filter", async () => {
+    const fetchMock = await mount(async () => ok(JSON.stringify({
+      claude: { installed: 0 }, codex: { error: "probe failed" },
+    })));
+    await act(async () => host.querySelectorAll('[role="radio"]')[1].click());
+    expect(host.textContent).toContain("Installation status is unavailable.");
+    fetchMock.mockImplementation(async () => ok(JSON.stringify({ claude: { installed: false } })));
+    await act(async () => host.querySelector('[aria-label="Refresh tool statuses"]').click());
+    await flush();
+    expect(host.textContent).toContain("No tools match these filters.");
+  });
+
   it("shows the fixed label for a non-OK response without reading its body, then retries", async () => {
     const json = vi.fn(async () => ({ error: "secret upstream detail" }));
     let resolve;
@@ -116,9 +156,62 @@ describe("CLI Tools status read", () => {
     expect(card("claude").textContent).toContain("Unknown");
   });
 
-  it("does not mask a JSON null body as an empty status map", async () => {
-    // Pre-existing contract: null reaches the render, and act() rethrows what it throws there.
-    await expect(mount(async () => ok("null"))).rejects.toThrow(TypeError);
-    expect(card("claude")).toBeNull();
+  it.each(["null", "[]", "false"])("keeps links reachable and offers retry for an invalid status map (%s)", async (body) => {
+    const fetchMock = await mount(async () => ok(body));
+    expect(alertText()).toBe(LOAD_ERROR);
+    expect(card("claude").textContent).toContain("Unknown");
+    fetchMock.mockImplementation(async () => ok(JSON.stringify(statuses)));
+    await retry();
+    await flush();
+    expect(alertBox()).toBeNull();
+    expect(card("claude").textContent).toContain("Connected");
+  });
+
+  it("matches hyphens, accents and words in a different order without rereading clients", async () => {
+    const fetchMock = await mount(async () => ok(JSON.stringify(statuses)));
+    const search = host.querySelector('input[type="search"]');
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(search, "CÓDEX open-ai");
+      search.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    expect(card("codex")).toBeTruthy();
+    expect(card("cursor")).toBeNull();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows installed tools first, then filters the same snapshot by name and setup type", async () => {
+    const fetchMock = await mount(async () => ok(JSON.stringify({ codex: statuses.codex })));
+    const links = () => [...host.querySelectorAll('a[href^="/dashboard/cli-tools/"]')];
+    const [, installed, guides] = host.querySelectorAll('[role="radio"]');
+    expect(links()[0]).toBe(card("codex"));
+    await act(async () => installed.click());
+    expect(links()).toEqual([card("codex")]);
+    await act(async () => guides.click());
+    expect(card("codex")).toBeNull();
+    expect(card("cursor")).toBeTruthy();
+
+    const search = host.querySelector('input[type="search"]');
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(search, "cUrSoR");
+      search.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    expect(links()).toEqual([card("cursor")]);
+    await act(async () => installed.click());
+    expect(links()).toHaveLength(0);
+    const clear = [...host.querySelectorAll("button")].find((node) => node.textContent.includes("Clear filters"));
+    await act(async () => clear.click());
+    expect(search.value).toBe("");
+    expect(links()[0]).toBe(card("codex"));
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps the previous status when refreshing fails", async () => {
+    const fetchMock = await mount(async () => ok(JSON.stringify(statuses)));
+    fetchMock.mockImplementation(async () => ok("null"));
+    await act(async () => host.querySelector('[aria-label="Refresh tool statuses"]').click());
+    await flush();
+    expect(alertText()).toContain("Showing previous results");
+    expect(card("claude").textContent).toContain("Connected");
+    expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 });

@@ -3,7 +3,7 @@ import { expect, spyOn, userEvent, within } from "storybook/test";
 
 import ManualConfigModal from "./ManualConfigModal.js";
 
-export default {
+const meta = {
   title: "Production/shared-config/ManualConfigModal",
   component: ManualConfigModal,
   parameters: { layout: "fullscreen" },
@@ -13,6 +13,8 @@ export default {
     configs: { control: "object" },
   },
 };
+
+export default meta;
 
 const SAMPLE = [
   {
@@ -46,8 +48,8 @@ export const Open = {
       // Two config sections render their own Copy button; scope the click to the
       // section we just resolved to avoid the "multiple elements" collision.
       await userEvent.click(within(claudeSection).getByRole("button", { name: "Copy" }));
-      await expect(within(claudeSection).getByRole("button", { name: "Copied!" })).toBeInTheDocument();
-      expect(writeText).toHaveBeenCalled();
+      await expect(await within(claudeSection).findByRole("button", { name: "Copied!" })).toBeInTheDocument();
+      expect(writeText).toHaveBeenCalledWith(SAMPLE[0].content);
     } finally {
       writeText.mockRestore();
     }
@@ -65,6 +67,7 @@ export const LongContent = {
           .map((_, i) => `export TOKEN_${i}=very-long-secret-value-${i}-abcdef0123456789`)
           .join("\n"),
       },
+      { filename: "very-long-directory-name-without-spaces".repeat(4) + "/config.toml", content: SAMPLE[1].content.repeat(30) },
       ...SAMPLE,
     ],
     onClose: () => {},

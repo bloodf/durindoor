@@ -12,9 +12,14 @@ vi.mock("@/shared/ui/components/Card.jsx", () => ({
 }));
 vi.mock("@/shared/ui/components/Button.jsx", () => ({ default: ({ children, loading: _loading, ...props }) => React.createElement("button", props, children) }));
 vi.mock("@/shared/ui/components/Drawer.jsx", () => ({ default: ({ open, children, title }) => open ? React.createElement("aside", null, React.createElement("h2", null, title), children) : null }));
-vi.mock("@/shared/ui/components/Pagination.jsx", () => ({ default: ({ onRowsPerPageChange }) => React.createElement("button", { onClick: () => onRowsPerPageChange("all") }, "All rows") }));
-vi.mock("@/shared/ui/components/Select.jsx", () => ({ default: ({ options }) => React.createElement("select", { "data-options": JSON.stringify(options) }) }));
-vi.mock("@/shared/ui/components/Input.jsx", () => ({ default: () => null }));
+vi.mock("@/shared/ui/components/Pagination.jsx", () => ({ default: ({ page, rowsPerPage, onRowsPerPageChange, onPage }) => React.createElement(React.Fragment, null,
+  React.createElement("output", null, page + "/" + rowsPerPage),
+  React.createElement("button", { onClick: () => onRowsPerPageChange("all") }, "All rows"),
+  React.createElement("button", { onClick: () => onPage(2) }, "Next page"),
+) }));
+vi.mock("@/shared/ui/components/Select.jsx", () => ({ default: ({ options, value, onChange }) => React.createElement("select", {
+  value, "data-options": JSON.stringify(options), onChange: (event) => onChange(event.target.value),
+}, options.map(({ value, label }) => React.createElement("option", { key: value, value }, label))) }));
 vi.mock("@/shared/ui/components/Badge.jsx", () => ({ Badge: ({ children }) => React.createElement("span", null, children) }));
 vi.mock("@/shared/utils/cn", () => ({ cn: (...classes) => classes.filter(Boolean).join(" ") }));
 vi.mock("@/shared/constants/providers", () => ({ AI_PROVIDERS: {}, getProviderByAlias: () => null }));
@@ -167,12 +172,13 @@ describe("Request Details metadata-only UI", () => {
     expect(container.textContent).toContain("Copied");
   });
 
-  it("derives tok/s (excluding TTFT) and cache-hit % from existing latency/token columns", async () => {
+  it.each([{ cached_tokens: 25 }, { prompt_tokens_details: { cached_tokens: 25 } }])(
+    "derives tok/s (excluding TTFT) and cache-hit % from %j", async (cached) => {
     const cachedDetail = {
       ...detail,
       id: "request-2",
       latency: { ttft: 10, total: 20 },
-      tokens: { prompt_tokens: 100, completion_tokens: 3, cached_tokens: 25 },
+      tokens: { prompt_tokens: 100, completion_tokens: 3, ...cached },
     };
     globalThis.fetch = vi.fn(async (url) => ({
       ok: true,
@@ -287,6 +293,195 @@ describe("Request Details metadata-only UI", () => {
   const clickButton = (label) => act(async () => Array.from(container.querySelectorAll("button")).find((button) => button.textContent === label).click());
   const alertText = () => container.querySelector('[role="alert"]')?.textContent;
 
+  it("offers Refresh without an empty table after a failed read and recovers on retry", async () => {
+    const details = vi.fn()
+      .mockImplementationOnce(() => jsonResponse({}, 503))
+      .mockImplementationOnce(() => detailsPage(["recovered"]));
+    stubRoutes({ details });
+    await mount();
+    expect(alertText()).toBe("Request details failed: 503");
+    expect(container.querySelector("table")).toBeNull();
+    expect(container.textContent).not.toContain("No request details found");
+
+    await clickButton("Refresh");
+    expect(details.mock.calls.map(([url]) => pageOf(url))).toEqual([1, 1]);
+    expect(alertText()).toBeUndefined();
+    expect(container.querySelector("table").textContent).toContain("recovered");
+    expect(container.querySelector("output").textContent).toBe("1/20");
+  });
+
+  it("keeps a single editable date range across disclosure changes and refreshes", async () => {
+    const fetchMock = stubRoutes({
+      details: (url) => url.includes("endDate=") ? jsonResponse({}, 503) : detailsPage(["model"]),
+    });
+    await mount();
+    const toggle = container.querySelector("button[aria-controls]");
+    const panel = document.getElementById(toggle.getAttribute("aria-controls"));
+    const dates = container.querySelectorAll('input[type="datetime-local"]');
+    expect(dates).toHaveLength(2);
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+    expect(panel.classList.contains("hidden")).toBe(true);
+    expect(panel.classList.contains("sm:contents")).toBe(true);
+    expect(container.textContent).not.toContain("Clear filters");
+    const reads = () => callsTo(fetchMock, "/api/usage/request-details");
+    const params = () => new URL(reads().at(-1)[0], "http://localhost").searchParams;
+    const edit = (input, value) => act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(input, value);
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+
+    await clickButton("Date range");
+    expect(toggle.getAttribute("aria-expanded")).toBe("true");
+    expect(panel.classList.contains("hidden")).toBe(false);
+    expect(reads()).toHaveLength(1);
+    await edit(dates[0], "2026-09-01T09:30");
+    expect(toggle.textContent).toBe("Date range active");
+    await edit(dates[1], "2026-09-02T11:15");
+    await clickButton("Date range active");
+    expect(panel.classList.contains("hidden")).toBe(true);
+    expect(alertText()).toBe("Request details failed: 503");
+    expect(panel.querySelector('[role="alert"]')).toBeNull();
+    await clickButton("Refresh");
+    expect(reads()).toHaveLength(4);
+    expect(params().get("startDate")).toBe("2026-09-01T09:30");
+    expect(params().get("endDate")).toBe("2026-09-02T11:15");
+    await clickButton("Date range active");
+    expect(panel.querySelector("input")).toBe(dates[0]);
+    expect(dates[0].value).toBe("2026-09-01T09:30");
+    await edit(dates[0], "2026-09-01T10:00");
+    expect(params().get("startDate")).toBe("2026-09-01T10:00");
+    await clickButton("Date range active");
+    await clickButton("Clear filters");
+    expect(params().has("startDate")).toBe(false);
+    expect(params().has("endDate")).toBe(false);
+    expect(Array.from(dates, (input) => input.value)).toEqual(["", ""]);
+    expect(toggle.textContent).toBe("Date range");
+    expect(container.textContent).not.toContain("Clear filters");
+    expect(alertText()).toBeUndefined();
+  });
+
+  it("starts a new filter on page one and removes unmatched rows even on failure", async () => {
+    const fetchMock = stubRoutes({
+      providers: () => jsonResponse({ providers: [{ id: "openai", name: "OpenAI" }] }),
+      details: (url) => url.includes("provider=")
+        ? jsonResponse({}, 503)
+        : detailsPage(["previous-model"], { page: pageOf(url), totalPages: 2 }),
+    });
+    await mount();
+    await clickButton("Next page");
+    const select = container.querySelector("select");
+    await act(async () => {
+      select.value = "openai";
+      select.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    const urls = callsTo(fetchMock, "/api/usage/request-details").map(([url]) => url);
+    expect(urls.map(pageOf)).toEqual([1, 2, 1]);
+    expect(urls.at(-1)).toContain("provider=openai");
+    expect(alertText()).toBe("Request details failed: 503");
+    expect(container.textContent).not.toContain("previous-model");
+  });
+
+  it("keeps the last successful page label when the requested page is invalid", async () => {
+    const logError = vi.spyOn(console, "error").mockImplementation(() => {});
+    const fetchMock = stubRoutes({ details: (url) =>
+      detailsPage([pageOf(url) === 1 ? "original" : "wrong-page"], { page: 1, totalPages: 2 }) });
+    await mount();
+    await clickButton("Next page");
+    expect(alertText()).toBe("Invalid request details response");
+    expect(container.textContent).toContain("original");
+    expect(container.textContent).not.toContain("wrong-page");
+    expect(container.querySelector("output").textContent).toBe("1/20");
+    expect(callsTo(fetchMock, "/api/usage/request-details").map(([url]) => pageOf(url))).toEqual([1, 2]);
+    expect(logError).toHaveBeenCalledExactlyOnceWith("Failed to fetch request details:", expect.any(TypeError));
+  });
+
+  it("discards a late page after changing the controlled provider filter", async () => {
+    let finish;
+    const fetchMock = stubRoutes({
+      providers: () => jsonResponse({ providers: [{ id: "openai", name: "OpenAI" }] }),
+      details: (url) => {
+        if (pageOf(url) === 2) return new Promise((resolve) => { finish = resolve; });
+        return detailsPage([url.includes("provider=") ? "filtered" : "original"], { totalPages: 2 });
+      },
+    });
+    await mount();
+    await clickButton("Next page");
+    expect(container.textContent).not.toContain("original");
+    const select = container.querySelector("select");
+    await act(async () => {
+      select.value = "openai";
+      select.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    await act(async () => finish(detailsPage(["obsolete"], { page: 2, totalPages: 2 })));
+    expect(select.value).toBe("openai");
+    expect(container.textContent).toContain("filtered");
+    expect(container.textContent).not.toContain("obsolete");
+    expect(container.querySelector("output").textContent).toBe("1/20");
+    expect(alertText()).toBeUndefined();
+    expect(callsTo(fetchMock, "/api/usage/request-details").map(([url]) => pageOf(url))).toEqual([1, 2, 1]);
+  });
+
+  it.each([
+    ["missing rows", {}],
+    ["non-array rows", { details: {} }],
+    ["null row", { details: [null] }],
+    ["obsolete JSON type", { details: [{ ...detail, request: { ...detail.request, type: "json" } }] }],
+    ["unversioned metadata", { details: [{ ...detail, response: { present: false, type: "none" } }] }],
+    ["unexpected payload", { details: [{ ...detail, request: { ...detail.request, secret: "private" } }] }],
+    ["invalid page count", { details: [detail], pagination: { totalPages: -1 } }],
+  ])("rejects %s before exposing a detail", async (_label, body) => {
+    const logError = vi.spyOn(console, "error").mockImplementation(() => {});
+    stubRoutes({ details: () => jsonResponse(body) });
+    await mount();
+    expect(alertText()).toBe("Invalid request details response");
+    expect(container.textContent).not.toContain(detail.model);
+    expect(logError).toHaveBeenCalledExactlyOnceWith("Failed to fetch request details:", expect.any(TypeError));
+  });
+
+  it("mounts the redacted JSON fields only while their tree is expanded", async () => {
+    stubRoutes({ details: () => detailsPage(["first"]) });
+    await mount();
+    await clickButton("Detail");
+    const tree = Array.from(container.querySelectorAll("details")).find((node) => node.textContent.includes("Raw detail"));
+    expect(tree.textContent).not.toContain("providerRequest");
+    await act(async () => {
+      tree.open = true;
+      tree.dispatchEvent(new Event("toggle"));
+    });
+    expect(tree.textContent).toContain("providerRequest");
+    expect(tree.textContent).not.toContain("redacted:");
+  });
+
+  it("cancels manual refresh on unmount", async () => {
+    const fetchMock = stubRoutes({ details: vi.fn()
+      .mockResolvedValueOnce(detailsPage(["first"]))
+      .mockImplementation(() => new Promise(() => {})) });
+    await mount();
+    await clickButton("Refresh");
+    const calls = callsTo(fetchMock, "/api/usage/request-details");
+    expect(calls).toHaveLength(2);
+    const { signal } = calls[1][1];
+    expect(signal.aborted).toBe(false);
+    await act(async () => root.render(null));
+    expect(signal.aborted).toBe(true);
+  });
+
+  it("clears the inspector on reset and ignores late copy feedback for the previous row", async () => {
+    let finish;
+    const writeText = vi.fn(() => new Promise((resolve) => { finish = resolve; }));
+    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+    stubRoutes({ details: vi.fn().mockResolvedValueOnce(detailsPage(["first"])).mockResolvedValueOnce(detailsPage(["second"])) });
+    await mount();
+    await clickButton("Detail");
+    await clickButton("Copy all");
+    await mount(RequestDetailsTab, { resetNonce: 1 });
+    expect(container.querySelector("aside")).toBeNull();
+    await clickButton("Detail");
+    await act(async () => finish());
+    expect(container.querySelector("aside").textContent).toContain("second");
+    expect(container.textContent).not.toContain("Copied");
+  });
+
   it("sends bare metadata reads and signal-only page reads", async () => {
     const fetchMock = stubRoutes();
     await mount(await loadFreshTab());
@@ -388,7 +583,7 @@ describe("Request Details metadata-only UI", () => {
     const fetchMock = stubRoutes({ details: (url) => {
       if (url.includes("pageSize=20")) return detailsPage(["initial-model"]);
       if (pageOf(url) === 2) return new Promise((resolve) => { finishSecond = resolve; });
-      return detailsPage(pageOf(url) === 1 ? ["chunk-1"] : [], { totalItems: 5, totalPages: 5 });
+      return detailsPage(pageOf(url) === 1 ? ["chunk-1"] : [], { page: pageOf(url), totalItems: 5, totalPages: 5 });
     } });
     await mount();
     await settle(() => expect(container.textContent).toContain("initial-model"));
@@ -396,7 +591,7 @@ describe("Request Details metadata-only UI", () => {
     const allPages = () => callsTo(fetchMock, "/api/usage/request-details").filter(([url]) => url.includes("pageSize=100")).map(([url]) => pageOf(url));
     await settle(() => expect(finishSecond).toBeDefined());
     expect(allPages()).toEqual([1, 2]);
-    await act(async () => finishSecond(detailsPage(["chunk-2"])));
+    await act(async () => finishSecond(detailsPage(["chunk-2"], { page: 2, totalItems: 5, totalPages: 5 })));
 
     await settle(() => expect(container.textContent).toContain("chunk-2"));
     expect(container.textContent).toContain("chunk-1");
@@ -417,6 +612,7 @@ describe("Request Details metadata-only UI", () => {
     await settle(() => expect(alertText()).toBe("Request details failed: 503"));
     expect(container.textContent).toContain("initial-model");
     expect(container.textContent).not.toContain("chunk-1");
+    expect(container.querySelector("output").textContent).toBe("1/20");
     expect(json).not.toHaveBeenCalled();
   });
 
@@ -434,7 +630,7 @@ describe("Request Details metadata-only UI", () => {
         obsoleteSignal = signal;
         return new Promise((resolve, reject) => Object.assign(finish, { resolve, reject }));
       }
-      return detailsPage([`new-chunk-${pageOf(url)}`], { totalItems: 2, totalPages: 2 });
+      return detailsPage([`new-chunk-${pageOf(url)}`], { page: pageOf(url), totalItems: 2, totalPages: 2 });
     } });
     await mount();
     await settle(() => expect(container.textContent).toContain("initial-model"));

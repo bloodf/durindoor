@@ -14,6 +14,19 @@ const renderRow = (status) => {
 };
 
 describe("secret-safe provider diagnostics #1142", () => {
+  it("retains unavailable status without a cooldown and keeps proxy credentials out of labels and tooltips", () => {
+    for (const connectionProxyUrl of ["https://user:private@proxy.example.test:8080/?token=abc", "user:private@proxy?token=abc"]) {
+      const html = renderRow({
+        testStatus: "unavailable",
+        providerSpecificData: { connectionProxyEnabled: true, connectionProxyUrl },
+      });
+      expect(html).toContain("Operational: unavailable");
+      expect(html).toContain("Legacy proxy");
+      expect(html).not.toContain("private");
+      expect(html).not.toContain("token=abc");
+    }
+  });
+
   it.each([
     ["401 invalid api key", "auth", "Authentication problem"],
     ["429 quota exceeded", "quota", "Quota or rate limit"],

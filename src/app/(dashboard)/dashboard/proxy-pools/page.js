@@ -1,8 +1,9 @@
 "use client";
 import { useCallback, useEffect, useMemo, useState, useRef } from "react";
+import { isString } from "@/shared/utils/typeChecks.js";
 import { Badge } from "@/shared/ui/components/Badge.jsx";
 import Button from "@/shared/ui/components/Button.jsx";
-import { Card, CardContent, CardHeader } from "@/shared/ui/components/Card.jsx";
+import { Card, CardContent } from "@/shared/ui/components/Card.jsx";
 import Input from "@/shared/ui/components/Input.jsx";
 import Modal from "@/shared/ui/components/Modal.jsx";
 import Toggle from "@/shared/ui/components/Toggle.jsx";
@@ -92,26 +93,68 @@ function normalizeFormData(data = {}) {
   };
 }
 
+function ModalFooter({ onCancel, onSubmit, label, disabled, pending, pendingLabel = label }) {
+  return <>
+    <Button size="sm" variant="secondary" onClick={onCancel} disabled={pending}>Cancel</Button>
+    <Button size="sm" variant="primary" onClick={onSubmit} disabled={disabled || pending} loading={pending}>
+      {pending ? pendingLabel : label}
+    </Button>
+  </>;
+}
+
+/** Each opening owns its draft. A replaced submission cannot close or unlock the next dialog. */
+function useDialogDraft(initial) {
+  const [draft, setDraft] = useState(null);
+  const [pending, setPending] = useState(false);
+  const inFlight = useRef(null);
+
+  const open = (value = initial) => {
+    inFlight.current = null;
+    setPending(false);
+    setDraft(value);
+  };
+  const close = () => {
+    if (!inFlight.current) setDraft(null);
+  };
+  const submit = async (action) => {
+    if (inFlight.current) return;
+    const request = Symbol();
+    inFlight.current = request;
+    setPending(true);
+    const current = () => inFlight.current === request;
+    try {
+      await action(current);
+    } finally {
+      if (current()) {
+        inFlight.current = null;
+        setPending(false);
+      }
+    }
+  };
+  return { draft: draft ?? initial, setDraft, visible: draft !== null, pending, open, close, submit };
+}
+
 export default function ProxyPoolsPage() {
-  const saveInFlight = useRef(false);
+  const confirmInFlight = useRef(false);
   const [proxyPools, setProxyPools] = useState([]);
   const [loadError, setLoadError] = useState("");
   const [hasLoaded, setHasLoaded] = useState(false);
-  const [loading, setLoading] = useState(true);
-  const [showFormModal, setShowFormModal] = useState(false);
-  const [showBatchImportModal, setShowBatchImportModal] = useState(false);
-  const [showVercelModal, setShowVercelModal] = useState(false);
-  const [showCloudflareModal, setShowCloudflareModal] = useState(false);
   const [showRelayMenu, setShowRelayMenu] = useState(false);
-  const [editingProxyPool, setEditingProxyPool] = useState(null);
-  const [formData, setFormData] = useState(normalizeFormData());
-  const [batchImportText, setBatchImportText] = useState("");
-  const [vercelForm, setVercelForm] = useState({ vercelToken: "", projectName: "vercel-relay" });
-  const [cloudflareForm, setCloudflareForm] = useState({ accountId: "", apiToken: "", projectName: "cloudflare-relay" });
-  const [saving, setSaving] = useState(false);
-  const [importing, setImporting] = useState(false);
-  const [deploying, setDeploying] = useState(false);
+  const editor = useDialogDraft({ pool: null, fields: normalizeFormData() });
+  const { pool: editingProxyPool, fields: formData, error: saveError } = editor.draft;
+  const setFormData = (update) => editor.setDraft((draft) => ({ ...draft, fields: update(draft.fields), error: "" }));
+  const batch = useDialogDraft("");
+  const vercel = useDialogDraft({ vercelToken: "", projectName: "vercel-relay" });
+  const cloudflare = useDialogDraft({ accountId: "", apiToken: "", projectName: "cloudflare-relay" });
+  const { draft: batchImportText } = batch;
+  const { draft: vercelForm } = vercel;
+  const { draft: cloudflareForm } = cloudflare;
+  const saving = editor.pending;
   const [testingId, setTestingId] = useState(null);
+  const switchLocks = useRef(new Set());
+  const [switching, setSwitching] = useState(new Set());
+  const [toggleFailures, setToggleFailures] = useState(new Set());
+  const readVersion = useRef(0);
   const [poolSelection, setSelectedIds] = useState([]);
   const [statusFilter, setStatusFilter] = useState("all");
   const selectionAnchor = useRef(null);
@@ -139,44 +182,30 @@ export default function ProxyPoolsPage() {
     return () => document.removeEventListener("mousedown", handleClickOutside);
   }, [showRelayMenu]);
 
-  const fetchProxyPools = useCallback(async () => {
-    setLoading(true);
-    try {
-      const pools = await requestCollection("/api/proxy-pools?includeUsage=true", "proxyPools");
-      setProxyPools(pools); setLoadError(""); setHasLoaded(true);
-    } catch (error) { setLoadError(error.message);
-    } finally {
-      setLoading(false);
-    }
+  const fetchProxyPools = useCallback(() => {
+    const version = ++readVersion.current;
+    return requestCollection("/api/proxy-pools?includeUsage=true", "proxyPools")
+      .then((pools) => {
+        if (version !== readVersion.current) return;
+        setProxyPools(pools);
+        setSelectedIds((ids) => ids.filter((id) => pools.some((pool) => pool.id === id)));
+        setLoadError("");
+        setHasLoaded(true);
+      })
+      .catch((error) => {
+        if (version === readVersion.current) setLoadError(error.message);
+      });
   }, []);
 
   useEffect(() => {
     fetchProxyPools();
+    return () => { readVersion.current += 1; };
   }, [fetchProxyPools]);
 
-  const resetForm = () => {
-    setEditingProxyPool(null);
-    setFormData(normalizeFormData());
-  };
+  const openCreateModal = () => editor.open();
+  const openEditModal = (pool) => editor.open({ pool, fields: normalizeFormData(pool) });
 
-  const openCreateModal = () => {
-    resetForm();
-    setShowFormModal(true);
-  };
-
-  const openEditModal = (proxyPool) => {
-    setEditingProxyPool(proxyPool);
-    setFormData(normalizeFormData(proxyPool));
-    setShowFormModal(true);
-  };
-
-  const closeFormModal = () => {
-    if (saving) return;
-    setShowFormModal(false);
-    resetForm();
-  };
-  const handleSave = async () => {
-    if (saveInFlight.current) return;
+  const handleSave = () => editor.submit(async (current) => {
     const payload = {
       name: formData.name.trim(),
       proxyUrl: formData.proxyUrl.trim(),
@@ -187,29 +216,24 @@ export default function ProxyPoolsPage() {
 
     if (!payload.name || !payload.proxyUrl) return;
 
-    saveInFlight.current = true;
-    setSaving(true);
     try {
       const isEdit = !!editingProxyPool;
       const url = isEdit ? `/api/proxy-pools/${editingProxyPool.id}` : "/api/proxy-pools";
       await (isEdit ? put : post)(url, payload, REJECTION_BODY);
 
       await fetchProxyPools();
-      setShowFormModal(false);
-      resetForm();
+      if (!current()) return;
+      editor.setDraft(null);
       notify.success(editingProxyPool ? "Proxy pool updated" : "Proxy pool created");
     } catch (error) {
-      if (hasErrorBody(error)) {
-        const data = error.body;
-        notify.error(data.error || "Failed to save proxy pool");
-        return;
-      }
-      console.log("Error saving proxy pool:", error);
-    } finally {
-      saveInFlight.current = false;
-      setSaving(false);
+      if (!current()) return;
+      const message = hasErrorBody(error) && isString(error.body.error) && error.body.error.trim()
+        ? error.body.error : "Failed to save proxy pool";
+      // Keep save failures in the open dialog so retries replace the alert and Cancel clears it.
+      editor.setDraft((draft) => ({ ...draft, error: message }));
+      if (!hasErrorBody(error)) console.log("Error saving proxy pool:", error);
     }
-  };
+  });
 
   const handleDelete = async (proxyPool) => {
     setConfirmState({
@@ -220,6 +244,7 @@ export default function ProxyPoolsPage() {
         try {
           await del(`/api/proxy-pools/${proxyPool.id}`, { ...BARE, ...REJECTION_BODY });
           setProxyPools((prev) => prev.filter((item) => item.id !== proxyPool.id));
+          setSelectedIds((ids) => ids.filter((id) => id !== proxyPool.id));
           notify.success("Proxy pool deleted");
         } catch (error) {
           if (hasErrorBody(error)) {
@@ -259,6 +284,15 @@ export default function ProxyPoolsPage() {
   };
 
   const handleToggleActive = async (pool) => {
+    // A second toggle before the first settles could roll back a newer edit.
+    if (switchLocks.current.has(pool.id)) return;
+    switchLocks.current.add(pool.id);
+    setSwitching(new Set(switchLocks.current));
+    setToggleFailures((previous) => {
+      const remaining = new Set(previous);
+      remaining.delete(pool.id);
+      return remaining;
+    });
     const next = !pool.isActive;
     setProxyPools((prev) => prev.map((p) => p.id === pool.id ? { ...p, isActive: next } : p));
     try {
@@ -270,6 +304,10 @@ export default function ProxyPoolsPage() {
     } catch (error) {
       console.log("Error toggling active:", error);
       setProxyPools((prev) => prev.map((p) => p.id === pool.id ? { ...p, isActive: pool.isActive } : p));
+      setToggleFailures((previous) => new Set(previous).add(pool.id));
+    } finally {
+      switchLocks.current.delete(pool.id);
+      setSwitching(new Set(switchLocks.current));
     }
   };
 
@@ -368,16 +406,21 @@ export default function ProxyPoolsPage() {
         title: "Disable Dead Proxies",
         message: `Alive: ${alive}, Dead: ${deadIds.length}.\n\nDisable ${deadIds.length} dead proxies?`,
         confirmLabel: "Disable dead proxies",
+        pendingLabel: "Disabling…",
         onConfirm: async () => {
           setBulkBusy(true);
           try {
+            // Report confirmed writes only. Failed probes do not imply a successful disable.
+            let disabled = 0;
             for (const id of deadIds) {
               try {
-                await putActive(id, false);
+                if (await putActive(id, false)) disabled += 1;
               } catch {}
             }
             await fetchProxyPools();
-            notify.success(`Disabled ${deadIds.length} dead proxies`);
+            const failed = deadIds.length - disabled;
+            if (failed) notify.error(`Disabled ${disabled} of ${deadIds.length} dead proxies, ${failed} failed`);
+            else notify.success(`Disabled ${disabled} dead ${disabled === 1 ? "proxy" : "proxies"}`);
           } finally {
             setBulkBusy(false);
           }
@@ -388,80 +431,43 @@ export default function ProxyPoolsPage() {
     }
   };
 
-  // Cleanup selectedIds when pools change
-  useEffect(() => {
-    setSelectedIds((prev) => prev.filter((id) => proxyPools.some((p) => p.id === id)));
-  }, [proxyPools]);
-
-  const openBatchImportModal = () => {
-    setBatchImportText("");
-    setShowBatchImportModal(true);
-  };
-
-  const closeBatchImportModal = () => {
-    if (importing) return;
-    setShowBatchImportModal(false);
-  };
-
-  const openVercelModal = () => {
-    setVercelForm({ vercelToken: "", projectName: "vercel-relay" });
-    setShowVercelModal(true);
-  };
-
-  const closeVercelModal = () => {
-    if (deploying) return;
-    setShowVercelModal(false);
-  };
-
-  const openCloudflareModal = () => {
-    setCloudflareForm({ accountId: "", apiToken: "", projectName: "cloudflare-relay" });
-    setShowCloudflareModal(true);
-  };
-
-  const closeCloudflareModal = () => {
-    if (deploying) return;
-    setShowCloudflareModal(false);
-  };
-
-  const handleVercelDeploy = async () => {
+  const handleVercelDeploy = () => vercel.submit(async (current) => {
     if (!vercelForm.vercelToken.trim()) return;
-    setDeploying(true);
     try {
       const data = await post("/api/proxy-pools/vercel-deploy", vercelForm, STRICT_JSON);
       await fetchProxyPools();
-      setShowVercelModal(false);
+      if (!current()) return;
+      vercel.setDraft(null);
       notify.success(`Deployed: ${data.deployUrl}`);
     } catch (error) {
+      if (!current()) return;
       if (hasErrorBody(error)) {
         notify.error(error.body.error || "Deploy failed");
         return;
       }
       console.log("Error deploying Vercel relay:", error);
       notify.error("Deploy failed");
-    } finally {
-      setDeploying(false);
     }
-  };
+  });
 
-  const handleCloudflareDeploy = async () => {
+  const handleCloudflareDeploy = () => cloudflare.submit(async (current) => {
     if (!cloudflareForm.accountId.trim() || !cloudflareForm.apiToken.trim()) return;
-    setDeploying(true);
     try {
       const data = await post("/api/proxy-pools/cloudflare-deploy", cloudflareForm, STRICT_JSON);
       await fetchProxyPools();
-      setShowCloudflareModal(false);
+      if (!current()) return;
+      cloudflare.setDraft(null);
       notify.success(`Deployed: ${data.deployUrl}`);
     } catch (error) {
+      if (!current()) return;
       if (hasErrorBody(error)) {
         notify.error(error.body.error || "Deploy failed");
         return;
       }
       console.log("Error deploying Cloudflare relay:", error);
       notify.error("Deploy failed");
-    } finally {
-      setDeploying(false);
     }
-  };
+  });
 
   const parseProxyLine = (line) => {
     const trimmed = line.trim();
@@ -506,7 +512,7 @@ export default function ProxyPoolsPage() {
     throw new Error("Unsupported format");
   };
 
-  const handleBatchImport = async () => {
+  const handleBatchImport = () => batch.submit(async (current) => {
     const lines = batchImportText
       .split(/\r?\n/)
       .map((line) => line.trim())
@@ -539,7 +545,6 @@ export default function ProxyPoolsPage() {
       return;
     }
 
-    setImporting(true);
     try {
       const existingKeys = new Set(
         proxyPools.map((pool) => `${(pool.proxyUrl || "").trim()}|||${(pool.noProxy || "").trim()}`)
@@ -574,15 +579,15 @@ export default function ProxyPoolsPage() {
       }
 
       await fetchProxyPools();
-      setShowBatchImportModal(false);
+      if (!current()) return;
+      batch.setDraft(null);
       notify.success(`Batch import completed: Created ${created}, Skipped ${skipped}, Failed ${failed}`);
     } catch (error) {
+      if (!current()) return;
       console.log("Error batch importing proxies:", error);
       notify.error("Batch import failed");
-    } finally {
-      setImporting(false);
     }
-  };
+  });
 
   const activeCount = useMemo(
     () => proxyPools.filter((pool) => pool.isActive === true).length,
@@ -594,25 +599,65 @@ export default function ProxyPoolsPage() {
     [visiblePools]
   );
 
-  if (loadError && !hasLoaded) return <div role="alert" className="v5-dashboard-page min-w-0 flex flex-wrap items-center justify-between gap-3 rounded-dd border border-dd-danger/30 bg-dd-danger/10 px-4 py-3 text-[13px] text-dd-danger"><MotionIcon name="error" size={18} className="text-dd-danger" /><p>Proxy pools could not be loaded. {loadError}</p><Button icon="refresh" onClick={fetchProxyPools}>Retry</Button></div>;
-  if (loading) return <div className="v5-dashboard-page mx-auto max-w-5xl space-y-4" role="status" aria-label="Loading proxy pools"><div className="h-24 animate-pulse rounded-dd-lg bg-dd-surface-2" /><div className="h-72 animate-pulse rounded-dd-lg bg-dd-surface-2" /></div>;
+  if (loadError && !hasLoaded) return <div role="alert" className="v5-dashboard-page min-w-0 flex flex-wrap items-center justify-between gap-3 rounded-dd border border-dd-danger/30 bg-dd-danger/10 px-4 py-3 text-[13px] text-dd-danger"><MotionIcon name="error" size={18} className="text-dd-danger" /><p>Proxy pools could not be loaded. {loadError}</p><Button size="sm" icon="refresh" onClick={fetchProxyPools}>Retry</Button></div>;
+  if (!hasLoaded) return <div className="v5-dashboard-page mx-auto max-w-5xl space-y-4" role="status" aria-label="Loading proxy pools"><div className="h-24 animate-pulse rounded-dd-lg bg-dd-surface-2" /><div className="h-72 animate-pulse rounded-dd-lg bg-dd-surface-2" /></div>;
 
-  const modalFooter = (onCancel, onSubmit, submitLabel, disabled, pending, pendingLabel = submitLabel) => <><Button variant="secondary" onClick={onCancel} disabled={pending}>Cancel</Button><Button variant="primary" onClick={onSubmit} disabled={disabled} loading={pending}>{pending ? pendingLabel : submitLabel}</Button></>;
   return <div className="v5-dashboard-page min-w-0 text-dd-text mx-auto max-w-5xl space-y-4">
-    {loadError && <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-dd border border-dd-danger/30 bg-dd-danger/10 px-4 py-3 text-[13px] text-dd-danger">Showing last confirmed proxy pools. {loadError}<Button icon="refresh" onClick={fetchProxyPools}>Retry</Button></div>}
-    <PageHeader icon="dns" title="Proxy Pools" subtitle="Manage outbound proxy routes and relay deployments" actions={<><Button variant="secondary" icon="upload" onClick={openBatchImportModal}>Batch import</Button><Button variant="primary" icon="add" onClick={openCreateModal}>Add proxy pool</Button></>} />
-    <Card padding={false}><CardHeader icon="route" title="Configured pools" subtitle={`${proxyPools.length} total · ${activeCount} active`} actions={<div className="relative" ref={relayMenuRef}><Button variant="secondary" icon="rocket_launch" iconTrailing="expand_more" aria-expanded={showRelayMenu} onClick={() => setShowRelayMenu((open) => !open)}>Deploy relay</Button>{showRelayMenu ? <div className="absolute end-0 z-50 mt-1 w-52 rounded-dd border border-dd-border bg-dd-surface p-1 shadow-dd-elevated"><Button variant="ghost" className="w-full justify-start" icon="cloud" onClick={() => { openCloudflareModal(); setShowRelayMenu(false); }}>Cloudflare relay</Button><Button variant="ghost" className="w-full justify-start" icon="cloud_upload" onClick={() => { openVercelModal(); setShowRelayMenu(false); }}>Vercel relay</Button></div> : null}</div>} />
+    {loadError && <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-dd border border-dd-danger/30 bg-dd-danger/10 px-4 py-3 text-[13px] text-dd-danger">Showing last confirmed proxy pools. {loadError}<Button size="sm" icon="refresh" onClick={fetchProxyPools}>Retry</Button></div>}
+    <PageHeader icon="dns" title="Proxy Pools" subtitle={`${activeCount} active · ${proxyPools.length} total`} actions={<>
+      <div className="relative" ref={relayMenuRef}><Button size="sm" variant="secondary" icon="rocket_launch" iconTrailing="expand_more" aria-expanded={showRelayMenu} onClick={() => setShowRelayMenu((open) => !open)}>Deploy relay</Button>{showRelayMenu ? <div className="absolute start-0 z-50 sm:start-auto sm:end-0 mt-1 w-52 rounded-dd border border-dd-border bg-dd-surface p-1 shadow-dd-elevated"><Button size="sm" variant="ghost" className="w-full justify-start" icon="cloud" onClick={() => { cloudflare.open(); setShowRelayMenu(false); }}>Cloudflare relay</Button><Button size="sm" variant="ghost" className="w-full justify-start" icon="cloud_upload" onClick={() => { vercel.open(); setShowRelayMenu(false); }}>Vercel relay</Button></div> : null}</div>
+      <Button size="sm" variant="secondary" icon="upload" onClick={() => batch.open()}>Batch import</Button><Button size="sm" variant="primary" icon="add" onClick={openCreateModal}>Add proxy pool</Button></>} />
+    <Card padding={false}>
       <CardContent className="space-y-3">
-        <div className="flex flex-wrap items-center gap-2"><span className="flex min-w-0 items-center gap-2 text-sm">Status <V5NativeSelect aria-label="Status" value={statusFilter} onChange={(event) => { setStatusFilter(event.target.value); clearSelection(); }}><option value="all">All</option><option value="enabled">Enabled</option><option value="disabled">Disabled</option></V5NativeSelect></span><Checkbox disabled={!visiblePools.length} label={allSelected ? "Unselect all" : "Select all"} checked={allSelected} onChange={toggleSelectAll} /><Badge tone="neutral">Total {proxyPools.length}</Badge><Badge tone="success">Active {activeCount}</Badge><Button variant="secondary" icon="health_and_safety" loading={healthChecking} onClick={handleHealthCheck} disabled={healthChecking || bulkBusy || !visiblePools.length}>{healthChecking ? `Checking ${healthProgress.current}/${healthProgress.total}` : "Health check"}</Button>{deadProxiesList.length ? <Button variant="danger" icon="delete" onClick={() => { setPendingDeleteIds(new Set(deadProxiesList.map((pool) => pool.id))); setShowDeleteDeadModal(true); }} disabled={bulkBusy || healthChecking}>Delete dead ({deadProxiesList.length})</Button> : null}</div>
-        {selectedIds.length ? <div className="flex flex-wrap items-center gap-2 rounded-dd border border-dd-accent bg-dd-accent-soft p-3"><MotionIcon name="checklist" size={20} className="text-dd-accent" /><span className="text-[13px] font-medium text-dd-accent">{`${selectedIds.length} selected`}</span><div className="ms-auto flex flex-wrap gap-2"><Button variant="secondary" icon="toggle_on" onClick={() => bulkSetActive(true)} disabled={bulkBusy || healthChecking}>Activate</Button><Button variant="secondary" icon="toggle_off" onClick={() => bulkSetActive(false)} disabled={bulkBusy || healthChecking}>Deactivate</Button><Button variant="danger" icon="delete" onClick={bulkDelete} disabled={bulkBusy || healthChecking}>Delete</Button><Button variant="ghost" onClick={clearSelection}>Clear</Button></div></div> : null}
-        {!proxyPools.length ? <EmptyState icon="dns" title="No proxy pool entries yet" message="Create a proxy pool entry, then assign it to connections." action={{ label: "Add proxy pool", icon: "add", onClick: openCreateModal }} /> : !visiblePools.length ? <EmptyState icon="filter_list" title="No proxy pools match this status" /> : <div role="region" aria-label="Proxy pools" className="min-w-0 divide-y divide-dd-border-subtle rounded-dd-lg border border-dd-border">{visiblePools.map((pool) => <article key={pool.id} className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center"><Checkbox label={`Select ${pool.name}`} checked={selectedIds.includes(pool.id)} onChange={(checked, event) => toggleSelect(pool.id, checked, event)} className="shrink-0" /><div className="min-w-0 flex-1"><div className="flex flex-wrap items-center gap-2"><h2 className="truncate text-[13px] font-semibold text-dd-text">{pool.name}</h2><Badge tone={getStatusTone(pool.testStatus)}>{pool.testStatus || "unknown"}</Badge><Badge tone={pool.isActive ? "success" : "neutral"}>{pool.isActive ? "active" : "inactive"}</Badge>{pool.type ? <Badge tone="neutral">{pool.type} relay</Badge> : null}<Badge tone="neutral">{pool.boundConnectionCount || 0} bound</Badge></div><p className="mt-1 truncate font-mono text-xs text-dd-muted">{pool.proxyUrl}</p>{pool.noProxy ? <p className="truncate text-xs text-dd-subtle">No proxy: {pool.noProxy}</p> : null}<p className="mt-1 text-xs text-dd-subtle">Last tested: {formatDateTime(pool.lastTestedAt)}{pool.lastError ? ` · ${pool.lastError}` : ""}</p></div><div className="flex items-center gap-1"><Toggle size="sm" checked={pool.isActive === true} onChange={() => handleToggleActive(pool)} aria-label={pool.isActive ? `Disable ${pool.name}` : `Enable ${pool.name}`} /><IconButton icon={testingId === pool.id ? "progress_activity" : "science"} label={`Test ${pool.name}`} disabled={testingId === pool.id} onClick={() => handleTest(pool.id)} /><IconButton icon="edit" label={`Edit ${pool.name}`} onClick={() => openEditModal(pool)} /><IconButton icon="delete" label={`Delete ${pool.name}`} onClick={() => handleDelete(pool)} /></div></article>)}</div>}
+        {proxyPools.length > 0 && <div className="flex flex-wrap items-center gap-2"><span className="flex min-w-0 items-center gap-2 text-[13px]">Status <V5NativeSelect aria-label="Status" value={statusFilter} onChange={(event) => { setStatusFilter(event.target.value); clearSelection(); }}><option value="all">All</option><option value="enabled">Enabled</option><option value="disabled">Disabled</option></V5NativeSelect></span><Checkbox disabled={!visiblePools.length} label={allSelected ? "Unselect all" : "Select all"} checked={allSelected} onChange={toggleSelectAll} /><Button size="sm" className="ms-auto" variant="ghost" icon="health_and_safety" loading={healthChecking} onClick={handleHealthCheck} disabled={healthChecking || bulkBusy || !visiblePools.length}>{healthChecking ? `Checking ${healthProgress.current}/${healthProgress.total}` : "Health check"}</Button>{deadProxiesList.length ? <Button size="sm" variant="danger" icon="delete" onClick={() => { setPendingDeleteIds(new Set(deadProxiesList.map((pool) => pool.id))); setShowDeleteDeadModal(true); }} disabled={bulkBusy || healthChecking}>Delete dead ({deadProxiesList.length})</Button> : null}</div>}
+        {selectedIds.length ? <div className="flex flex-wrap items-center gap-2 rounded-dd border border-dd-accent bg-dd-accent-soft p-3"><MotionIcon name="checklist" size={20} className="text-dd-accent" /><span className="text-[13px] font-medium text-dd-accent">{`${selectedIds.length} selected`}</span><div className="ms-auto flex flex-wrap gap-2"><Button size="sm" variant="secondary" icon="toggle_on" onClick={() => bulkSetActive(true)} disabled={bulkBusy || healthChecking}>Activate</Button><Button size="sm" variant="secondary" icon="toggle_off" onClick={() => bulkSetActive(false)} disabled={bulkBusy || healthChecking}>Deactivate</Button><Button size="sm" variant="danger" icon="delete" onClick={bulkDelete} disabled={bulkBusy || healthChecking}>Delete</Button><Button size="sm" variant="ghost" onClick={clearSelection}>Clear</Button></div></div> : null}
+        {!proxyPools.length ? (
+          <EmptyState icon="dns" title="No proxy pool entries yet" message="Create a proxy pool entry, then assign it to connections." />
+        ) : !visiblePools.length ? (
+          <EmptyState icon="filter_list" title="No proxy pools match this status" action={{ label: "Show all", onClick: () => { setStatusFilter("all"); clearSelection(); } }} />
+        ) : (
+          <div role="region" aria-label="Proxy pools" className="min-w-0 divide-y divide-dd-border-subtle border-t border-dd-border-subtle">
+            {visiblePools.map((pool) => (
+              <article key={pool.id} className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-2 gap-y-1 py-2.5 sm:grid-cols-[auto_minmax(0,1fr)_auto]">
+                <Checkbox aria-label={`Select ${pool.name}`} checked={selectedIds.includes(pool.id)} onChange={(checked, event) => toggleSelect(pool.id, checked, event)} className="shrink-0" />
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <h2 className="truncate text-[13px] font-semibold text-dd-text" title={pool.name}>{pool.name}</h2>
+                    <Badge tone={getStatusTone(pool.testStatus)} title={`Last tested: ${formatDateTime(pool.lastTestedAt)}`}>
+                      {pool.testStatus === "active" ? "Test passed" : pool.testStatus === "error" ? "Test failed" : "Untested"}
+                    </Badge>
+                    {!pool.isActive && <Badge tone="neutral">Disabled</Badge>}
+                    {pool.type && <Badge tone="neutral">{pool.type} relay</Badge>}
+                    <span className="text-xs text-dd-muted">{pool.boundConnectionCount || 0} bound</span>
+                  </div>
+                  <p className="mt-1 truncate font-mono text-xs text-dd-muted">{pool.proxyUrl}</p>
+                  {pool.noProxy && <p className="truncate text-xs text-dd-subtle">No proxy: {pool.noProxy}</p>}
+                  {pool.lastTestedAt && <p className="mt-1 text-xs text-dd-subtle">Last tested: {formatDateTime(pool.lastTestedAt)}</p>}
+                  {pool.lastError && <p className="mt-1 text-xs text-dd-danger [overflow-wrap:anywhere]">{pool.lastError}</p>}
+                  {toggleFailures.has(pool.id) && <p role="alert" className="mt-1 text-xs text-dd-danger">Could not update this pool. Try again.</p>}
+                </div>
+                <div className="col-start-2 flex flex-wrap items-center gap-1 sm:col-start-3">
+                  <Toggle size="sm" checked={pool.isActive === true} disabled={bulkBusy || switching.has(pool.id)}
+                    onChange={() => handleToggleActive(pool)} aria-label={pool.isActive ? `Disable ${pool.name}` : `Enable ${pool.name}`} />
+                  <IconButton icon={testingId === pool.id ? "progress_activity" : "science"} label={`Test ${pool.name}`} disabled={!!testingId || healthChecking} onClick={() => handleTest(pool.id)} />
+                  <IconButton icon="edit" label={`Edit ${pool.name}`} disabled={switching.has(pool.id)} onClick={() => openEditModal(pool)} />
+                  <IconButton icon="delete" label={`Delete ${pool.name}`} disabled={switching.has(pool.id)} onClick={() => handleDelete(pool)} />
+                </div>
+              </article>
+            ))}
+          </div>
+        )}
       </CardContent>
     </Card>
-    <Modal open={showBatchImportModal} onClose={closeBatchImportModal} pending={importing} title="Batch import proxies" footer={modalFooter(closeBatchImportModal, handleBatchImport, "Import", !batchImportText.trim() || importing, importing)}><Textarea label="Paste proxy list, one per line" value={batchImportText} onChange={(event) => setBatchImportText(event.target.value)} placeholder={"http://user:pass@127.0.0.1:7897\n127.0.0.1:7897:user:pass\n127.0.0.1:7897"} hint="Supported: protocol://user:pass@host:port, host:port:user:pass, host:port." /></Modal>
-    <Modal open={showVercelModal} onClose={closeVercelModal} pending={deploying} title="Deploy Vercel relay" footer={modalFooter(closeVercelModal, handleVercelDeploy, "Deploy", !vercelForm.vercelToken.trim() || deploying, deploying)}><div className="space-y-4"><div className="rounded-dd border border-dd-info/40 bg-dd-info/10 p-3 text-[13px] text-dd-text">Deploys an edge relay function to Vercel. Requests route through Vercel&apos;s edge network; deployment token is used once and not stored.</div><Input label="Vercel API token" type="password" value={vercelForm.vercelToken} onChange={(event) => setVercelForm((form) => ({ ...form, vercelToken: event.target.value }))} /><Input label="Project name" value={vercelForm.projectName} onChange={(event) => setVercelForm((form) => ({ ...form, projectName: event.target.value }))} hint="Leave empty for an auto-generated name." /></div></Modal>
-    <Modal open={showCloudflareModal} onClose={closeCloudflareModal} pending={deploying} title="Deploy Cloudflare relay" footer={modalFooter(closeCloudflareModal, handleCloudflareDeploy, "Deploy worker", !cloudflareForm.accountId.trim() || !cloudflareForm.apiToken.trim() || deploying, deploying)}><div className="space-y-4"><div className="rounded-dd border border-dd-info/40 bg-dd-info/10 p-3 text-[13px] text-dd-text">Deploys a Cloudflare Worker relay. Requires Account ID and a Workers API token with Edit permission.</div><Input label="Account ID" value={cloudflareForm.accountId} onChange={(event) => setCloudflareForm((form) => ({ ...form, accountId: event.target.value }))} /><Input label="API token" type="password" value={cloudflareForm.apiToken} onChange={(event) => setCloudflareForm((form) => ({ ...form, apiToken: event.target.value }))} /><Input label="Worker name" value={cloudflareForm.projectName} onChange={(event) => setCloudflareForm((form) => ({ ...form, projectName: event.target.value }))} /></div></Modal>
-    <Modal open={showFormModal} onClose={closeFormModal} pending={saving} title={editingProxyPool ? "Edit proxy pool" : "Add proxy pool"} footer={modalFooter(closeFormModal, handleSave, "Save", !formData.name.trim() || !formData.proxyUrl.trim() || saving, saving, "Creating…")}><div className="space-y-4"><Input label="Name" value={formData.name} onChange={(event) => setFormData((form) => ({ ...form, name: event.target.value }))} /><Input label="Proxy URL" value={formData.proxyUrl} onChange={(event) => setFormData((form) => ({ ...form, proxyUrl: event.target.value }))} /><Input label="No proxy" value={formData.noProxy} onChange={(event) => setFormData((form) => ({ ...form, noProxy: event.target.value }))} hint="Comma-separated hosts/domains to bypass proxy." /><Toggle label="Active" description="Inactive pools are ignored by runtime resolution." checked={formData.isActive} onChange={(isActive) => setFormData((form) => ({ ...form, isActive }))} disabled={saving} /><Toggle label="Strict proxy" description="Fail when proxy is unreachable instead of falling back to direct." checked={formData.strictProxy} onChange={(strictProxy) => setFormData((form) => ({ ...form, strictProxy }))} disabled={saving} /></div></Modal>
-    <Modal open={showDeleteDeadModal} onClose={() => { if (!bulkBusy) setShowDeleteDeadModal(false); }} pending={bulkBusy} title="Delete dead proxies" footer={modalFooter(() => setShowDeleteDeadModal(false), async () => { setBulkBusy(true); try { const summary = await deletePools(pendingDeleteIds); await fetchProxyPools(); clearSelection(); setShowDeleteDeadModal(false); notify.success(summary); } finally { setBulkBusy(false); } }, `Delete ${pendingDeleteIds.size}`, !pendingDeleteIds.size || bulkBusy, bulkBusy)}><div className="space-y-2"><p className="text-[13px] text-dd-muted">Remove any proxy to keep before deleting selected failures.</p>{deadProxiesList.map((proxy) => { const selected = pendingDeleteIds.has(proxy.id); return <div key={proxy.id} className="flex items-center justify-between gap-3 rounded-dd border border-dd-border-subtle p-3"><div className="min-w-0"><p className={selected ? "truncate text-[13px] font-medium text-dd-text" : "truncate text-[13px] text-dd-subtle line-through"}>{proxy.name}</p><p className="truncate font-mono text-xs text-dd-muted">{proxy.proxyUrl}</p></div><IconButton icon={selected ? "close" : "undo"} label={selected ? `Keep ${proxy.name}` : `Delete ${proxy.name}`} disabled={bulkBusy} onClick={() => setPendingDeleteIds((ids) => { const next = new Set(ids); if (selected) next.delete(proxy.id); else next.add(proxy.id); return next; })} /></div>; })}</div></Modal>
-    <ConfirmDialog open={!!confirmState} title={confirmState?.title || "Confirm"} message={confirmState?.message} confirmLabel={confirmState?.confirmLabel || "Confirm"} pendingLabel="Deleting…" tone={confirmState?.tone || "danger"} pending={confirmPending} onConfirm={async () => { if (saveInFlight.current) return; saveInFlight.current = true; setConfirmPending(true); try { await confirmState?.onConfirm?.(); setConfirmState(null); } finally { saveInFlight.current = false; setConfirmPending(false); } }} onCancel={() => { if (!confirmPending) setConfirmState(null); }} />
+    <Modal open={batch.visible} onClose={batch.close} pending={batch.pending} title="Batch import proxies"
+      footer={<ModalFooter onCancel={batch.close} onSubmit={handleBatchImport} label="Import" disabled={!batchImportText.trim()} pending={batch.pending} />}><Textarea label="Paste proxy list, one per line" disabled={batch.pending} value={batchImportText} onChange={(event) => batch.setDraft(event.target.value)} placeholder={"http://user:pass@127.0.0.1:7897\n127.0.0.1:7897:user:pass\n127.0.0.1:7897"} hint="Supported: protocol://user:pass@host:port, host:port:user:pass, host:port." /></Modal>
+    <Modal open={vercel.visible} onClose={vercel.close} pending={vercel.pending} title="Deploy Vercel relay"
+      footer={<ModalFooter onCancel={vercel.close} onSubmit={handleVercelDeploy} label="Deploy" disabled={!vercelForm.vercelToken.trim()} pending={vercel.pending} />}><div className="space-y-4"><div className="rounded-dd border border-dd-info/40 bg-dd-info/10 p-3 text-[13px] text-dd-text">Deploys an edge relay function to Vercel. Requests route through Vercel&apos;s edge network; deployment token is used once and not stored.</div><Input label="Vercel API token" type="password" disabled={vercel.pending} value={vercelForm.vercelToken} onChange={(event) => vercel.setDraft((form) => ({ ...form, vercelToken: event.target.value }))} /><Input label="Project name" disabled={vercel.pending} value={vercelForm.projectName} onChange={(event) => vercel.setDraft((form) => ({ ...form, projectName: event.target.value }))} hint="Leave empty for an auto-generated name." /></div></Modal>
+    <Modal open={cloudflare.visible} onClose={cloudflare.close} pending={cloudflare.pending} title="Deploy Cloudflare relay"
+      footer={<ModalFooter onCancel={cloudflare.close} onSubmit={handleCloudflareDeploy} label="Deploy worker" disabled={!cloudflareForm.accountId.trim() || !cloudflareForm.apiToken.trim()} pending={cloudflare.pending} />}><div className="space-y-4"><div className="rounded-dd border border-dd-info/40 bg-dd-info/10 p-3 text-[13px] text-dd-text">Deploys a Cloudflare Worker relay. Requires Account ID and a Workers API token with Edit permission.</div><Input label="Account ID" disabled={cloudflare.pending} value={cloudflareForm.accountId} onChange={(event) => cloudflare.setDraft((form) => ({ ...form, accountId: event.target.value }))} /><Input label="API token" type="password" disabled={cloudflare.pending} value={cloudflareForm.apiToken} onChange={(event) => cloudflare.setDraft((form) => ({ ...form, apiToken: event.target.value }))} /><Input label="Worker name" disabled={cloudflare.pending} value={cloudflareForm.projectName} onChange={(event) => cloudflare.setDraft((form) => ({ ...form, projectName: event.target.value }))} /></div></Modal>
+    <Modal open={editor.visible} onClose={editor.close} pending={editor.pending} title={editingProxyPool ? "Edit proxy pool" : "Add proxy pool"}
+      footer={<ModalFooter onCancel={editor.close} onSubmit={handleSave} label="Save" disabled={!formData.name.trim() || !formData.proxyUrl.trim()} pending={editor.pending} pendingLabel={editingProxyPool ? "Saving…" : "Creating…"} />}><div className="space-y-4">{saveError && <p role="alert" className="text-[13px] text-dd-danger">{saveError} Check the pool details and try again.</p>}<Input label="Name" disabled={editor.pending} value={formData.name} onChange={(event) => setFormData((form) => ({ ...form, name: event.target.value }))} /><Input label="Proxy URL" disabled={editor.pending} value={formData.proxyUrl} onChange={(event) => setFormData((form) => ({ ...form, proxyUrl: event.target.value }))} /><Input label="No proxy" disabled={editor.pending} value={formData.noProxy} onChange={(event) => setFormData((form) => ({ ...form, noProxy: event.target.value }))} hint="Comma-separated hosts/domains to bypass proxy." /><Toggle label="Active" description="Inactive pools are ignored by runtime resolution." checked={formData.isActive} onChange={(isActive) => setFormData((form) => ({ ...form, isActive }))} disabled={saving} /><Toggle label="Strict proxy" description="Fail when proxy is unreachable instead of falling back to direct." checked={formData.strictProxy} onChange={(strictProxy) => setFormData((form) => ({ ...form, strictProxy }))} disabled={saving} /></div></Modal>
+    <Modal open={showDeleteDeadModal} onClose={() => { if (!bulkBusy) setShowDeleteDeadModal(false); }} pending={bulkBusy} title="Delete dead proxies" footer={<ModalFooter onCancel={() => setShowDeleteDeadModal(false)} onSubmit={async () => { setBulkBusy(true); try { const summary = await deletePools(pendingDeleteIds); await fetchProxyPools(); clearSelection(); setShowDeleteDeadModal(false); notify.success(summary); } finally { setBulkBusy(false); } }} label={`Delete ${pendingDeleteIds.size}`} disabled={!pendingDeleteIds.size} pending={bulkBusy} />}><div className="space-y-2"><p className="text-[13px] text-dd-muted">Remove any proxy to keep before deleting selected failures.</p>{deadProxiesList.map((proxy) => { const selected = pendingDeleteIds.has(proxy.id); return <div key={proxy.id} className="flex items-center justify-between gap-3 rounded-dd border border-dd-border-subtle p-3"><div className="min-w-0"><p className={selected ? "truncate text-[13px] font-medium text-dd-text" : "truncate text-[13px] text-dd-subtle line-through"}>{proxy.name}</p><p className="truncate font-mono text-xs text-dd-muted">{proxy.proxyUrl}</p></div><IconButton icon={selected ? "close" : "undo"} label={selected ? `Keep ${proxy.name}` : `Delete ${proxy.name}`} disabled={bulkBusy} onClick={() => setPendingDeleteIds((ids) => { const next = new Set(ids); if (selected) next.delete(proxy.id); else next.add(proxy.id); return next; })} /></div>; })}</div></Modal>
+    <ConfirmDialog open={!!confirmState} title={confirmState?.title || "Confirm"} message={confirmState?.message} confirmLabel={confirmState?.confirmLabel || "Confirm"} pendingLabel={confirmState?.pendingLabel || "Deleting…"} tone={confirmState?.tone || "danger"} pending={confirmPending} onConfirm={async () => { if (confirmInFlight.current) return; confirmInFlight.current = true; setConfirmPending(true); try { await confirmState?.onConfirm?.(); setConfirmState((active) => active === confirmState ? null : active); } finally { confirmInFlight.current = false; setConfirmPending(false); } }} onCancel={() => { if (!confirmPending) setConfirmState(null); }} />
   </div>;
 }

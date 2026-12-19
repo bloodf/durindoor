@@ -23,7 +23,9 @@ Clients differ in whether they append `/v1` themselves. Follow the tool's page. 
 
 Open **CLI Tools** and choose the tool card. **Apply** writes supported tool settings on the host running DurinDoor. If the editor runs on another machine, use **Manual Config** there. Cursor, Roo, and Continue are guide cards and do not write settings.
 
-Select a real DurinDoor key. Local cards may offer `sk_durindoor` when no key is selected; this placeholder fails when API-key enforcement is enabled.
+When the gateway requires a key, paste a DurinDoor key or choose a saved preset before applying. Managed keys show masked labels so you can identify them. Local setups with key enforcement off can use the `sk_durindoor` placeholder.
+
+**Manual Config** keeps private keys out of examples and clipboard copies. Replace `<API_KEY_FROM_DASHBOARD>` and any `<ENDPOINT_URL>` placeholder in the client. Expand each file to copy its contents. In Cowork, use **Add model** for a single model or **Combo** for a routing group. Open **MCP servers**, **Tools**, or **Local plugins** only if you need to change them.
 
 <Cards>
   <Card title="Claude Code" href="/docs/integrations/claude-code" description="Set Anthropic environment values and model choices." />

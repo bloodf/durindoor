@@ -171,3 +171,35 @@ describe("MonitoringStrip same-origin JSON flow", () => {
     expectSnapshot("OpenAI");
   });
 });
+
+it("keeps activity visible, folds the lists, and retains an open list across updates", async () => {
+  fetchMock.mockResolvedValueOnce(ok(snapshot("OpenAI"))).mockResolvedValueOnce(ok(snapshot("Anthropic")));
+  await mount();
+  const [providers, requests] = host.querySelectorAll("details");
+  expect(providers.open).toBe(false);
+  expect(requests.open).toBe(false);
+  expect(providers.querySelector("summary").textContent).toContain("2 errors");
+  expect(providers.textContent).not.toContain("256 MB");
+  providers.open = true;
+  await poll();
+  expect(providers.open).toBe(true);
+  expectSnapshot("Anthropic");
+});
+
+it("ignores an older result and stops polling while the tab is hidden", async () => {
+  let finish;
+  const hidden = vi.spyOn(document, "hidden", "get").mockReturnValue(false);
+  fetchMock.mockReturnValueOnce(new Promise((resolve) => { finish = resolve; }))
+    .mockResolvedValueOnce(ok(snapshot("New")))
+    .mockResolvedValueOnce(ok(snapshot("Visible")));
+  await mount();
+  await poll();
+  await act(async () => finish(ok(snapshot("Old"))));
+  expectSnapshot("New");
+  hidden.mockReturnValue(true);
+  await poll();
+  expect(fetchMock).toHaveBeenCalledTimes(2);
+  hidden.mockReturnValue(false);
+  await act(async () => document.dispatchEvent(new Event("visibilitychange")));
+  expectSnapshot("Visible");
+});

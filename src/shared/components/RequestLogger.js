@@ -1,6 +1,8 @@
 "use client";
 
-import { useMemo, useState, useEffect } from "react";
+import { useCallback, useMemo, useState, useEffect, useRef } from "react";
+import { createVisiblePoller } from "@/shared/utils/visiblePoller";
+import IconButton from "@/shared/ui/components/IconButton.jsx";
 import DataTable from "@/shared/ui/components/DataTable.jsx";
 import Select from "@/shared/ui/components/Select.jsx";
 import Toggle from "@/shared/ui/components/Toggle.jsx";
@@ -52,56 +54,71 @@ function parseLogParts(log) {
 }
 
 
+const NO_LOGS = [];
+
 export default function RequestLogger({ resetNonce = 0 } = {}) {
-  const [logs, setLogs] = useState([]);
-  const [error, setError] = useState(null);
-  const [loading, setLoading] = useState(true);
+  const [feed, setFeed] = useState(null);
+  const loading = feed?.resetNonce !== resetNonce;
+  const logs = loading ? NO_LOGS : feed.logs;
+  const error = loading ? null : feed.error;
   const [autoRefresh, setAutoRefresh] = useState(true);
 
-  useEffect(() => {
-    fetchLogs();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+  const [refreshing, setRefreshing] = useState(false);
+  const latest = useRef(0);
+  const pending = useRef(false);
+
+  /** Keep the bare GET and retain valid rows through failed polls. Reset
+   * starts a new generation so an older response cannot restore deleted rows. */
+  const fetchLogs = useCallback(() => {
+    if (pending.current) return;
+    const id = ++latest.current;
+    pending.current = true;
+    return api.get("/api/usage/request-logs", {
+      defaultHeaders: false,
+      skipErrorBody: true,
+      strictJson: true,
+      parseEmptyJson: true,
+    }).then((data) => {
+      if (id !== latest.current) return;
+      if (!Array.isArray(data)) throw new TypeError("Expected a list of request logs.");
+      setFeed({ resetNonce, logs: data, error: null });
+    }).catch((error) => {
+      if (id !== latest.current) return;
+      if (error?.status === undefined) console.error("Failed to fetch logs:", error);
+      setFeed((previous) => ({
+        resetNonce,
+        logs: previous?.resetNonce === resetNonce ? previous.logs : NO_LOGS,
+        error: "Failed to load request logs.",
+      }));
+    }).finally(() => {
+      if (id !== latest.current) return;
+      pending.current = false;
+      setRefreshing(false);
+    });
   }, [resetNonce]);
 
   useEffect(() => {
-    let interval;
-    if (autoRefresh) {
-      interval = setInterval(() => {
-        fetchLogs(false);
-      }, 3000);
-    }
-    return () => clearInterval(interval);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [autoRefresh]);
+    void fetchLogs();
+    return () => {
+      latest.current += 1;
+      pending.current = false;
+    };
+  }, [fetchLogs]);
 
-  /**
-   * Reads the log lines as a bare GET. An HTTP failure shows the fixed label without reading
-   * the body or logging; a network or JSON failure (including 204/205) also logs. Failures
-   * keep the rows already shown. A parsed `null` is passed through, never turned into `[]`.
-   */
-  const fetchLogs = async (showLoading = true) => {
-    if (showLoading) setLoading(true);
-    try {
-      const data = await api.get("/api/usage/request-logs", {
-        defaultHeaders: false,
-        skipErrorBody: true,
-        strictJson: true,
-        parseEmptyJson: true,
-      });
-      setLogs(data);
-      setError(null);
-    } catch (error) {
-      // Only HTTP errors from the client carry a status.
-      if (error?.status === undefined) console.error("Failed to fetch logs:", error);
-      setError("Failed to load request logs.");
-    } finally {
-      if (showLoading) setLoading(false);
-    }
-  };
+  const refresh = useCallback(() => {
+    if (pending.current) return;
+    setRefreshing(true);
+    return fetchLogs();
+  }, [fetchLogs]);
 
-  const validLogs = useMemo(() => logs.filter((log) => isString(log) && log.split(" | ").length >= 7), [logs]);
+  useEffect(() => {
+    if (!autoRefresh) return undefined;
+    const poller = createVisiblePoller({ callback: refresh, intervalMs: 3000, jitter: 0 });
+    poller.start();
+    return () => poller.stop();
+  }, [autoRefresh, refresh]);
 
-  const parsedRows = useMemo(() => validLogs.map((log) => parseLogParts(log)).filter(Boolean), [validLogs]);
+  const parsedRows = useMemo(() => logs.map(parseLogParts).filter(Boolean), [logs]);
 
   const {
     pageItems,
@@ -136,31 +153,28 @@ export default function RequestLogger({ resetNonce = 0 } = {}) {
   const summaryText = Number.isFinite(totalItems) ? `${totalItems.toLocaleString()} log entries` : null;
 
   return (
-    <div className="flex flex-col gap-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 className="text-xl font-semibold text-dd-text">Request Logs</h2>
-        <Toggle
-          aria-label="Auto refresh every 3 seconds"
-          checked={autoRefresh}
-          onChange={setAutoRefresh}
-          size="sm"
-          label="Auto Refresh (3s)"
-          description="Polls the request history database every 3 seconds while enabled."
-        />
+    <div className="flex min-w-0 flex-col gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <Select aria-label="Logs per page" size="sm" value={pageSize} onChange={setPageSize}
+          options={[10, 20, 25, 50, 100, "all"].map((value) => ({ value, label: value === "all" ? "All rows" : `${value} rows` }))}
+          fullWidth={false} className="w-32" />
+        <div className="flex items-center gap-2">
+          <Toggle aria-label="Auto refresh every 3 seconds" checked={autoRefresh} onChange={setAutoRefresh} size="sm" label="Live · 3s" />
+          <IconButton icon="refresh" label="Refresh request logs" size="sm" variant="secondary"
+            disabled={loading || refreshing} onClick={refresh} />
+        </div>
       </div>
-
       {error ? <div role="alert" className="rounded-dd border border-dd-danger/30 bg-dd-danger/10 px-3 py-2 text-[13px] text-dd-danger">{error}</div> : null}
       <DataTable
         columns={columns}
         rows={pageItems}
-        keyFn={(row, index) => `${(page - 1) * pageSize + index}-${row.datetime}-${row.status}`}
-        caption="Request logs streamed from the request history database."
+        keyFn={(row, index) => `${page}-${index}-${row.datetime}-${row.status}`}
+        caption="Request logs"
         density="compact"
         loading={loading && parsedRows.length === 0}
-        filterBar={<Select aria-label="Logs per page" size="sm" value={pageSize === parsedRows.length && parsedRows.length > 20 ? "all" : pageSize} onChange={(value) => setPageSize(value === "all" ? parsedRows.length || 20 : Number(value))} options={[10, 25, 50, 100, "all"].map((value) => ({ value, label: value === "all" ? "All rows" : `${value} rows` }))} className="w-40" />}
+        emptyState={error ? { icon: "error", title: "Logs unavailable", action: { label: "Retry", onClick: refresh } } : { icon: "receipt_long", title: "No request logs yet" }}
         pagination={totalPages > 1 ? { page, pageCount: totalPages, total: totalItems, onPage: setPage, rowsLabel: summaryText } : undefined}
       />
-      <p className="text-[11px] italic text-dd-muted">Logs are loaded from the request history database.</p>
     </div>
   );
 }

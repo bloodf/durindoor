@@ -52,7 +52,6 @@ export default function buildModelsSection({ catalogEvidence, chutesCatalog, con
     ...kiloFreeModels.filter((fm) => !models.some((m) => m.id === fm.id))].
     filter((m) => {const k = getModelKind(m);return !k || k === "llm";}), customModels, providerStorageAlias);
     const disabledSet = new Set(disabledModelIds);
-    const disabledDisplayModels = allModels.filter((m) => disabledSet.has(m.id));
     const customModelRows = getProviderCustomModelRows({
       customModels,
       modelAliases,
@@ -64,11 +63,23 @@ export default function buildModelsSection({ catalogEvidence, chutesCatalog, con
       type: "llm"
     });
 
+    const aliasByModel = new Map();
+    for (const [alias, fullModel] of Object.entries(modelAliases)) {
+      if (!aliasByModel.has(fullModel)) aliasByModel.set(fullModel, alias);
+    }
     const rows = [
       ...customModelRows.map((model) => ({ ...model, key: `${model.source}:${model.fullModel}`, group: "custom" })),
-      ...allModels.map((model) => ({ ...model, key: `builtin:${model.id}`, group: disabledSet.has(model.id) ? "disabled" : "active" })),
+      ...allModels.map((model) => ({
+        ...model,
+        key: `builtin:${model.id}`,
+        fullModel: `${providerDisplayAlias}/${model.id}`,
+        alias: aliasByModel.get(`${providerStorageAlias}/${model.id}`) || aliasByModel.get(`${providerId}/${model.id}`),
+        group: disabledSet.has(model.id) ? "disabled" : "active",
+      })),
     ];
     const visible = filterModelRows(rows, modelFilter, modelGroup, modelOperator, modelSort);
+    const disabledDisplayModels = visible.filter((model) => model.group === "disabled");
+    const hasActiveConnection = connections.some((connection) => connection.isActive !== false);
     const selected = rows.filter((model) => selectedModels.includes(model.key));
     const toggleModel = (key) => setSelectedModels((prev) => prev.includes(key) ? prev.filter((item) => item !== key) : [...prev, key]);
     const runBulk = async (action, targets) => {
@@ -101,22 +112,48 @@ export default function buildModelsSection({ catalogEvidence, chutesCatalog, con
     const selectedDisabled = selected.filter((model) => model.group === "disabled");
     const selectedCustom = selected.filter((model) => model.group === "custom");
     return (
-      <div className="flex flex-wrap gap-3">
+      <div className="flex min-w-0 flex-col gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <Button size="sm" icon="add" onClick={() => setShowAddCustomModel(true)}>Add Model</Button>
+          <Button size="sm" variant="secondary" icon="sync" onClick={() => setShowSyncProviderModels(true)}
+            disabled={!hasActiveConnection} title={hasActiveConnection ? "Review models to import" : "Add an active connection to sync"}>
+            Sync upstream models
+          </Button>
+          {(providerId === "qoder" || providerId === "qoder-cn") && hasActiveConnection && (
+            <Button size="sm" variant="secondary" icon="download" onClick={handleImportQoderModels} disabled={importingQoderModels}>
+              {importingQoderModels ? translate("Fetching...") : translate("Fetch Qoder Models")}
+            </Button>
+          )}
+          {(providerId === "cerebrium" || (OAUTH_PROVIDERS[providerId] || APIKEY_PROVIDERS[providerId] || FREE_PROVIDERS[providerId] || FREE_TIER_PROVIDERS[providerId])?.modelsFetcher) && (
+            <Button size="sm" variant="secondary" icon="refresh" onClick={handleSyncModels} disabled={!hasActiveConnection || syncingModels}
+              title={modelsFetchedAt ? `Last synced ${modelsFetchedAt.toLocaleString()}` : "Fetch latest provider models"}>
+              {syncingModels ? "Syncing…" : "Sync models"}
+            </Button>
+          )}
+        </div>
         <div className="w-full flex flex-wrap gap-2 items-center">
-          <input aria-label="Filter models" type="search" placeholder="Filter models" value={modelFilter} onChange={(event) => setModelFilter(event.target.value)} className="rounded-dd border border-dd-border bg-dd-surface px-3 py-2 text-sm text-dd-text" />
-          <select aria-label="Filter operator" value={modelOperator} onChange={(event) => setModelOperator(event.target.value)} className="rounded-dd border border-dd-border bg-dd-surface px-3 py-2 text-sm text-dd-text"><option value="contains">Contains</option><option value="notContains">Does not contain</option><option value="startsWith">Starts with</option><option value="endsWith">Ends with</option><option value="equals">Equals</option></select>
-          <select aria-label="Sort models" value={modelSort} onChange={(event) => setModelSort(event.target.value)} className="rounded-dd border border-dd-border bg-dd-surface px-3 py-2 text-sm text-dd-text"><option value="">Default order</option><option value="asc">A to Z</option><option value="desc">Z to A</option></select>
-          <select aria-label="Model group" value={modelGroup} onChange={(event) => setModelGroup(event.target.value)} className="rounded-dd border border-dd-border bg-dd-surface px-3 py-2 text-sm text-dd-text">
+          <input aria-label="Filter models" type="search" placeholder="Filter models" value={modelFilter} onChange={(event) => setModelFilter(event.target.value)} className="flex-1 basis-40 min-w-0 max-w-full rounded-dd border border-dd-border bg-dd-surface px-2 py-1.5 text-xs text-dd-text" />
+          <select aria-label="Filter operator" value={modelOperator} onChange={(event) => setModelOperator(event.target.value)} className="min-w-0 max-w-full rounded-dd border border-dd-border bg-dd-surface px-2 py-1.5 text-xs text-dd-text"><option value="contains">Contains</option><option value="notContains">Does not contain</option><option value="startsWith">Starts with</option><option value="endsWith">Ends with</option><option value="equals">Equals</option></select>
+          <select aria-label="Sort models" value={modelSort} onChange={(event) => setModelSort(event.target.value)} className="min-w-0 max-w-full rounded-dd border border-dd-border bg-dd-surface px-2 py-1.5 text-xs text-dd-text"><option value="">Default order</option><option value="asc">A to Z</option><option value="desc">Z to A</option></select>
+          <select aria-label="Model group" value={modelGroup} onChange={(event) => setModelGroup(event.target.value)} className="min-w-0 max-w-full rounded-dd border border-dd-border bg-dd-surface px-2 py-1.5 text-xs text-dd-text">
             <option value="all">All models</option><option value="active">Active</option><option value="disabled">Disabled</option><option value="custom">Custom</option>
           </select>
-          <button type="button" disabled={modelBulkBusy || !visible.length} onClick={() => setSelectedModels((prev) => toggleVisibleModels(prev, visible))} className="text-sm text-dd-accent">{visible.length > 0 && visible.every((model) => selectedModels.includes(model.key)) ? "Deselect visible" : "Select visible"}</button>
-          <span className="text-sm text-dd-muted">{selected.length} selected</span>
-          {selected.length > 0 && <button type="button" disabled={modelBulkBusy} onClick={() => setSelectedModels([])} className="text-sm text-dd-accent">Clear selection</button>}
+          <button type="button" disabled={modelBulkBusy || !visible.length} onClick={() => setSelectedModels((prev) => toggleVisibleModels(prev, visible))} className="text-xs text-dd-accent">{visible.length > 0 && visible.every((model) => selectedModels.includes(model.key)) ? "Deselect visible" : "Select visible"}</button>
+          <span className="text-xs text-dd-muted">{visible.length} of {rows.length}{selected.length > 0 && ` · ${selected.length} selected`}</span>
+          {selected.length > 0 && <button type="button" disabled={modelBulkBusy} onClick={() => setSelectedModels([])} className="text-xs text-dd-accent">Clear selection</button>}
           {selectedActive.length > 0 && <Button size="sm" disabled={modelBulkBusy} onClick={() => runBulk("disable", selectedActive)}>Disable selected</Button>}
           {selectedDisabled.length > 0 && <Button size="sm" disabled={modelBulkBusy} onClick={() => runBulk("enable", selectedDisabled)}>Enable selected</Button>}
           {selectedCustom.length > 0 && <Button size="sm" disabled={modelBulkBusy} onClick={() => setConfirmState({ title: "Delete selected models", message: `Delete ${selectedCustom.length} selected custom model(s)? This cannot be undone.`, onConfirm: () => { setConfirmState(null); runBulk("delete", selectedCustom); } })}>Delete selected</Button>}
         </div>
-        {visible.length === 0 && <p className="w-full text-sm text-dd-muted">No models match this filter.</p>}
+        {visible.length === 0 && (
+          <div className="flex flex-wrap items-center gap-2 text-sm text-dd-muted">
+            {rows.length ? "No models match this filter." : "No models yet."}
+            {(modelFilter || modelGroup !== "all") && (
+              <Button size="sm" variant="ghost" onClick={() => { setModelFilter(""); setModelGroup("all"); }}>Clear filters</Button>
+            )}
+          </div>
+        )}
+        <div className="grid min-w-0 grid-cols-[repeat(auto-fill,minmax(min(100%,27rem),1fr))] items-start gap-2">
         {/* Custom models first */}
         {visible.filter((model) => model.group === "custom").map((model) =>
         <ModelRow
@@ -149,11 +186,6 @@ export default function buildModelsSection({ catalogEvidence, chutesCatalog, con
         )}
 
         {visible.filter((model) => model.group === "active").map((model) => {
-          const fullModel = `${providerStorageAlias}/${model.id}`;
-          const oldFormatModel = `${providerId}/${model.id}`;
-          const existingAlias = Object.entries(modelAliases).find(
-            ([, m]) => m === fullModel || m === oldFormatModel
-          )?.[0];
           // OmniRoute #14356 (port(omniroute)): a registry/synced model has no
           // customModels row by default, so it carries no capability override
           // (context window, etc). If the operator already saved one, merge it
@@ -169,11 +201,11 @@ export default function buildModelsSection({ catalogEvidence, chutesCatalog, con
               onSelect={() => toggleModel(`builtin:${model.id}`)}
               model={model}
               fullModel={`${providerDisplayAlias}/${model.id}`}
-              alias={existingAlias}
+              alias={model.alias}
               copied={copied}
               onCopy={copy}
               onSetAlias={(alias) => handleSetAlias(model.id, alias, providerStorageAlias)}
-              onDeleteAlias={() => handleDeleteAlias(existingAlias)}
+              onDeleteAlias={() => handleDeleteAlias(model.alias)}
               testStatus={modelTestResults[model.id]}
               onTest={connections.length > 0 || (isFreeNoAuth && !isDevinAgentic) ? () => handleTestModel(model.id) : undefined}
               isTesting={testingModelIds.has(model.id)}
@@ -186,45 +218,7 @@ export default function buildModelsSection({ catalogEvidence, chutesCatalog, con
 
         })}
 
-        {/* Add model button — inline, same style as model chips */}
-        <button
-          onClick={() => setShowAddCustomModel(true)}
-          className="flex min-h-11 w-full items-center justify-center gap-1.5 rounded-lg border border-dashed border-dd-accent/40 px-3 py-2 text-xs text-dd-accent transition-colors hover:border-dd-accent hover:bg-dd-accent-soft sm:w-auto">
-
-          <span className="material-symbols-outlined text-sm">add</span>
-          Add Model
-        </button>
-
-        <Button size="sm" variant="secondary" icon="sync" onClick={() => setShowSyncProviderModels(true)} disabled={!connections.some((connection) => connection.isActive !== false)}>
-          Sync upstream models
-        </Button>
-
-        {/* Import Qoder models button — only show for qoder/qoder-cn provider */}
-        {(providerId === "qoder" || providerId === "qoder-cn") && connections.some((conn) => conn.isActive !== false) &&
-        <button
-          onClick={handleImportQoderModels}
-          disabled={importingQoderModels}
-          className="flex w-full items-center justify-center gap-1.5 rounded-lg border border-dashed border-dd-info/40 px-3 py-2 text-xs text-dd-info transition-colors hover:border-dd-info hover:bg-dd-info/10 sm:w-auto disabled:opacity-50 disabled:cursor-not-allowed">
-
-            <span className={`material-symbols-outlined text-sm ${importingQoderModels ? "animate-spin motion-reduce:animate-none" : ""}`}>
-              {importingQoderModels ? "progress_activity" : "download"}
-            </span>
-            {importingQoderModels ? translate("Fetching...") : translate("Fetch Qoder Models")}
-          </button>
-        }
-
-        {(providerId === "cerebrium" || (OAUTH_PROVIDERS[providerId] || APIKEY_PROVIDERS[providerId] || FREE_PROVIDERS[providerId] || FREE_TIER_PROVIDERS[providerId])?.modelsFetcher) &&
-        <button
-          onClick={handleSyncModels}
-          disabled={syncingModels}
-          className="flex w-full items-center justify-center gap-1.5 rounded-lg border border-dashed border-dd-accent/40 px-3 py-2 text-xs text-dd-accent transition-colors hover:bg-dd-accent-soft sm:w-auto disabled:opacity-50"
-          title={modelsFetchedAt ? `Last synced ${modelsFetchedAt.toLocaleString()}` : "Fetch latest provider models"}>
-
-            <span className={`material-symbols-outlined text-sm ${syncingModels ? "animate-spin" : ""}`}>sync</span>
-            {syncingModels ? "Syncing…" : "Sync models"}
-          </button>
-        }
-
+        </div>
         {catalogEvidence && (catalogEvidence.source || catalogEvidence.degraded === true) &&
         <p role="status" className="w-full text-xs text-dd-muted">
           Catalog{catalogEvidence.source ? ` source: ${catalogEvidence.source}` : ""}{catalogEvidence.degraded === true ? " (degraded)" : ""}. This does not verify inference.
@@ -272,16 +266,15 @@ export default function buildModelsSection({ catalogEvidence, chutesCatalog, con
         <div className="w-full mt-2">
             <p className="text-xs text-dd-muted mb-2">Disabled models ({disabledDisplayModels.length}):</p>
             <div className="flex flex-wrap gap-2">
-              {visible.filter((m) => m.group === "disabled").map((m) =>
-            <label key={m.id} className="flex items-center gap-1"><input type="checkbox" aria-label={`Select ${m.id}`} checked={selectedModels.includes(`builtin:${m.id}`)} onChange={() => toggleModel(`builtin:${m.id}`)} /><button
-              key={m.id}
+              {disabledDisplayModels.map((m) =>
+            <div key={m.id} className="flex min-w-0 items-center gap-1"><input type="checkbox" aria-label={`Select ${m.id}`} checked={selectedModels.includes(`builtin:${m.id}`)} onChange={() => toggleModel(`builtin:${m.id}`)} /><button
               onClick={() => handleEnableModel(m.id)}
               className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-dashed border-dd-border text-xs text-dd-muted hover:text-dd-accent hover:border-dd-accent/40 hover:bg-dd-accent-soft transition-colors"
               title="Restore model">
 
                   <span className="material-symbols-outlined text-[13px]">add</span>
-                  {m.id}
-                </button></label>
+                  <span className="break-all">{m.id}</span>
+                </button></div>
             )}
             </div>
           </div>

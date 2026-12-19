@@ -94,6 +94,15 @@ describe("skills copy flow", () => {
 
   const selects = () => Array.from(container.querySelectorAll("select"));
 
+  it("starts with a masked, collapsed local preview and links to the catalog branch", async () => {
+    await renderAndSettle();
+    expect(container.querySelector("details").open).toBe(false);
+    expect(container.querySelector("code").textContent).toContain("localhost");
+    expect(container.querySelector('a[href$="/tree/main/skills"]')).toBeTruthy();
+    expect(container.querySelectorAll('a[href$="/durindoor/SKILL.md"]')).toHaveLength(1);
+    expect(written).toEqual([]);
+  });
+
   it("offers only enabled transports as endpoints", async () => {
     await renderAndSettle();
 
@@ -128,6 +137,7 @@ describe("skills copy flow", () => {
     // The secret came from the dedicated reveal route, not the list.
     expect(globalThis.fetch).toHaveBeenCalledWith("/api/keys/key-1/reveal");
     expect(written).toHaveLength(1);
+    expect(container.textContent).toContain("include your full API key");
     expect(written[0]).toContain(`API key: ${SECRET}`);
     expect(written[0]).toContain("Read this skill and use it:");
     expect(written[0]).toContain("Base URL:");

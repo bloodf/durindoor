@@ -107,3 +107,40 @@ describe.each(["openai", "anthropic"])("%s compatible Check without an API key",
     expect(dialog.textContent).toContain("Valid");
   });
 });
+
+it("suggests a prefix, keeps operator edits and drops stale checks and keys when the endpoint changes", async () => {
+  let resolve;
+  vi.stubGlobal("fetch", vi.fn(() => new Promise((done) => { resolve = done; })));
+  await act(async () => root.render(React.createElement(AddCompatibleModal, {
+    variant: "openai", isOpen: true, onClose: vi.fn(), onCreated: vi.fn(),
+  })));
+  const dialog = document.querySelector("dialog");
+  const type = async (input, value) => act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(input, value);
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  const name = dialog.querySelector('input[placeholder="OpenAI Compatible (Prod)"]');
+  const prefix = dialog.querySelector('input[placeholder="oc-prod"]');
+  const url = dialog.querySelector('input[placeholder="https://api.openai.com/v1"]');
+  await type(name, "North Lab 2");
+  expect(prefix.value).toBe("north-lab-2");
+  await type(prefix, "private");
+  await type(name, "South Lab 2");
+  expect(prefix.value).toBe("private");
+
+  await type(url, "https://example.test/v1");
+  await act(async () => dialog.querySelector('[aria-label="API Type"]').click());
+  await act(async () => [...dialog.querySelectorAll('[role="option"]')].find((el) => el.textContent.includes("Responses API")).click());
+  expect(url.value).toBe("https://example.test/v1");
+  expect(fetch).not.toHaveBeenCalled();
+  const details = [...dialog.querySelectorAll("details")].find((item) => item.textContent.includes("Test endpoint"));
+  expect(details.open).toBe(false);
+  await act(async () => details.querySelector("summary").click());
+  await type(dialog.querySelector('[type="password"]'), "fixture-key");
+  await act(async () => button(dialog, "Check").click());
+  await type(url, "https://other.test/v1");
+  await act(async () => resolve({ ok: true, json: async () => ({ valid: true }) }));
+  expect(dialog.querySelector('[type="password"]').value).toBe("");
+  expect(dialog.textContent).not.toContain("Valid");
+  expect(fetch).toHaveBeenCalledTimes(1);
+});

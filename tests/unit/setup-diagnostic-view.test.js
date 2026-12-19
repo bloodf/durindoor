@@ -23,6 +23,17 @@ describe("setup diagnostic view", () => {
     expect(hasLogTail({ logTail: "  " })).toBe(false);
   });
 
+  it("only shows the setup heading once and keeps distinct troubleshooting details", () => {
+    const view = diagnosticView({
+      code: "NOT_INSTALLED",
+      summary: " Headroom is not installed ",
+      detail: "Install the managed environment.",
+    });
+    expect(view.heading).toBe("Headroom is not installed");
+    expect(view.summary).toBeNull();
+    expect(view.detail).toBe("Install the managed environment.");
+  });
+
   it("keeps unknown diagnostic content while supplying a fallback heading", () => {
     const diagnostic = {
       code: "FUTURE_FAILURE",

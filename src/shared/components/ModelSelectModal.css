@@ -1,0 +1,40 @@
+/* Production picker only. Keep search and the selection count above both scroll areas. */
+.dd-picker { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
+.dd-picker .v5-model-picker-filters { margin: 0; gap: 8px; }
+.dd-picker select, .dd-picker-plan input, .dd-picker-plan button {
+  width: 100%; min-width: 0; min-height: var(--dd-control-sm); padding: 0 10px;
+  background: var(--dd-surface); border: 1px solid var(--dd-border); border-radius: 6px;
+}
+.dd-picker-plan { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; }
+.dd-picker-plan button:disabled { opacity: .55; }
+.dd-picker .v5-model-picker-results { display: flex; justify-content: space-between; margin: 0; }
+.dd-picker .v5-model-picker-results span + span { color: var(--dd-accent); font-weight: 600; }
+.dd-picker .v5-model-picker-layout { gap: 16px; min-height: 0; }
+.dd-picker .v5-model-picker-catalog { overscroll-behavior: contain; scroll-padding-block: 40px; }
+.dd-picker .v5-model-picker-catalog section + section { margin-top: 12px; }
+.dd-picker h3 {
+  position: sticky; top: 0; z-index: 1; margin: 0; padding: 6px 8px;
+  background: var(--dd-surface-2); border-radius: 6px; overflow-wrap: anywhere;
+}
+.dd-picker .v5-model-picker-row { min-height: 44px; padding: 6px 8px; line-height: 1.35; overflow-wrap: anywhere; }
+.dd-picker .v5-model-picker-row:focus-visible { outline-offset: -2px; }
+.dd-picker .v5-model-picker-identity { gap: 1px; }
+.dd-picker .v5-capability-strip { max-width: 48%; justify-content: end; gap: 6px; }
+.dd-picker .v5-capability-icons { flex-wrap: wrap; gap: 2px; }
+.dd-picker .v5-model-picker-single .v5-model-check { border-radius: 50%; }
+.dd-picker [aria-pressed=true] .v5-model-check::after { content: "✓"; font-weight: 700; }
+.dd-picker .v5-model-picker-selection { padding-inline-start: 16px; }
+.dd-picker .v5-model-picker-selection p { padding: 8px; margin: 0; }
+.dd-picker .v5-model-picker-selection li { align-items: center; padding: 0; min-height: 44px; }
+.dd-picker .v5-model-picker-selection button { margin: 0; font-size: 18px; }
+.dd-picker .v5-model-picker-selection button:hover { color: var(--dd-text); background: var(--dd-surface-2); }
+@media (max-width: 768px) {
+  .dd-picker .v5-model-picker-layout { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+  .dd-picker .v5-model-picker-selection { border: 0; padding: 0; }
+  .dd-picker .v5-model-picker-selection ol { max-height: 18dvh; }
+  .dd-picker .v5-model-picker-single .v5-model-picker-catalog { max-height: 52dvh; }
+}
+@media (max-width: 540px) {
+  .dd-picker .v5-model-picker-row { flex-wrap: wrap; row-gap: 4px; }
+  .dd-picker .v5-capability-strip { flex-basis: 100%; max-width: 100%; padding-inline-start: 28px; justify-content: start; }
+}

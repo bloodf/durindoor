@@ -225,6 +225,23 @@ describe("CursorAuthModal IDE sign-in", () => {
   };
   const busy = () => button("Sign in with Cursor").disabled;
 
+  it("reopens idle and ignores an old login start that arrives after close", async () => {
+    let release;
+    routes[START] = () => new Promise((resolve) => { release = resolve; });
+    await signIn();
+    expect(busy()).toBe(true);
+    await render(false);
+    await mount();
+    expect(busy()).toBe(false);
+    release(reply(SESSION)());
+    await settle();
+    await nextPoll();
+    expect(window.open).not.toHaveBeenCalled();
+    expect(calls(POLL)).toHaveLength(0);
+    expect(calls(IMPORT)).toHaveLength(0);
+    expect(calls(START)).toHaveLength(1);
+  });
+
   it("starts bodyless, polls while pending whatever the status, then finishes", async () => {
     await signIn();
 

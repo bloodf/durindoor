@@ -1,6 +1,8 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import Image from "next/image";
+import Disclosure from "@/shared/ui/components/Disclosure.jsx";
+import { useState, useEffect, useSyncExternalStore } from "react";
 import PropTypes from "prop-types";
 import { Card } from "@/shared/ui/components/Card.jsx";
 import Button from "@/shared/ui/components/Button.jsx";
@@ -62,7 +64,22 @@ function toImagePreviewSrc(value) {
   return `data:image/png;base64,${trimmed}`;
 }
 
+// Origin is constant for this document. Keep the server and hydration snapshots identical.
+const subscribeOrigin = () => () => {};
+const readOrigin = () => window.location.origin;
+const serverOrigin = () => "";
+
+// Start only on Run. Streaming previews measure through the final chunk.
+function startPreviewTimer() {
+  const start = performance.now();
+  return () => Math.round(performance.now() - start);
+}
+
 export function GenericExampleCard({ providerId, kind, providerAliasOverride }) {
+  return <GenericPreview key={JSON.stringify([providerId, kind, providerAliasOverride])} providerId={providerId} kind={kind} providerAliasOverride={providerAliasOverride} />;
+}
+
+function GenericPreview({ providerId, kind, providerAliasOverride }) {
   const providerAlias = providerAliasOverride || getProviderAlias(providerId);
   const resolvedId = resolveProviderId(providerAlias);
   const safeProviderAlias = providerAliasOverride || (resolvedId === providerId ? providerAlias : providerId);
@@ -71,20 +88,20 @@ export function GenericExampleCard({ providerId, kind, providerAliasOverride }) 
   const safeExConfig = exConfig || {};
 
   // Get models for this kind (e.g., type="image")
-  const [registeredModels, setRegisteredModels] = useState({ provider: null, kind: null, models: [] });
-  const [syncedModels, setSyncedModels] = useState({ provider: null, models: [] });
+  const [registered, setRegisteredModels] = useState([]);
+  const [synced, setSyncedModels] = useState([]);
   const staticModels = getModelsByProviderId(providerId).filter((m) => getModelKind(m) === kind);
-  const synced = syncedModels.provider === providerId && kind === "image" ? syncedModels.models : [];
-  const registered = registeredModels.provider === safeProviderAlias && registeredModels.kind === kind ? registeredModels.models : [];
   const kindModels = [...staticModels, ...synced.filter((m) => !staticModels.some((row) => row.id === m.id)), ...registered.filter((m) => !staticModels.some((row) => row.id === m.id) && !synced.some((row) => row.id === m.id))];
   // Kinds that need a model identifier in the request (image/video/music/systemone)
   const KIND_NEEDS_MODEL = new Set(["image", "video", "music", "imageToText", "systemone"]);
   const needsModel = KIND_NEEDS_MODEL.has(kind);
   const allowManualModel = needsModel && kindModels.length === 0;
-  const [selection, setSelection] = useState({ provider: safeProviderAlias, kind, id: kindModels[0]?.id ?? "", manual: allowManualModel });
-  const selectionMatches = selection.provider === safeProviderAlias && selection.kind === kind;
-  const selectedModel = selectionMatches && (kindModels.some((m) => m.id === selection.id) || allowManualModel && selection.manual) ? selection.id : kindModels[0]?.id ?? "";
-  const setSelectedModel = (id) => setSelection({ provider: safeProviderAlias, kind, id, manual: allowManualModel });
+  const [selection, setSelection] = useState({ id: kindModels[0]?.id ?? "", manual: allowManualModel });
+  // A late catalog can suggest a match, but must not redirect an entered request.
+  const manualDraft = selection.manual && selection.id && !kindModels.some((m) => m.id === selection.id);
+  const choices = manualDraft ? [{ id: selection.id, name: `${selection.id} (manual)` }, ...kindModels] : kindModels;
+  const selectedModel = choices.some((m) => m.id === selection.id) ? selection.id : kindModels[0]?.id ?? "";
+  const setSelectedModel = (id) => setSelection({ id, manual: allowManualModel });
   const selectedModelObj = kindModels.find((m) => m.id === selectedModel);
   const supportsEdit = Array.isArray(selectedModelObj?.capabilities) && selectedModelObj.capabilities.includes("edit");
   const supportsMask = Array.isArray(selectedModelObj?.capabilities) && selectedModelObj.capabilities.includes("mask");
@@ -98,13 +115,16 @@ export function GenericExampleCard({ providerId, kind, providerAliasOverride }) 
   );
   const [apiKey, setApiKey] = useState("");
   const [useTunnel, setUseTunnel] = useState(false);
-  const [localEndpoint, setLocalEndpoint] = useState("");
+  const localEndpoint = useSyncExternalStore(subscribeOrigin, readOrigin, serverOrigin);
   const [tunnelEndpoint, setTunnelEndpoint] = useState("");
   const [result, setResult] = useState(null);
   const [progress, setProgress] = useState(null); // { stage, bytesReceived }
   const [partialImage, setPartialImage] = useState(null);
   const [imageOutputFormat, setImageOutputFormat] = useState("json"); // json | binary
   const [binaryImageUrl, setBinaryImageUrl] = useState("");
+  useEffect(() => () => {
+    if (binaryImageUrl) URL.revokeObjectURL(binaryImageUrl);
+  }, [binaryImageUrl]);
   const [running, setRunning] = useState(false);
   const [error, setError] = useState("");
   const [connections, setConnections] = useState([]);
@@ -113,35 +133,31 @@ export function GenericExampleCard({ providerId, kind, providerAliasOverride }) 
   const { copied: copiedRes, copy: copyRes } = useCopyToClipboard();
 
   useEffect(() => {
-    setLocalEndpoint(window.location.origin);
+    let active = true;
     api.get("/api/tunnel/status", STATUS_BLIND_READ).
     catch(rejectionBodyAsData).
-    then((d) => {if (d.publicUrl) setTunnelEndpoint(d.publicUrl);}).
+    then((d) => {if (active && d.publicUrl) setTunnelEndpoint(d.publicUrl);}).
     catch(() => {});
     // Load active connections of this provider for pinning
     api.get("/api/providers/client", STATUS_BLIND_READ).
     catch(rejectionBodyAsData).
     then((d) => {
       const conns = (d.connections || []).filter((c) => c.provider === providerId && c.isActive !== false);
-      setConnections(conns);
+      if (active) setConnections(conns);
     }).
     catch(() => {});
+    return () => { active = false; };
   }, [providerId]);
-
-  useEffect(() => {
-    setSelection({ provider: safeProviderAlias, kind, id: getModelsByProviderId(providerId).find((m) => getModelKind(m) === kind)?.id ?? "", manual: false });
-  }, [providerId, safeProviderAlias, kind]);
 
   useEffect(() => {
     if (kind !== "image") return;
     let active = true;
-    setSyncedModels({ provider: null, models: [] });
     api.get(`/api/models/auto-sync?provider=${encodeURIComponent(providerId)}`, { cache: "no-store", ...OK_ONLY_READ })
       .catch(rejectionAsNull)
       .then((data) => {
         const status = data?.providers?.[providerId];
         if (!active || !status?.eligible || !Array.isArray(status.models)) return;
-        setSyncedModels({ provider: providerId, models: status.models.filter((row) => getModelKind(row) === "image" && isString(row.id)) });
+        setSyncedModels(status.models.filter((row) => getModelKind(row) === "image" && isString(row.id)));
       })
       .catch(() => {});
     return () => { active = false; };
@@ -156,8 +172,8 @@ export function GenericExampleCard({ providerId, kind, providerAliasOverride }) 
       return api.get("/api/models/custom", { cache: "no-store", ...STATUS_BLIND_READ }).catch(rejectionBodyAsData).then((data) => {
         if (!active || requestGeneration !== generation) return;
         const models = (data.models || []).filter((row) => row.providerAlias === safeProviderAlias && (row.kind || row.type) === kind);
-        setRegisteredModels({ provider: safeProviderAlias, kind, models });
-      }).catch(() => { if (active && requestGeneration === generation) setRegisteredModels({ provider: safeProviderAlias, kind, models: [] }); });
+        setRegisteredModels(models);
+      }).catch(() => { if (active && requestGeneration === generation) setRegisteredModels([]); });
     };
     load();
     window.addEventListener("focus", load);
@@ -181,6 +197,7 @@ export function GenericExampleCard({ providerId, kind, providerAliasOverride }) 
   const showRefImage = supportsEdit && !(providerId === "nvidia" && selectedModel === "black-forest-labs/flux.1-dev" && (extraValues.mode || "base") === "base");
   const effectiveRefImage = refImage.trim() || imageEditDefaults.image || "";
   const effectiveMaskImage = maskImage.trim() || imageEditDefaults.mask_image || "";
+  // Keep private sources in the browser. Capture failures to avoid Next Image retrying src on mount.
   const refImagePreviewSrc = toImagePreviewSrc(effectiveRefImage);
   const maskImagePreviewSrc = toImagePreviewSrc(effectiveMaskImage);
 
@@ -206,15 +223,19 @@ export function GenericExampleCard({ providerId, kind, providerAliasOverride }) 
     ...exConfig.extraBody,
     ...extraBodyFromFields,
     ...systemoneQuestions,
-    ...(showRefImage && effectiveRefImage ? { image: effectiveRefImage } : null),
-    ...(supportsMask && effectiveMaskImage ? { mask_image: effectiveMaskImage } : null)
   };
+  if (showRefImage && effectiveRefImage) requestBody.image = effectiveRefImage;
+  if (supportsMask && effectiveMaskImage) requestBody.mask_image = effectiveMaskImage;
 
   // Streaming supported for codex image (Plus/Pro accounts) — disabled when binary output requested
   const wantBinary = kind === "image" && imageOutputFormat === "binary";
   const useStreaming = kind === "image" && providerId === "codex" && !wantBinary;
   const apiPathWithQuery = `${apiPath}${wantBinary ? "?response_format=binary" : ""}`;
-  const headersPreview = `-H "Content-Type: application/json" \\\n  -H "Authorization: Bearer ${apiKey || "YOUR_KEY"}"${pinnedConnectionId ? ` \\\n  -H "x-connection-id: ${pinnedConnectionId}"` : ""}${useStreaming ? ` \\\n  -H "Accept: text/event-stream"` : ""}`;
+  const headersPreview = `-H "Content-Type: application/json" \\\n  -H "Authorization: Bearer YOUR_KEY"${pinnedConnectionId ? ` \\\n  -H "x-connection-id: ${pinnedConnectionId}"` : ""}${useStreaming ? ` \\\n  -H "Accept: text/event-stream"` : ""}`;
+  const extraFields = (exConfig.extraFields || []).filter((field) =>
+    !kindModels.length || (Array.isArray(selectedModelObj?.params) && selectedModelObj.params.includes(field.key))
+  );
+  // Keep secrets out of the preview and clipboard. Only Run uses the entered key.
   const curlSnippet = `curl -X ${kindConfig.endpoint.method} ${endpoint}${apiPathWithQuery} \\
   ${headersPreview.replace(/\\\n  /g, "\\\n  ")} \\
   -d '${JSON.stringify(requestBody)}'${wantBinary ? " \\\n  --output image.png" : ""}`;
@@ -226,8 +247,8 @@ export function GenericExampleCard({ providerId, kind, providerAliasOverride }) 
     setResult(null);
     setProgress(null);
     setPartialImage(null);
-    if (binaryImageUrl) {try {URL.revokeObjectURL(binaryImageUrl);} catch {}setBinaryImageUrl("");}
-    const start = Date.now();
+    setBinaryImageUrl("");
+    const elapsed = startPreviewTimer();
     try {
       const headers = { "Content-Type": "application/json" };
       if (apiKey) headers["Authorization"] = `Bearer ${apiKey}`;
@@ -250,7 +271,7 @@ export function GenericExampleCard({ providerId, kind, providerAliasOverride }) 
         const blob = await res.blob();
         const objUrl = URL.createObjectURL(blob);
         setBinaryImageUrl(objUrl);
-        setResult({ data: { binary: true, mime: ctype, size: blob.size }, latencyMs: Date.now() - start });
+        setResult({ data: { binary: true, mime: ctype, size: blob.size }, latencyMs: elapsed() });
         return;
       }
       const isSse = ctype.includes("text/event-stream");
@@ -284,12 +305,12 @@ export function GenericExampleCard({ providerId, kind, providerAliasOverride }) 
             } catch {}
           }
         }
-        const latencyMs = Date.now() - start;
+        const latencyMs = elapsed();
         if (streamErr) {setError(streamErr);return;}
         if (finalData) setResult({ data: finalData, latencyMs });
       } else {
         const data = await res.json();
-        const latencyMs = Date.now() - start;
+        const latencyMs = elapsed();
         setResult({ data, latencyMs });
       }
     } catch (e) {
@@ -315,16 +336,16 @@ export function GenericExampleCard({ providerId, kind, providerAliasOverride }) 
 
   return (
     <Card>
-      <h2 className="mb-4 text-lg font-semibold text-dd-text">Example</h2>
-      <div className="flex flex-col gap-3">
+      <h2 className="mb-2 text-base font-semibold text-dd-text">Example</h2>
+      <div className="flex min-w-0 flex-col gap-2">
         {kindModels.length > 0 ? (
-          <Row label="Model"><Select aria-label="Model" value={selectedModel} onChange={setSelectedModel} options={kindModels.map((m) => ({ value: m.id, label: m.name || m.id }))} /></Row>
+          <Row label="Model"><Select aria-label="Model" value={selectedModel} onChange={setSelectedModel} options={choices.map((m) => ({ value: m.id, label: m.name || m.id }))} /></Row>
         ) : allowManualModel ? (
           <Row label="Model"><Input aria-label="Model" value={selectedModel} onChange={(e) => setSelectedModel(e.target.value)} placeholder="Enter model id (provider-specific)" className="font-mono" /></Row>
         ) : null}
 
         <Row label="Endpoint">
-          <div className="flex flex-col gap-2 sm:flex-row">
+          <div className="flex min-w-0 flex-wrap items-center gap-2">
             <div className="min-w-0 flex-1"><Input aria-label="Endpoint" value={`${endpoint}${apiPath}`} readOnly className="font-mono" /></div>
             {tunnelEndpoint && <Button size="sm" variant={useTunnel ? "primary" : "secondary"} icon="wifi_tethering" onClick={() => setUseTunnel((v) => !v)}>{useTunnel ? "Tunnel" : "Local"}</Button>}
           </div>
@@ -371,7 +392,7 @@ export function GenericExampleCard({ providerId, kind, providerAliasOverride }) 
                 <Input aria-label="Ref Image URL" value={refImage} onChange={(e) => setRefImage(e.target.value)} placeholder={imageEditDefaults.image || "https://example.com/source.png"} className="pe-12" />
                 {refImage && <IconButton icon="close" label="Clear reference image" size="sm" onClick={() => setRefImage("")} className="absolute end-0 top-1/2 -translate-y-1/2" />}
               </div>
-              {refImagePreviewSrc && <img src={refImagePreviewSrc} alt="Reference" className="mt-1.5 max-h-40 rounded-dd border border-dd-border bg-dd-surface-2 object-contain" onError={(e) => {e.currentTarget.style.display = "none";}} onLoad={(e) => {e.currentTarget.style.display = "block";}} />}
+              {refImagePreviewSrc && <Image unoptimized width={512} height={512} loading="eager" src={refImagePreviewSrc} alt="Reference" className="mt-1.5 h-auto w-auto max-h-40 rounded-dd border border-dd-border bg-dd-surface-2 object-contain" onErrorCapture={(e) => {e.currentTarget.style.display = "none";}} onLoad={(e) => {e.currentTarget.style.display = "block";}} />}
             </div>
           </Row>
         )}
@@ -383,29 +404,34 @@ export function GenericExampleCard({ providerId, kind, providerAliasOverride }) 
                 <Input aria-label="Mask URL" value={maskImage} onChange={(e) => setMaskImage(e.target.value)} placeholder={imageEditDefaults.mask_image || "https://example.com/mask.png"} className="pe-12" />
                 {maskImage && <IconButton icon="close" label="Clear mask image" size="sm" onClick={() => setMaskImage("")} className="absolute end-0 top-1/2 -translate-y-1/2" />}
               </div>
-              {maskImagePreviewSrc && <img src={maskImagePreviewSrc} alt="Mask" className="mt-1.5 max-h-40 rounded-dd border border-dd-border bg-dd-surface-2 object-contain" onError={(e) => {e.currentTarget.style.display = "none";}} onLoad={(e) => {e.currentTarget.style.display = "block";}} />}
+              {maskImagePreviewSrc && <Image unoptimized width={512} height={512} loading="eager" src={maskImagePreviewSrc} alt="Mask" className="mt-1.5 h-auto w-auto max-h-40 rounded-dd border border-dd-border bg-dd-surface-2 object-contain" onErrorCapture={(e) => {e.currentTarget.style.display = "none";}} onLoad={(e) => {e.currentTarget.style.display = "block";}} />}
             </div>
           </Row>
         )}
 
-        {(exConfig.extraFields || [])
-          .filter((f) => kindModels.length === 0 || (Array.isArray(selectedModelObj?.params) && selectedModelObj.params.includes(f.key)))
-          .map((f) => (
-            <Row key={f.key} label={f.label}>
-              {f.type === "select" ? (
-                <Select aria-label={f.label} value={extraValues[f.key] ?? ""} onChange={(value) => setExtraValues((s) => ({ ...s, [f.key]: value }))} options={(f.options || []).map((opt) => ({ value: opt, label: opt === "" ? "(default)" : opt }))} />
-              ) : f.type === "text" ? (
-                <Input aria-label={f.label} type="text" value={extraValues[f.key] ?? ""} placeholder={f.placeholder} onChange={(e) => setExtraValues((s) => ({ ...s, [f.key]: e.target.value }))} />
-              ) : (
-                <Input aria-label={f.label} type="number" value={extraValues[f.key] ?? ""} min={f.min} max={f.max} step={f.step} onChange={(e) => setExtraValues((s) => ({ ...s, [f.key]: e.target.value === "" ? "" : Number(e.target.value) }))} />
-              )}
-            </Row>
-          ))}
+        {(extraFields.length > 0 || kind === "image") && (
+          <Disclosure title="Request options" icon="tune">
+            <div className="grid min-w-0 gap-2 xl:grid-cols-2">
+              {extraFields
+                .map((f) => (
+                  <Row key={f.key} label={f.label}>
+                    {f.type === "select" ? (
+                      <Select aria-label={f.label} value={extraValues[f.key] ?? ""} onChange={(value) => setExtraValues((s) => ({ ...s, [f.key]: value }))} options={(f.options || []).map((opt) => ({ value: opt, label: opt === "" ? "(default)" : opt }))} />
+                    ) : f.type === "text" ? (
+                      <Input aria-label={f.label} type="text" value={extraValues[f.key] ?? ""} placeholder={f.placeholder} onChange={(e) => setExtraValues((s) => ({ ...s, [f.key]: e.target.value }))} />
+                    ) : (
+                      <Input aria-label={f.label} type="number" value={extraValues[f.key] ?? ""} min={f.min} max={f.max} step={f.step} onChange={(e) => setExtraValues((s) => ({ ...s, [f.key]: e.target.value === "" ? "" : Number(e.target.value) }))} />
+                    )}
+                  </Row>
+                ))}
 
-        {kind === "image" && (
-          <Row label="Output Format">
-            <Select aria-label="Output Format" value={imageOutputFormat} onChange={setImageOutputFormat} options={[{ value: "json", label: "JSON (Base64)" }, { value: "binary", label: "Binary File" }]} />
-          </Row>
+              {kind === "image" && (
+                <Row label="Output Format">
+                  <Select aria-label="Output Format" value={imageOutputFormat} onChange={setImageOutputFormat} options={[{ value: "json", label: "JSON (Base64)" }, { value: "binary", label: "Binary File" }]} />
+                </Row>
+              )}
+            </div>
+          </Disclosure>
         )}
 
         <div className="mt-1">
@@ -416,7 +442,7 @@ export function GenericExampleCard({ providerId, kind, providerAliasOverride }) 
               <Button size="sm" variant="primary" icon="play_arrow" loading={running} onClick={handleRun} disabled={!input.trim() || !modelFull}>Run</Button>
             </div>
           </div>
-          <pre tabIndex={0} aria-label="Request example" className="overflow-x-auto whitespace-pre-wrap break-all rounded-dd bg-dd-surface-2 p-3 text-xs text-dd-text" role="region">{curlSnippet}</pre>
+          <pre tabIndex={0} aria-label="Request example" className="max-h-44 overflow-auto whitespace-pre-wrap break-all rounded-dd bg-dd-surface-2 p-3 text-xs text-dd-text" role="region">{curlSnippet}</pre>
         </div>
 
         {(running || progress) && useStreaming && (
@@ -429,7 +455,7 @@ export function GenericExampleCard({ providerId, kind, providerAliasOverride }) 
         {partialImage?.b64_json && !result && (
           <div>
             <span className="text-xs font-semibold uppercase tracking-wider text-dd-muted">Partial preview</span>
-            <img src={`data:image/png;base64,${partialImage.b64_json}`} alt="Partial" className="mt-1.5 max-w-full rounded-dd border border-dd-border opacity-80" />
+            <Image unoptimized width={512} height={512} loading="eager" src={`data:image/png;base64,${partialImage.b64_json}`} alt="Partial" className="mt-1.5 h-auto w-auto max-w-full rounded-dd border border-dd-border opacity-80" />
           </div>
         )}
 
@@ -440,7 +466,7 @@ export function GenericExampleCard({ providerId, kind, providerAliasOverride }) 
             <span className="text-xs font-semibold uppercase tracking-wider text-dd-muted">Response {result && <span className="font-normal normal-case">⚡ {result.latencyMs}ms</span>}</span>
             {result && <Button size="sm" variant="ghost" icon={copiedRes ? "check" : "content_copy"} onClick={() => copyRes(resultJson)}>{copiedRes ? "Copied" : "Copy"}</Button>}
           </div>
-          <pre tabIndex={0} aria-label="Response output" className="overflow-x-auto whitespace-pre-wrap break-all rounded-dd bg-dd-surface-2 p-3 text-xs text-dd-text" role="region">{result ? resultJson : exConfig.defaultResponse}</pre>
+          <pre tabIndex={0} aria-label="Response output" className="max-h-44 overflow-auto whitespace-pre-wrap break-all rounded-dd bg-dd-surface-2 p-3 text-xs text-dd-text" role="region">{result ? resultJson : exConfig.defaultResponse}</pre>
           {kind === "image" && (binaryImageUrl || result?.data?.data?.[0]) && (
             <div className="mt-2">
               <div className="mb-1.5 flex items-center justify-end">
@@ -448,7 +474,7 @@ export function GenericExampleCard({ providerId, kind, providerAliasOverride }) 
                   <span aria-hidden="true" className="material-symbols-outlined text-[14px]">download</span>Download
                 </a>
               </div>
-              <img src={binaryImageUrl || (result?.data?.data?.[0]?.b64_json ? `data:image/png;base64,${result.data.data[0].b64_json}` : result?.data?.data?.[0]?.url)} alt="Generated" className="max-w-full rounded-dd border border-dd-border" />
+              <Image unoptimized width={512} height={512} loading="eager" src={binaryImageUrl || (result?.data?.data?.[0]?.b64_json ? `data:image/png;base64,${result.data.data[0].b64_json}` : result?.data?.data?.[0]?.url)} alt="Generated" className="h-auto w-auto max-w-full rounded-dd border border-dd-border" />
             </div>
           )}
         </div>

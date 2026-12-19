@@ -13,6 +13,8 @@ describe("ui-production-playground", () => {
   it("does not offer an interactive model picker before hydration and catalog loading", () => {
     const html = renderToStaticMarkup(createElement(PlaygroundPageClient));
     const trigger = html.match(/<button\b[^>]*role="combobox"[^>]*>/)?.[0];
+    expect(html).toContain('aria-busy="true"');
+    expect(html).not.toContain('aria-label="Message input"');
     expect(trigger).toBeDefined();
     expect(trigger).toMatch(/\sdisabled(?:=""|\s|>)/);
   });

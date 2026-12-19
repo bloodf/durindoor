@@ -1,9 +1,11 @@
 "use client";
+import { isString } from "@/shared/utils/typeChecks.js";
 import { getStrategyOptions } from "./ComboCard";
 import useSettingsStore from "@/store/settingsStore";
-import { useState, useEffect, useEffectEvent, useRef } from "react";
+import { useState, useEffect, useEffectEvent, useRef, useMemo } from "react";
 import { CardSkeleton } from "@/shared/components";
 import Button from "@/shared/ui/components/Button.jsx";
+import Input from "@/shared/ui/components/Input.jsx";
 import { Card } from "@/shared/ui/components/Card.jsx";
 import Select from "@/shared/ui/components/Select.jsx";
 import Checkbox from "@/shared/ui/components/Checkbox.jsx";
@@ -30,6 +32,7 @@ const isHttpError = (error) => error instanceof Error && Object.hasOwn(error, "s
 
 export default function CombosPage() {
   const settingsError = useSettingsStore((state) => state.error);
+  const [comboStrategies, setComboStrategies] = useState({});
   const [strategyQueue] = useState(() => createSettingsQueue({}, async (updated) => {
     const saved = await useSettingsStore.getState().patchSettings({ comboStrategies: updated });
     if (!saved) throw new Error(useSettingsStore.getState().error || translate("Could not save routing strategy. Retry."));
@@ -42,31 +45,40 @@ export default function CombosPage() {
   const [editingCombo, setEditingCombo] = useState(null);
   const [activeProviders, setActiveProviders] = useState([]);
   const [providerConnections, setProviderConnections] = useState([]);
-  const [comboStrategies, setComboStrategies] = useState({});
   const [globalComboStrategy, setGlobalComboStrategy] = useState("fallback");
   const [prunedCombos, setPrunedCombos] = useState({});
   const [confirmState, setConfirmState] = useState(null);
-  const [groups, setGroups] = useState([]);
+  const [groups, setGroups] = useState();
   const [presetLoading, setPresetLoading] = useState(null); // "cursor" | "claude" | null
   const [selectedIds, setSelectedIds] = useState([]);
   const [bulkBusy, setBulkBusy] = useState(false);
-  // Connection groups (issue #747): allow-list options come from the same
-  // active-providers fetch; groups themselves load in ConnectionGroupsPanel.
+  const [bulkError, setBulkError] = useState("");
+  const [search, setSearch] = useState("");
   const { getCaps } = useModelCaps();
   const { copied, copy } = useCopyToClipboard();
   const loadRequest = useRef(0);
   const strategyVersion = useRef(0);
   const strategyWrites = useRef(0);
-  const selectedCombos = combos.filter((c) => selectedIds.includes(c.id));
-  const allSelected = combos.length > 0 && selectedIds.length === combos.length;
-  const someSelected = selectedIds.length > 0;
+  const comboByName = useMemo(() => Object.fromEntries(combos.map((combo) => [combo.name, {
+    models: combo.models,
+    capabilities: combo.capabilities || null,
+  }])), [combos]);
+  // Bulk actions can only act on the currently visible results, even if a
+  // background refresh moved a previously selected combo out of the filter.
+  const query = search.trim().toLowerCase();
+  const matches = query ? combos.filter((combo) => (
+    combo.name.toLowerCase().includes(query) || combo.models.some((model) => model.toLowerCase().includes(query))
+  )) : combos;
+  const selectedCombos = matches.filter((combo) => selectedIds.includes(combo.id));
+  const allSelected = matches.length > 0 && selectedCombos.length === matches.length;
+  const someSelected = selectedCombos.length > 0;
   const toggleSelect = (id) => {
     setSelectedIds((prev) => (
       prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]
     ));
   };
   const toggleSelectAll = () => {
-    setSelectedIds(allSelected ? [] : combos.map((c) => c.id));
+    setSelectedIds(allSelected ? [] : matches.map((c) => c.id));
   };
   const clearSelection = () => setSelectedIds([]);
   // Cursor/Claude Default preset generation is hidden in the UI (parity with
@@ -161,25 +173,30 @@ export default function CombosPage() {
       // combos belong to media-providers/web (#2686).
       // Older or malformed records may omit models; cards and editors expect an array.
       const visibleCombos = (Array.isArray(combosData.combos) ? combosData.combos : [])
-        .filter(c => !MEDIA_PROVIDER_KINDS.some(({ id }) => id === c.kind))
-        .map(c => ({ ...c, models: Array.isArray(c.models) ? c.models : [] }));
+        .filter(c => c?.id && isString(c.name) && !MEDIA_PROVIDER_KINDS.some(({ id }) => id === c.kind))
+        .map(c => ({
+          ...c,
+          models: Array.isArray(c.models) ? c.models.filter(isString) : [],
+          allowedConnectionIds: Array.isArray(c.allowedConnectionIds) ? c.allowedConnectionIds : [],
+        }));
       setLoadError("");
       setCombos(visibleCombos);
       const alive = new Set(visibleCombos.map((combo) => combo.id));
       setSelectedIds((prev) => prev.filter((id) => alive.has(id)));
       if (providersRes.ok) {
-        const connections = providersData.connections || [];
+        const connections = Array.isArray(providersData.connections) ? providersData.connections.filter((connection) => isString(connection?.id)) : [];
         setProviderConnections(connections);
         setActiveProviders(filterActiveConnections(connections));
       }
-      if (groupsRes.ok) setGroups(groupsData.groups || []);
+      if (groupsRes.ok) setGroups(Array.isArray(groupsData.groups) ? groupsData.groups : []);
       setGlobalComboStrategy(settingsData.comboStrategy || "fallback");
       // A read overlapping a strategy write may contain the pre-write map.
       if (!writesInFlight && !strategyWrites.current && version === strategyVersion.current) {
         setComboStrategies(settingsData.comboStrategies || {});
         strategyQueue.replace(settingsData.comboStrategies || {});
       }
-      await fetchPrunedCombos(isCurrent);
+      // Badges are optional and must never block an otherwise ready inventory.
+      void fetchPrunedCombos(isCurrent);
     } catch (error) {
       console.log("Error fetching data:", error);
       if (isCurrent()) setLoadError(error.message || "Failed to load combos");
@@ -208,7 +225,6 @@ export default function CombosPage() {
     try {
       await api.put(`/api/combos/${id}`, data);
       await fetchData();
-      setEditingCombo(null);
       return { ok: true };
     } catch (error) {
       if (error.status) {
@@ -239,6 +255,7 @@ export default function CombosPage() {
   };
   const handleDelete = async (id) => {
     let pending = false;
+    let deleted = false;
     const combo = combos.find((c) => c.id === id);
     setConfirmState({
       title: "Delete Combo",
@@ -248,17 +265,27 @@ export default function CombosPage() {
         pending = true;
         setConfirmState((prev) => prev ? { ...prev, pending: true, error: "" } : null);
         try {
-          await api.del(`/api/combos/${id}`, { defaultHeaders: false });
+          if (!deleted) {
+            await api.del(`/api/combos/${id}`, { defaultHeaders: false });
+            deleted = true;
+            setCombos((prev) => prev.filter((c) => c.id !== id));
+            setSelectedIds((prev) => prev.filter((x) => x !== id));
+          }
           if (combo?.name) {
             await persistComboStrategies((current) => pruneStrategiesForNames([combo.name], current));
           }
-          setCombos((prev) => prev.filter((c) => c.id !== id));
-          setSelectedIds((prev) => prev.filter((x) => x !== id));
           setConfirmState(null);
         } catch (error) {
           console.log("Error deleting combo:", error);
-          // Keep the failed combo and confirmation available for retry.
-          setConfirmState((prev) => prev ? { ...prev, pending: false, error: "Failed to delete combo. Please try again." } : null);
+          // Retry only the outstanding operation. A successful DELETE must not be repeated.
+          setConfirmState((prev) => prev ? {
+            ...prev, pending: false,
+            ...(deleted ? {
+              message: "Combo deleted. Its strategy still needs to be cleared.",
+              confirmLabel: "Retry cleanup",
+              error: "Failed to update combo strategies. Please try again.",
+            } : { error: "Failed to delete combo. Please try again." }),
+          } : null);
         } finally {
           pending = false;
         }
@@ -327,13 +354,13 @@ export default function CombosPage() {
       return { ok: true };
     } catch (error) {
       console.log("Error updating combo strategy:", error);
-      alert(error.message);
       return { ok: false, error: error.message };
     }
   };
   const handleBulkSetStrategy = async (strategy) => {
     if (selectedCombos.length === 0 || !strategy) return;
     setBulkBusy(true);
+    setBulkError("");
     try {
       await persistComboStrategies((current) => selectedCombos.reduce(
         (updated, combo) => updateComboStrategy(updated, combo.name, { fallbackStrategy: strategy }),
@@ -341,7 +368,7 @@ export default function CombosPage() {
       ));
     } catch (error) {
       console.log("Error bulk updating combo strategy:", error);
-      alert("Failed to update strategy for selected combos");
+      setBulkError("Failed to update strategy for selected combos");
     } finally {
       setBulkBusy(false);
     }
@@ -355,20 +382,21 @@ export default function CombosPage() {
     );
   }
   return (
-    <div className="v5-combos-page flex min-w-0 flex-col gap-6 px-1 sm:px-0">
+    <div className="v5-combos-page flex min-w-0 flex-col gap-4">
       {settingsError && <p role="alert" className="text-dd-danger">{settingsError}</p>}
       <PageHeader
         className="v5-combo-page-heading"
         icon="layers"
         title={translate("Combos")}
-        subtitle={translate("Group models under one name, then pick a strategy per combo.")}
+        subtitle={combos.length ? null : translate("Group models under one name, then pick a strategy per combo.")}
         actions={
-          <div className="flex w-full flex-col gap-2 sm:w-auto sm:items-stretch sm:me-0.5">
+          <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
+            <DocsLink path="features/combos#strategies" label={translate("Strategy guide")} />
             <Button
               variant="primary"
               icon="add"
               onClick={() => setShowCreateModal(true)}
-              className="w-full sm:w-auto whitespace-nowrap"
+              className="whitespace-nowrap"
             >
               {translate("Create Combo")}
             </Button>
@@ -418,37 +446,39 @@ export default function CombosPage() {
           </div>
         </Card>
       ) : null}
-      <DocsLink path="features/combos#strategies" label={translate("How combo strategies work")} />
       {loadError ? null : combos.length === 0 ? (
         <Card>
           <EmptyState
             icon="layers"
             title={translate("No combos yet")}
             message={translate("Create model combos with fallback support")}
-            action={{
-              label: translate("Create Combo"),
-              icon: "add",
-              onClick: () => setShowCreateModal(true),
-            }}
           />
         </Card>
       ) : (
-        <div className="flex flex-col gap-3">
+        <div className="@container/combos min-w-0 rounded-dd-lg border border-dd-border bg-dd-surface">
           {/* Selection toolbar */}
-          <div className="flex min-w-0 flex-col gap-2 rounded-dd border border-dd-border-subtle bg-dd-surface-2/50 px-3 py-2 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 border-b border-dd-border-subtle px-3 py-2">
             <Checkbox
               checked={allSelected}
               onChange={toggleSelectAll}
-              label={someSelected ? `${selectedIds.length} selected` : `Select all (${combos.length})`}
+              disabled={bulkBusy || !matches.length}
+              label={someSelected ? `${selectedCombos.length} selected` : `Select all (${matches.length})`}
               ref={(el) => {
                 if (el) el.indeterminate = someSelected && !allSelected;
               }}
               className="text-xs text-dd-muted"
             />
+            <div className="min-w-0 grow basis-48 @lg/combos:max-w-xs">
+              <Input type="search" size="sm" icon="search" aria-label={translate("Search combos or models")}
+                placeholder={translate("Search combos or models")} value={search} disabled={bulkBusy}
+                onChange={(event) => { setSearch(event.target.value); clearSelection(); setBulkError(""); }}
+              />
+            </div>
             {someSelected && (
-              <div className="flex min-w-0 flex-wrap items-center gap-2">
-                <div className="w-full min-w-[160px] sm:w-[200px]">
+              <div className="ms-auto flex min-w-0 flex-wrap items-center justify-end gap-1.5">
+                <div className="min-w-0 grow basis-36 @lg/combos:w-44">
                   <Select
+                    aria-label={translate("Set strategy for selected combos")}
                     options={getStrategyOptions(globalComboStrategy)}
                     value=""
                     placeholder={translate("Set strategy…")}
@@ -468,7 +498,7 @@ export default function CombosPage() {
                   onClick={handleBulkDelete}
                   className="whitespace-nowrap"
                 >
-                  {translate("Delete")} ({selectedIds.length})
+                  {translate("Delete")} ({selectedCombos.length})
                 </Button>
                 <Button
                   size="sm"
@@ -481,13 +511,16 @@ export default function CombosPage() {
               </div>
             )}
           </div>
-          <div className="flex flex-col gap-4">
-            {(() => {
-              const comboByName = Object.fromEntries(combos.map((combo) => [combo.name, {
-                models: Array.isArray(combo.models) ? combo.models : [],
-                capabilities: combo.capabilities || null
-              }]));
-              return combos.map((combo) => (
+          {bulkError && <p role="alert" className="px-3 py-2 text-xs text-dd-danger">{bulkError}</p>}
+          {!matches.length && (
+            <EmptyState
+              icon="search_off"
+              title={translate("No matching combos")}
+              action={{ label: translate("Clear search"), onClick: () => { setSearch(""); clearSelection(); } }}
+            />
+          )}
+          <div className="divide-y divide-dd-border-subtle">
+            {matches.map((combo) => (
                 <ComboCard
                   key={combo.id}
                   combo={combo}
@@ -500,10 +533,10 @@ export default function CombosPage() {
                   onDelete={() => handleDelete(combo.id)}
                   strategy={comboStrategies[combo.name] || {}}
                   globalComboStrategy={globalComboStrategy}
-                  prunedMembers={prunedCombos[combo.name] || []}
+                  prunedMembers={Array.isArray(prunedCombos[combo.name]) ? prunedCombos[combo.name] : []}
                   onSetStrategy={(patch) => handleSetComboStrategy(combo.name, patch)}
                   selected={selectedIds.includes(combo.id)}
-                  onToggleSelect={() => toggleSelect(combo.id)}
+                  onToggleSelect={bulkBusy ? undefined : () => toggleSelect(combo.id)}
                   allowListEditor={
                     <ComboAllowListEditor
                       allowedConnectionIds={combo.allowedConnectionIds || []}
@@ -513,15 +546,17 @@ export default function CombosPage() {
                     />
                   }
                 />
-              ));
-            })()}
+            ))}
           </div>
         </div>
       )}
-      <ConnectionGroupsPanel connections={providerConnections} onGroupsChange={setGroups} />
-      <section className="flex min-w-0 flex-col gap-4" aria-labelledby="connection-usage-heading">
-        <h2 id="connection-usage-heading" className="text-lg font-semibold text-dd-text">{translate("Connection usage")}</h2>
-        <ComboUsageReport period="7d" customRange={null} resetNonce={0} />
+      <ConnectionGroupsPanel groups={groups} connections={providerConnections} onGroupsChange={setGroups} />
+      <section aria-labelledby="connection-usage-heading">
+        <ComboUsageReport
+          period="7d" customRange={null} resetNonce={0} connections={providerConnections}
+          title={<span role="heading" aria-level={2} id="connection-usage-heading">{translate("Connection usage")}</span>}
+          periodLabel={translate("Last 7 days")}
+        />
       </section>
       {/* Create Modal - Use key to force remount and reset state */}
       {showCreateModal && <ComboFormModal
@@ -537,7 +572,11 @@ export default function CombosPage() {
         isOpen={!!editingCombo}
         combo={editingCombo}
         onClose={() => setEditingCombo(null)}
-        onSave={(data) => handleUpdate(editingCombo.id, data)}
+        onSave={async (data) => {
+          const result = await handleUpdate(editingCombo.id, data);
+          if (result.ok) setEditingCombo((current) => current === editingCombo ? null : current);
+          return result;
+        }}
         activeProviders={activeProviders}
       />}
       <ConfirmDialog

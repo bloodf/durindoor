@@ -11,6 +11,7 @@ vi.mock("@/app/(dashboard)/dashboard/usage/components/UsageTable", () => ({ defa
 vi.mock("@/app/(dashboard)/dashboard/usage/components/UsageChart", () => ({ default: () => null }));
 // UsageStats and RequestsPanel mount unchanged; only unrelated widgets and I/O are inert.
 import UsageStats from "@/shared/components/UsageStats.js";
+import RequestsPanel, { nextActivityDelay } from "@/app/(dashboard)/dashboard/usage/components/RequestsPanel.jsx";
 
 const stats = (model) => ({
   totalRequests: model ? 1 : 0, totalCost: 0,
@@ -34,7 +35,46 @@ beforeEach(() => {
   vi.spyOn(console, "error").mockImplementation(() => {});
   container = document.createElement("div"); document.body.append(container); root = createRoot(container);
 });
-afterEach(async () => { await act(async () => root.unmount()); container.remove(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
+afterEach(async () => { await act(async () => root.unmount()); container.remove(); vi.useRealTimers(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
+
+describe("activity clock", () => {
+  it("targets only the next displayed boundary, including long quiet periods", () => {
+    const now = Date.UTC(2026, 10, 28);
+    const delay = (...ages) => nextActivityDelay(now, true, ages.map((age) => ({ timestamp: new Date(now - age).toISOString() })));
+    expect(delay()).toBeNull();
+    expect(delay(59_999)).toBe(1);
+    expect(delay(60_000)).toBe(60_000);
+    expect(delay(3_600_000, 86_400_000)).toBe(3_600_000);
+    expect(delay(86_400_001)).toBe(86_399_999);
+    expect(delay(-250)).toBe(1_250);
+    expect(nextActivityDelay(now, true, [{ timestamp: null }, { timestamp: "invalid" }])).toBeNull();
+    expect(nextActivityDelay(now, false, [{ status: "active" }, { completedAt: now - 15_000 }])).toBeNull();
+  });
+
+  it("stops when hidden, catches up on resume and retires ended sessions at 15 seconds", async () => {
+    vi.useFakeTimers();
+    const hidden = vi.spyOn(document, "hidden", "get").mockReturnValue(false);
+    const now = Date.now();
+    await act(async () => root.render(React.createElement(RequestsPanel, {
+      recentRequests: [{ model: "latest", timestamp: now - 59_500 }],
+      activeSessions: [{ clientId: "finished", status: "done", completedAt: now }],
+    })));
+    expect(container.textContent).toContain("59s ago");
+    hidden.mockReturnValue(true);
+    await act(async () => document.dispatchEvent(new Event("visibilitychange")));
+    await act(async () => vi.advanceTimersByTimeAsync(10_000));
+    expect(container.textContent).toContain("59s ago");
+    hidden.mockReturnValue(false);
+    await act(async () => document.dispatchEvent(new Event("visibilitychange")));
+    expect(container.textContent).toContain("1m ago");
+    await act(async () => [...container.querySelectorAll("button")].find((button) => button.textContent.includes("Sessions")).click());
+    await act(async () => vi.advanceTimersByTimeAsync(4_999));
+    expect(container.textContent).toContain("finished");
+    await act(async () => vi.advanceTimersByTimeAsync(1));
+    expect(container.textContent).toContain("No active sessions");
+    expect(vi.getTimerCount()).toBe(0);
+  });
+});
 
 describe("production RequestsPanel filtered-read feedback", () => {
 

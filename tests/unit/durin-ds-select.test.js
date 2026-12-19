@@ -43,6 +43,23 @@ function getTrigger(container) {
 describe("Durin DS Select", () => {
   afterEach(() => { document.body.innerHTML = ""; });
 
+  it("keeps the menu inside the viewport when its trigger is near the corner or scrolled away", async () => {
+    const { container, root } = await render(e(Select, { options: OPTIONS }));
+    const trigger = getTrigger(container);
+    const rect = { width: 168, left: window.innerWidth - 26, top: window.innerHeight - 54, bottom: window.innerHeight - 10 };
+    trigger.getBoundingClientRect = () => rect;
+    await act(async () => trigger.click());
+    expect(listbox().style.left).toBe(`${window.innerWidth - 176}px`);
+    expect(listbox().style.width).toBe("168px");
+    expect(listbox().style.bottom).toBe("58px");
+    Object.assign(rect, { left: -90, top: -140, bottom: -96 });
+    await act(async () => document.dispatchEvent(new Event("scroll")));
+    expect(listbox().style.left).toBe("8px");
+    expect(listbox().style.top).toBe("8px");
+    expect(listbox().style.bottom).toBe("");
+    await dispose(root, container);
+  });
+
   it("renders a combobox trigger with forwarded attributes", async () => {
     const { container, root } = await render(
       e(Select, { options: OPTIONS, name: "provider", "aria-describedby": "provider-hint", "aria-label": "Provider" })

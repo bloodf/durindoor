@@ -10,3 +10,4 @@ export const SyncingLoading = { ...reviewStory(original.SyncingLoading, {"source
 export const SyncResult = { ...reviewStory(original.SyncResult, {"source":"src/app/(dashboard)/dashboard/providers/[id]/SyncProviderModelsModal.stories.jsx","standalone":false}), tags: ["play-fn"] };
 export const DiscoveryError = { ...reviewStory(original.DiscoveryError, {"source":"src/app/(dashboard)/dashboard/providers/[id]/SyncProviderModelsModal.stories.jsx","standalone":false}), tags: ["play-fn"] };
 export const SaveError = { ...reviewStory(original.SaveError, {"source":"src/app/(dashboard)/dashboard/providers/[id]/SyncProviderModelsModal.stories.jsx","standalone":false}), tags: ["play-fn"] };
+export const NoConnections = { ...reviewStory(original.NoConnections, {"source":"src/app/(dashboard)/dashboard/providers/[id]/SyncProviderModelsModal.stories.jsx","standalone":false}), tags: ["play-fn"] };

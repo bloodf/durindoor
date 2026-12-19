@@ -741,21 +741,22 @@ export default function OAuthModal({
   return (
     <Modal surfaceClassName="max-[480px]:max-h-[calc(100dvh-2rem)] max-[480px]:w-full max-[480px]:max-w-none border-dd-border bg-dd-surface shadow-dd-elevated [&>header]:bg-dd-surface-2" open={isOpen} title={modalTitle} onClose={() => {void handleClose();}} size="lg">
       <span className="sr-only" aria-live="polite">{copied ? "Copied to clipboard" : ""}</span>
-      <div className="flex flex-col gap-5">
-        {onPasteToken && <Button variant="secondary" onClick={onPasteToken}>Paste an existing token</Button>}
+      <div className="flex flex-col gap-3">
+        {onPasteToken && <Button size="sm" variant="ghost" className="self-start" icon="content_paste" onClick={onPasteToken}>Paste an existing token</Button>}
         {!proxyPoolsReady && (
-          <div className="flex items-center gap-2 rounded-dd border border-dd-border-subtle bg-dd-surface-2 px-3 py-2.5 text-[13px] text-dd-muted">
+          <div className="flex items-center gap-2 text-[13px] text-dd-muted">
             <span className="material-symbols-outlined animate-spin text-[18px] leading-none" aria-hidden="true">progress_activity</span>
             <span>Loading routing options…</span>
           </div>
         )}
 
         {proxyPoolsReady && activeProxyPools.length > 0 && (step === "waiting" || step === "input") && (
-          <div className="flex flex-col gap-1.5 rounded-dd border border-dd-border-subtle bg-dd-surface-2 p-3">
-            <label className="text-xs font-medium uppercase tracking-wider text-dd-muted">
+          <div className="flex min-w-0 flex-col gap-1.5">
+            <label htmlFor="oauth-proxy-pool" className="text-xs font-medium text-dd-muted">
               Routing proxy pool
             </label>
-            <Select
+            <Select size="sm"
+              id="oauth-proxy-pool"
               value={selectedProxyPoolId || ""}
               onChange={handleProxyPoolChange}
               aria-label="Routing proxy pool"
@@ -768,7 +769,7 @@ export default function OAuthModal({
         )}
 
         {provider === "grok-cli" && proxyPoolsReady && (step === "waiting" || step === "input" || step === "grok-import") && (
-          <Select
+          <Select size="sm"
             value={grokSignInMethod}
             onChange={handleGrokSignInMethodChange}
             aria-label="Grok sign-in method"
@@ -785,11 +786,11 @@ export default function OAuthModal({
             <p className="text-xs text-dd-muted">Paste ~/.grok/auth.json, list the accounts, then import one. Other accounts in the file are not stored.</p>
             <Textarea label="auth.json" value={grokAuthJson} onChange={(event) => setGrokAuthJson(event.target.value)} rows={4} className="resize-none font-mono" />
             <div className="flex flex-wrap gap-2">
-              <Button variant="secondary" onClick={() => { void listGrokAccounts(); }}>List accounts</Button>
-              <Button variant="primary" disabled={!grokSelectedKey} onClick={() => { void importGrokAccount(); }}>Import selected account</Button>
+              <Button size="sm" variant="secondary" onClick={() => { void listGrokAccounts(); }}>List accounts</Button>
+              <Button size="sm" variant="primary" disabled={!grokSelectedKey} onClick={() => { void importGrokAccount(); }}>Import selected account</Button>
             </div>
             {grokAccounts.length > 0 && (
-              <Select
+              <Select size="sm"
                 value={grokSelectedKey}
                 onChange={setGrokSelectedKey}
                 aria-label="Grok account"
@@ -800,7 +801,7 @@ export default function OAuthModal({
         )}
 
         {provider === "minimax-code" && proxyPoolsReady && (step === "waiting" || step === "input") && (
-          <Select
+          <Select size="sm"
             value={minimaxCodeRegion}
             onChange={handleMinimaxRegionChange}
             aria-label="MiniMax Code account region"
@@ -812,30 +813,30 @@ export default function OAuthModal({
         )}
 
         {provider === "codex" && proxyPoolsReady && (step === "waiting" || step === "input") && (
-          <div className="flex flex-col gap-3">
-            <div className="flex flex-col gap-1.5">
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div className="flex min-w-0 flex-col gap-1.5">
               <span className="text-xs font-medium text-dd-muted">Sign-in method</span>
-              <Select
+              <Select size="sm"
                 value={codexSignInMethod}
                 onChange={handleCodexSignInMethodChange}
                 aria-label="Sign-in method"
                 options={[
-                  { value: "browser", label: "Browser — sign in at auth.openai.com" },
-                  { value: "device", label: "Device code — no callback port needed" }
+                  { value: "browser", label: "Browser", hint: "Sign in at auth.openai.com" },
+                  { value: "device", label: "Device code", hint: "No callback port needed" }
                 ]}
               />
             </div>
-            <div className="flex flex-col gap-1.5">
+            <div className="flex min-w-0 flex-col gap-1.5">
               <span className="text-xs font-medium text-dd-muted">OAuth fingerprint mode</span>
-              <Select
+              <Select size="sm"
                 value={codexFingerprintMode}
                 onChange={handleCodexFingerprintModeChange}
                 aria-label="OAuth fingerprint mode"
                 options={[
-                  { value: "off", label: "Off — preserve client identity" },
-                  { value: "device", label: "Device — stable installation" },
-                  { value: "session", label: "Session — stable account session (recommended)" },
-                  { value: "full", label: "Full — stable account thread" }
+                  { value: "off", label: "Off", hint: "Preserve client identity" },
+                  { value: "device", label: "Device", hint: "Stable installation" },
+                  { value: "session", label: "Session (recommended)", hint: "Stable account session" },
+                  { value: "full", label: "Full", hint: "Stable account thread" }
                 ]}
               />
             </div>
@@ -844,7 +845,7 @@ export default function OAuthModal({
 
         {proxyPoolsReady && (step === "waiting" || step === "input") && !isDeviceCode && (
           <>
-            <div className="flex flex-col gap-3 rounded-dd border border-dd-border-subtle bg-dd-surface-2 px-3 py-2.5">
+            <div className="flex min-w-0 flex-col gap-2">
               {step === "waiting" && (
                 <div className="flex items-center gap-2 text-[13px] text-dd-text">
                   <span className="material-symbols-outlined animate-spin text-[18px] leading-none text-dd-accent" aria-hidden="true">progress_activity</span>
@@ -852,23 +853,23 @@ export default function OAuthModal({
                 </div>
               )}
               {authData?.authUrl && (
-                <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-                  <div className="min-w-0 flex-1">
-                    <Input
+                <div className="flex flex-wrap items-center gap-2">
+                  <div className="min-w-0 flex-1 basis-40">
+                    <Input size="sm"
                       value={authData.authUrl}
                       readOnly
                       className="font-mono text-[12px]"
                       aria-label="Authorization URL"
                     />
                   </div>
-                  <Button
+                  <Button size="sm"
                     variant="secondary"
                     icon={copied === "auth_url" ? "check" : "content_copy"}
                     onClick={() => copy(authData.authUrl, "auth_url")}
                   >
                     Copy
                   </Button>
-                  <Button
+                  <Button size="sm"
                     variant="ghost"
                     icon="open_in_new"
                     onClick={() => window.open(authData.authUrl, "_blank", "noopener,noreferrer")}
@@ -879,15 +880,16 @@ export default function OAuthModal({
               )}
             </div>
 
-            <div className="flex items-center gap-3">
-              <div className="h-px flex-1 bg-dd-border" />
-              <span className="text-xs uppercase tracking-wider text-dd-muted">{provider === "claude" ? "Paste authorization code manually" : "Paste callback URL manually"}</span>
-              <div className="h-px flex-1 bg-dd-border" />
-            </div>
-
+            {/* The callback is the primary path on hosted dashboards and a fallback if a popup fails. */}
             <div className="flex flex-col gap-1.5">
               <p className="text-[13px] font-medium text-dd-text">
-                Paste the {provider === "claude" ? "Claude authorization code" : provider === "xai" ? "callback URL or copied code" : isKimchiProvider ? "callback URL or copied token" : "callback URL"} here
+                {provider === "claude"
+                  ? "Paste authorization code manually"
+                  : provider === "xai"
+                  ? "Paste callback URL or copied code"
+                  : isKimchiProvider
+                  ? "Paste callback URL or copied token"
+                  : "Paste callback URL manually"}
               </p>
               <p className="text-xs text-dd-muted">
                 {provider === "claude"
@@ -900,7 +902,7 @@ export default function OAuthModal({
                   ? "Zed redirects to a 127.0.0.1 address that may not load on this machine. Copy the full URL from the address bar anyway."
                   : "After authorization, copy the full URL from your browser."}
               </p>
-              <Input
+              <Input size="sm"
                 value={callbackUrl}
                 onChange={(event) => setCallbackUrl(event.target.value)}
                 placeholder={manualPlaceholder}
@@ -909,9 +911,9 @@ export default function OAuthModal({
               />
             </div>
 
-            <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-              <Button onClick={() => {void handleClose();}} variant="ghost">Cancel</Button>
-              <Button
+            <div className="flex flex-wrap justify-end gap-2">
+              <Button size="sm" onClick={() => {void handleClose();}} variant="ghost">Cancel</Button>
+              <Button size="sm"
                 onClick={() => {void handleManualSubmit();}}
                 variant="primary"
                 disabled={!callbackUrl || !authData}
@@ -925,69 +927,65 @@ export default function OAuthModal({
 
         {proxyPoolsReady && step === "waiting" && isDeviceCode && deviceData && (
           <>
-            <div className="flex flex-col gap-4 py-2 text-center">
-              <p className="text-[13px] text-dd-muted">Visit the login URL below and authorize:</p>
-              <div className="rounded-dd border border-dd-border-subtle bg-dd-surface-2 p-4 text-left">
-                <p className="mb-1 text-xs font-medium uppercase tracking-wider text-dd-muted">Login URL</p>
-                <div className="flex flex-col items-stretch gap-2 sm:flex-row sm:items-center">
-                  <code className="min-w-0 flex-1 break-all font-mono text-[12px] text-dd-text">{deviceLoginUrl}</code>
-                  <IconButton
-                    icon={copied === "login_url" ? "check" : "content_copy"}
-                    label="Copy login URL"
-                    onClick={() => copy(deviceLoginUrl, "login_url")}
-                    disabled={!deviceLoginUrl}
-                  />
-                  <IconButton
-                    icon="open_in_new"
-                    label="Open login URL"
-                    onClick={() => window.open(deviceLoginUrl, "_blank", "noopener,noreferrer")}
-                    disabled={!deviceLoginUrl}
-                  />
-                </div>
+            <div className="flex min-w-0 flex-col gap-2">
+              <p className="text-[13px] font-medium text-dd-text">Open the login URL and enter your code</p>
+              <div className="flex items-center gap-1">
+                <code className="min-w-0 flex-1 break-all font-mono text-xs text-dd-muted">{deviceLoginUrl}</code>
+                <IconButton size="sm"
+                  icon={copied === "login_url" ? "check" : "content_copy"}
+                  label="Copy login URL"
+                  onClick={() => copy(deviceLoginUrl, "login_url")}
+                  disabled={!deviceLoginUrl}
+                />
+                <IconButton size="sm"
+                  icon="open_in_new"
+                  label="Open login URL"
+                  onClick={() => window.open(deviceLoginUrl, "_blank", "noopener,noreferrer")}
+                  disabled={!deviceLoginUrl}
+                />
               </div>
-              <div className="rounded-dd border border-dd-accent/40 bg-dd-accent-soft p-4 text-left">
-                <p className="mb-1 text-xs font-medium uppercase tracking-wider text-dd-muted">Your code</p>
-                <div className="flex items-center justify-between gap-2">
-                  <p className="flex-1 text-center font-mono text-2xl font-bold tracking-widest text-dd-accent">{deviceData.user_code}</p>
-                  <IconButton
-                    icon={copied === "user_code" ? "check" : "content_copy"}
-                    label="Copy device code"
-                    onClick={() => copy(deviceData.user_code, "user_code")}
-                  />
-                </div>
+              <div className="flex items-center gap-2 rounded-dd bg-dd-accent-soft px-3 py-2">
+                <p className="flex-1 select-all break-all text-center font-mono text-xl font-semibold tracking-widest text-dd-accent">{deviceData.user_code}</p>
+                <IconButton size="sm"
+                  icon={copied === "user_code" ? "check" : "content_copy"}
+                  label="Copy device code"
+                  onClick={() => copy(deviceData.user_code, "user_code")}
+                />
               </div>
             </div>
-            {polling && (
-              <div className="flex items-center justify-center gap-2 text-[13px] text-dd-muted">
-                <span className="material-symbols-outlined animate-spin text-[18px] leading-none" aria-hidden="true">progress_activity</span>
-                <span>Waiting for authorization…</span>
-              </div>
-            )}
-            <Button onClick={() => {void handleClose();}} variant="ghost">Cancel</Button>
+            <div className="flex flex-wrap items-center justify-end gap-2">
+              {polling && (
+                <div className="mr-auto flex items-center gap-2 text-[13px] text-dd-muted">
+                  <span className="material-symbols-outlined animate-spin text-[18px] leading-none" aria-hidden="true">progress_activity</span>
+                  <span>Waiting for authorization…</span>
+                </div>
+              )}
+              <Button size="sm" onClick={() => {void handleClose();}} variant="ghost">Cancel</Button>
+            </div>
           </>
         )}
 
         {step === "success" && (
-          <div className="flex flex-col items-center gap-3 py-6 text-center">
-            <span className="flex size-14 items-center justify-center rounded-full bg-dd-success/10 text-dd-success">
-              <span className="material-symbols-outlined text-[32px] leading-none" aria-hidden="true">check_circle</span>
+          <div className="flex flex-col items-center gap-2 py-2 text-center">
+            <span className="flex size-9 items-center justify-center rounded-full bg-dd-success/10 text-dd-success">
+              <span className="material-symbols-outlined text-[24px] leading-none" aria-hidden="true">check_circle</span>
             </span>
             <h3 className="text-base font-semibold text-dd-text">Connected successfully!</h3>
             <p className="text-[13px] text-dd-muted">Your {providerInfo.name} account has been connected.</p>
-            <Button onClick={() => {void handleClose();}} variant="primary" className="w-full sm:w-auto">Done</Button>
+            <Button size="sm" onClick={() => {void handleClose();}} variant="primary">Done</Button>
           </div>
         )}
 
         {step === "error" && (
-          <div className="flex flex-col items-center gap-3 py-6 text-center">
-            <span className="flex size-14 items-center justify-center rounded-full bg-dd-danger/10 text-dd-danger">
-              <span className="material-symbols-outlined text-[32px] leading-none" aria-hidden="true">error</span>
+          <div className="flex flex-col items-center gap-2 py-2 text-center">
+            <span className="flex size-9 items-center justify-center rounded-full bg-dd-danger/10 text-dd-danger">
+              <span className="material-symbols-outlined text-[24px] leading-none" aria-hidden="true">error</span>
             </span>
             <h3 className="text-base font-semibold text-dd-text">Connection failed</h3>
-            <p className="text-[13px] text-dd-danger" role="alert">{error}</p>
-            <div className="flex w-full flex-col-reverse gap-2 sm:flex-row sm:justify-center">
-              <Button onClick={() => {void handleClose();}} variant="ghost">Cancel</Button>
-              <Button
+            <p className="break-words text-[13px] text-dd-danger" role="alert">{error}</p>
+            <div className="flex flex-wrap justify-center gap-2">
+              <Button size="sm" onClick={() => {void handleClose();}} variant="ghost">Cancel</Button>
+              <Button size="sm"
                 onClick={() => {void restartFlow(selectedProxyPoolIdRef.current);}}
                 variant="secondary"
                 icon="refresh"

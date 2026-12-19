@@ -63,7 +63,7 @@ describe("passkey JSON transport", () => {
     replies.push(json({ challenge: "synthetic" }), json({ success: true }));
     await click(PASSKEY);
 
-    const init = (body) => ({ method: "POST", headers: { "Content-Type": "application/json" }, body });
+    const init = (body) => ({ signal: expect.any(AbortSignal), method: "POST", headers: { "Content-Type": "application/json" }, body });
     expect(fetch.mock.calls.slice(1)).toEqual([
       ["/api/auth/passkey/login/options", init("{}")],
       ["/api/auth/passkey/login/verify", init('{"response":{"id":"synthetic"}}')],
@@ -194,5 +194,62 @@ describe("residual raw calls keep their contracts", () => {
     expect(queryByRole(document.body, "button", { name: PASSKEY })).toBeNull();
     await act(async () => release(STATUS));
     expect(button(PASSKEY)).toBeTruthy();
+  });
+});
+
+describe("sign-in pending states", () => {
+  it("blocks duplicate and competing submits, then focuses the failed field", async () => {
+    let resolve;
+    replies.push(new Promise((done) => { resolve = done; }));
+    await mount();
+    await fill("Password", "synthetic");
+    const form = host.querySelector("form");
+    await act(async () => {
+      fireEvent.submit(form);
+      fireEvent.submit(form);
+    });
+    expect(fetch).toHaveBeenCalledTimes(2);
+    expect(button(PASSKEY).disabled).toBe(true);
+    expect(button(PASSKEY).hasAttribute("aria-busy")).toBe(false);
+    expect(button("Login").getAttribute("aria-busy")).toBe("true");
+    await act(async () => resolve(json({ error: "Try again" }, 401)));
+    expect(button("Login").disabled).toBe(false);
+    expect(document.activeElement).toBe(host.querySelector("#dashboard-password"));
+    expect(host.querySelectorAll('[role="alert"]')).toHaveLength(1);
+  });
+
+  it("holds the submit guard during navigation and releases it on page restore", async () => {
+    await mount();
+    await fill("Password", "synthetic");
+    replies.push(json({ success: true }));
+    await click("Login");
+    await act(async () => fireEvent.submit(host.querySelector("form")));
+    expect(assign).toHaveBeenCalledOnce();
+    expect(fetch).toHaveBeenCalledTimes(2);
+    expect(button("Login").disabled).toBe(true);
+    await act(async () => window.dispatchEvent(new Event("pageshow")));
+    expect(button("Login").disabled).toBe(false);
+  });
+
+  it("does not mark the password invalid after a cancelled passkey", async () => {
+    await mount();
+    replies.push(json({ challenge: "synthetic" }));
+    ceremony.mockRejectedValueOnce(new DOMException("Cancelled", "NotAllowedError"));
+    await click(PASSKEY);
+    expect(host.querySelectorAll('[role="alert"]')).toHaveLength(1);
+    expect(host.querySelector("#dashboard-password").hasAttribute("aria-invalid")).toBe(false);
+    expect(document.activeElement).toBe(button(PASSKEY));
+  });
+
+  it("keeps a timed-out successful response body from triggering navigation", async () => {
+    const controller = new AbortController();
+    await mount();
+    vi.spyOn(AbortSignal, "timeout").mockReturnValue(controller.signal);
+    await fill("Password", "synthetic");
+    replies.push({ ok: true, json: async () => { controller.abort(); throw controller.signal.reason; } });
+    await click("Login");
+    expect(assign).not.toHaveBeenCalled();
+    expect(text()).toContain(GENERIC);
+    expect(button("Login").disabled).toBe(false);
   });
 });

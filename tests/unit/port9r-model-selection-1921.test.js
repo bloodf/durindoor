@@ -8,6 +8,15 @@ const rows = [
 ];
 
 describe("provider model selection", () => {
+  it("compares IDs, display names and aliases independently", () => {
+    const model = { id: "gpt-lab", name: "Beta Model", fullModel: "ai/gpt-lab", alias: "review" };
+    for (const [query, operator] of [["GPT-LAB", "equals"], ["ai/gpt-lab", "equals"], ["beta", "startsWith"], ["-lab", "endsWith"], ["review", "equals"]]) {
+      expect(filterModelRows([model], query, "all", operator, "")).toEqual([model]);
+    }
+    expect(filterModelRows([model], "beta", "all", "notContains", "")).toEqual([]);
+    expect(filterModelRows([model], "lab beta", "all", "contains", "")).toEqual([]);
+  });
+
   it("filters and sorts while retaining selections hidden by another group", () => {
     const active = filterModelRows(rows, "a", "active", "contains", "");
     let selected = toggleVisibleModels([], active);

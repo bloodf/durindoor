@@ -23,6 +23,8 @@ afterEach(async () => { await act(async () => root.unmount()); container.remove(
 describe('login and callback', () => {
   it('keeps the password submit handler, labelled input, error and reset hint', async () => {
     const p = props(); await render(React.createElement(LoginView, { ...p, error: 'Rejected password', resetHint: true }));
+    expect(document.activeElement).toBe(container.querySelector('#dashboard-password'));
+    expect(document.activeElement.autocomplete).toBe('current-password');
     expect(container.querySelector('label[for="dashboard-password"]').textContent).toContain('Password');
     expect(container.textContent).toContain('Reset Password to Default');
     expect(container.querySelector('[role="alert"]').textContent).toBe('Rejected password');
@@ -37,9 +39,11 @@ describe('login and callback', () => {
     expect(container.querySelector('[role="alert"]').textContent).toBe('Invalid code');
     await act(async () => container.querySelector('form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })));
     expect(p.handleMfaSubmit).toHaveBeenCalledOnce();
+    expect(document.activeElement.autocomplete).toBe('one-time-code');
     await render(React.createElement(LoginView, { ...p, mustChange: true, passwordChangeProof: 'proof' }));
     await act(async () => container.querySelector('form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })));
     expect(p.handleSetNewPassword).toHaveBeenCalledOnce();
+    expect(document.activeElement.autocomplete).toBe('new-password');
     await render(React.createElement(LoginView, { ...p, oidcAvailable: true, oidcLoginLabel: 'Sign in with OIDC', loading: true }));
     await act(async () => [...container.querySelectorAll('button')].find(b => b.textContent.includes('Sign in with OIDC')).click());
     expect(p.handleOidcLogin).toHaveBeenCalledOnce();
@@ -48,10 +52,27 @@ describe('login and callback', () => {
     for (const [status, message] of [['processing', 'Please wait'], ['success', 'Authorization successful'], ['done', 'close this tab'], ['manual', 'Copy this URL'], ['error', 'Denied']]) {
       await render(React.createElement(CallbackStatusView, { status, failureMessage: 'Denied' }));
       expect(container.textContent).toContain(message);
+      expect(container.textContent).toContain('DurinDoor');
+      if (status === 'manual') expect(container.textContent).not.toContain(window.location.href);
       expect(container.querySelector(status === 'error' ? '[role="alert"]' : '[role="status"]')).not.toBeNull();
       if (status === 'error') expect(container.querySelector('a').getAttribute('href')).toBe('/login');
     }
   });
+});
+
+it('does not create a WebGL context when the sign-in artwork is hidden on narrow screens', async () => {
+  let resize;
+  const compact = { matches: true, addEventListener: (_, listener) => { resize = listener; }, removeEventListener: vi.fn() };
+  vi.spyOn(window, 'matchMedia').mockReturnValue(compact);
+  await render(React.createElement(GateScene, { desktopOnly: true }));
+  expect(HTMLCanvasElement.prototype.getContext).not.toHaveBeenCalled();
+  compact.matches = false;
+  await act(async () => resize());
+  expect(HTMLCanvasElement.prototype.getContext).toHaveBeenCalledOnce();
+  compact.matches = true;
+  await act(async () => resize());
+  await render(null);
+  expect(compact.removeEventListener).toHaveBeenCalledWith('change', resize);
 });
 
 it('renders one WebGL frame and schedules no animation for reduced motion', () => {
@@ -88,5 +109,12 @@ it('exposes the scene pause button as a keyboard-operable toggle', async () => {
   await act(async () => button.click());
   expect(button.getAttribute('aria-pressed')).toBe('true');
   expect(button.textContent).toBe('Resume animation');
+  await act(async () => button.click());
+  const canvas = container.querySelector('canvas');
+  await act(async () => canvas.dispatchEvent(new Event('webglcontextlost', { cancelable: true })));
+  const frames = requestAnimationFrame.mock.calls.length;
+  document.dispatchEvent(new Event('visibilitychange'));
+  expect(requestAnimationFrame).toHaveBeenCalledTimes(frames);
+  expect(container.querySelector('.v5-gate-scene').dataset.renderer).toBe('css');
   await act(async () => root.unmount()); root = createRoot(container); vi.unstubAllGlobals();
 });

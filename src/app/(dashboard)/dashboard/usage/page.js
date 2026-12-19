@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense, useMemo, useState } from "react";
+import { Suspense, useRef, useState } from "react";
 import { useSearchParams, useRouter } from "next/navigation";
 import { UsageStats, RequestLogger, CardSkeleton } from "@/shared/components";
 import SegmentedControl from "@/shared/ui/components/SegmentedControl.jsx";
@@ -58,34 +58,26 @@ export default function UsagePage() {
 function UsageContent() {
   const searchParams = useSearchParams();
   const router = useRouter();
-  // `period` is a valid preset; `customRange` is the calendar's window. Selecting
-  // a preset syncs the calendar to that preset's computed start/end. Editing the
-  // calendar to a window that diverges from the preset flips the Select to
-  // "Custom" and re-queries the stats/table via startDate/endDate (the chart,
-  // whose endpoint is preset-only, is replaced by an honest note while custom).
-  const [customRange, setCustomRange] = useState(() => presetToRange("today"));
+  // Presets are rolling or server-local windows. Dates are only query bounds
+  // after Apply, even if they coincide with a preset's calendar preview.
+  const [customRange, setCustomRange] = useState(null);
   const [period, setPeriod] = useState("today");
   const [resetModalOpen, setResetModalOpen] = useState(false);
   const [resetPeriod, setResetPeriod] = useState("all");
   const [resetting, setResetting] = useState(false);
+  const resetInFlight = useRef(false);
   const [resetError, setResetError] = useState("");
   const [resetNonce, setResetNonce] = useState(0);
 
-  // Select shows "custom" whenever the calendar diverges from the active preset.
-  const selectValue = useMemo(() => {
-    const preset = presetToRange(period);
-    return preset.startDate === customRange.startDate && preset.endDate === customRange.endDate
-      ? period
-      : "custom";
-  }, [period, customRange]);
-
-  const handlePresetChange = (value) => {
-    if (value === "custom") return; // Custom is reached only by editing the calendar.
-    setPeriod(value);
-    setCustomRange(presetToRange(value));
+  const calendar = customRange ?? presetToRange(period);
+  const handleRangeChange = ({ preset, from, to }) => {
+    if (preset === "custom") {
+      setCustomRange({ startDate: from, endDate: to });
+    } else {
+      setPeriod(preset);
+      setCustomRange(null);
+    }
   };
-
-  const handleRangeChange = ({ startDate, endDate }) => setCustomRange({ startDate, endDate });
 
   const tabFromUrl = searchParams.get("tab");
   const activeTab = tabFromUrl && ["overview", "logs", "details"].includes(tabFromUrl)
@@ -101,6 +93,8 @@ function UsageContent() {
 
   /** Failed resets retain the displayed snapshot and range; response JSON is optional. */
   const handleReset = async () => {
+    if (resetInFlight.current) return;
+    resetInFlight.current = true;
     setResetError("");
     setResetting(true);
     try {
@@ -115,6 +109,7 @@ function UsageContent() {
       console.error("Reset failed:", e);
       setResetError("Reset failed. Your displayed usage is unchanged. Try again.");
     } finally {
+      resetInFlight.current = false;
       setResetting(false);
     }
   };
@@ -125,61 +120,61 @@ function UsageContent() {
     setResetModalOpen(true);
   };
 
-  return (
-    <div className="v5-usage-page flex min-w-0 flex-col gap-6 px-1 text-[13px] sm:px-0">
-      <div className="flex min-w-0 flex-col justify-between gap-3 sm:flex-row sm:items-center">
-        <SegmentedControl
-          options={[
-            { value: "overview", label: "Overview" },
-            { value: "details", label: "Details" },
-          ]}
-          value={activeTab}
-          onChange={handleTabChange}
-        />
-        {activeTab === "overview" ? (
-          <div className="flex min-w-0 flex-col items-stretch gap-2 sm:flex-row sm:items-center">
-            <RangeSelector
-              aria-label="Usage period"
-              presets={PERIODS}
-              value={selectValue === "custom"
-                ? { preset: "custom", from: customRange.startDate, to: customRange.endDate }
-                : { preset: period }}
-              onChange={({ preset, from, to }) => {
-                if (preset === "custom") handleRangeChange({ startDate: from, endDate: to });
-                else handlePresetChange(preset);
-              }}
-              size="sm"
-            />
-            <Button variant="secondary" size="sm" icon="restart_alt" onClick={openResetModal} className="shrink-0">
-              Reset
-            </Button>
-          </div>
-        ) : null}
-      </div>
+  const navigation = (
+    <SegmentedControl
+      aria-label="Usage view"
+      size="sm"
+      options={[
+        { value: "overview", label: "Overview" },
+        { value: "details", label: "Details" },
+        { value: "logs", label: "Logs" },
+      ]}
+      value={activeTab}
+      onChange={handleTabChange}
+    />
+  );
+  const filters = (
+    <>
+      <RangeSelector
+        aria-label="Usage period"
+        presets={PERIODS}
+        value={{ preset: customRange ? "custom" : period, from: calendar.startDate, to: calendar.endDate }}
+        onChange={handleRangeChange}
+        responsive
+        size="sm"
+      />
+      <Button variant="ghost" size="sm" title="Reset usage data" icon="restart_alt" onClick={openResetModal} className="shrink-0">
+        Reset
+      </Button>
+    </>
+  );
 
+  return (
+    <div className="v5-usage-page flex min-w-0 flex-col gap-4 text-[13px]">
+      {activeTab !== "overview" ? <div>{navigation}</div> : null}
       {activeTab === "overview" ? (
         <Suspense fallback={<CardSkeleton />}>
-          {/* Place each report in the customizable widget layout. Layout choices stay in the browser. */}
-          <div className="flex flex-col gap-6">
-            <UsageStats
-              period={period}
-              setPeriod={setPeriod}
-              customRange={customRange}
-              isCustomRange={selectValue === "custom"}
-              hidePeriodSelector
-              resetNonce={resetNonce}
-              renderSections={(sections) => (
-                <UsageWidgetLayout
-                  sections={{
-                    ...sections,
-                    combos: <ComboUsageReport period={period} customRange={customRange} resetNonce={resetNonce} />,
-                    keys: <ApiKeyLimitsCard />,
-                    monitoring: <MonitoringWidgets />,
-                  }}
-                />
-              )}
-            />
-          </div>
+          <UsageStats
+            period={period}
+            setPeriod={setPeriod}
+            customRange={customRange}
+            isCustomRange={Boolean(customRange)}
+            hidePeriodSelector
+            resetNonce={resetNonce}
+            renderSections={(sections, status, connections) => (
+              <UsageWidgetLayout
+                navigation={navigation}
+                filters={filters}
+                status={status}
+                sections={{
+                  ...sections,
+                  combos: <ComboUsageReport period={period} customRange={customRange} resetNonce={resetNonce} connections={connections} hideWhenEmpty />,
+                  keys: <ApiKeyLimitsCard />,
+                  monitoring: <MonitoringWidgets />,
+                }}
+              />
+            )}
+          />
         </Suspense>
       ) : null}
       {activeTab === "logs" ? <RequestLogger resetNonce={resetNonce} /> : null}
@@ -200,7 +195,7 @@ function UsageContent() {
         }
       >
         <div className="flex flex-col gap-3 text-[13px] text-dd-muted">
-          <p>Select how far back to delete usage data. This action cannot be undone.</p>
+          <p>Choose how much usage history to delete. This is independent of the dashboard filter and cannot be undone.</p>
           {resetting ? <p role="status">Resetting usage data…</p> : null}
           {resetError ? <p role="alert">{resetError}</p> : null}
           <Select aria-label="Usage reset period" value={resetPeriod} options={RESET_PERIODS} onChange={setResetPeriod} disabled={resetting} />

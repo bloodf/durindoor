@@ -21,11 +21,11 @@ const AUTO_PING_SETTINGS_KEYS = {
 
 export default function buildConnectionSections({ autoPing, bulkUpdatingProxy, clearingCooldownId, closeBulkProxyModal, codexPlans, connectionFilter, connections, handleApplyOneToOne, handleApplySinglePool, handleAutoPingConnection, handleClearCooldown, handleDelete, handleReconnect, handleSwapPriority, handleUpdateConnectionStatus, isCompatible, isOAuth, isSelected, oneByOneResults, pageConnections, persistedTests, providerId, proxyPools, selectedConnections, setConnections, setScheduleConnection, setSelectedConnection, setSelectedConnectionIds, setShowEditModal, showBulkProxyModal, toggleSelectConnection }) {
   const connectionsList =
-  <div role="region" aria-label="Connections" tabIndex={0} className="flex min-w-0 flex-col divide-y divide-black/[0.03] dark:divide-white/[0.03] max-h-[500px] overflow-y-auto pr-1">
+  <div role="region" aria-label="Connections" tabIndex={0} className="flex min-w-0 flex-col divide-y divide-dd-border-subtle max-h-[32rem] overflow-y-auto">
       {connections.
     map((conn, index) => ({ conn, index })).filter(({ conn }) => pageConnections.includes(conn)).map(({ conn, index }) =>
     <div key={conn.id} className="flex min-w-0 items-stretch">
-            <label className="flex min-h-11 min-w-11 shrink-0 cursor-pointer items-center justify-center pl-1 sm:pl-2">
+            <label className="flex min-h-11 w-7 shrink-0 cursor-pointer items-center justify-center">
               <input
           type="checkbox"
           aria-label={`Select ${conn.name || conn.email || conn.id}`}
@@ -40,6 +40,7 @@ export default function buildConnectionSections({ autoPing, bulkUpdatingProxy, c
                 plan={codexPlans[conn.id]}
                 proxyPools={proxyPools}
                 isOAuth={isOAuth}
+                showPriority={connections.length > 1}
                 isFirst={connectionFilter.length > 0 || index === 0}
                 isLast={connectionFilter.length > 0 || index === connections.length - 1}
                 onMoveUp={() => handleSwapPriority(index, index - 1)}
@@ -62,23 +63,15 @@ export default function buildConnectionSections({ autoPing, bulkUpdatingProxy, c
                   onOpenSchedule: () => setScheduleConnection(conn),
                 } : null}
                 onUpdateProxy={async (proxyPoolId) => {
-                  try {
-                    const res = await dashboardRequest(`/api/providers/${conn.id}`, {
-                      method: "PUT",
-                      headers: { "Content-Type": "application/json" },
-                      body: JSON.stringify({ proxyPoolId: proxyPoolId || null }),
-                    });
-                    if (res.ok) {
-                      const { connection: updatedConnection } = await res.json();
-                      setConnections(prev => prev.map(c =>
-                        c.id === conn.id
-                          ? (updatedConnection || c)
-                          : c
-                      ));
-                    }
-                  } catch (error) {
-                    console.log("Error updating proxy:", error);
-                  }
+                  const res = await dashboardRequest(`/api/providers/${conn.id}`, {
+                    method: "PUT",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ proxyPoolId: proxyPoolId || null }),
+                  });
+                  if (!res.ok) throw new Error("Proxy assignment failed");
+                  const { connection } = await res.json();
+                  if (connection?.id !== conn.id) throw new Error("Proxy assignment was not confirmed");
+                  setConnections((prev) => replaceUpdatedConnections(prev, [connection]));
                 }}
                 onEdit={() => {
                   setSelectedConnection(conn);

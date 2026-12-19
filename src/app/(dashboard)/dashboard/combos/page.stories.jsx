@@ -426,6 +426,7 @@ export const RetainedError = {
   parameters: { storyFixture: { pathname: "/dashboard/combos", routes: allowListRoutes } },
   play: async () => {
     const canvas = within(document.body);
+    await userEvent.click(await canvas.findByRole("button", { name: "Details for production-fallback" }));
     await userEvent.click(await canvas.findByRole("button", { name: "Clear (unrestrict)" }));
     await expect(await canvas.findByRole("alert")).toHaveTextContent("Restriction rejected");
     await expect(canvas.getByText(/Your change is retained/)).toBeVisible();

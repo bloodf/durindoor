@@ -77,7 +77,21 @@ async function postCredentials(payload) {
   return data.connection;
 }
 
+function ClusterOptions({ onSelect }) {
+  return CLUSTERS.map((c) => (
+    <Button size="sm" key={c.id} variant="ghost" onClick={() => onSelect(c.id)} className="flex-wrap justify-between">
+      <span className="text-dd-text">{c.name}</span>
+      <span className="font-mono text-xs text-dd-muted">{c.host}</span>
+    </Button>
+  ));
+}
+
 export default function XiaomiMimoAuthModal({ isOpen, onSuccess, onClose }) {
+  // A new opening starts in detection, with no previous credentials or login UI.
+  return isOpen ? <MimoSession onSuccess={onSuccess} onClose={onClose} /> : null;
+}
+
+function MimoSession({ onSuccess, onClose }) {
   const [phase, setPhase] = useState("detecting"); // detecting | found | not-found | importing
   const [detected, setDetected] = useState(null);
   const [error, setError] = useState(null);
@@ -85,6 +99,7 @@ export default function XiaomiMimoAuthModal({ isOpen, onSuccess, onClose }) {
   const [loginBusy, setLoginBusy] = useState(false);
   const [loginPageUrl, setLoginPageUrl] = useState(null);
   const [loginError, setLoginError] = useState(null);
+  const activeRef = useRef(false);
   const pollRef = useRef(null);
 
   const stopPoll = () => {
@@ -93,21 +108,9 @@ export default function XiaomiMimoAuthModal({ isOpen, onSuccess, onClose }) {
     setLoginPageUrl(null);
   };
 
-  useEffect(() => () => stopPoll(), []);
-
-  // Detect local Desktop credentials on open; clear everything on close so a
-  // key never lingers in component state.
   useEffect(() => {
-    if (!isOpen) {
-      stopPoll();
-      setDetected(null);
-      setError(null);
-      setLoginError(null);
-      setPickCluster(false);
-      return;
-    }
+    activeRef.current = true;
     let cancelled = false;
-    setPhase("detecting");
     // A bare same-origin read with the same 5000 ms timeout signal: no JSON
     // content type, strict parsing on every status, and the parsed body of a
     // rejection is still the detection payload.
@@ -130,10 +133,14 @@ export default function XiaomiMimoAuthModal({ isOpen, onSuccess, onClose }) {
       .catch(() => !cancelled && setPhase("not-found"));
     return () => {
       cancelled = true;
+      activeRef.current = false;
+      clearInterval(pollRef.current);
+      pollRef.current = null;
     };
-  }, [isOpen]);
+  }, []);
 
   const finish = (connection) => {
+    if (!activeRef.current) return;
     onSuccess?.(connection);
     onClose();
   };
@@ -156,7 +163,7 @@ export default function XiaomiMimoAuthModal({ isOpen, onSuccess, onClose }) {
     }
   };
 
-  const pollLogin = (state, region, startedAt) => async () => {
+  const pollLogin = async (state, region, startedAt, timer) => {
     if (Date.now() - startedAt > LOGIN_TIMEOUT_MS) {
       stopPoll();
       setLoginError("Login timed out. Please retry.");
@@ -170,6 +177,7 @@ export default function XiaomiMimoAuthModal({ isOpen, onSuccess, onClose }) {
         strictJson: true,
         parseEmptyJson: true,
       }).catch(httpErrorBody);
+      if (pollRef.current !== timer) return;
       if (status.status === "pending") return;
       stopPoll();
       if (status.status !== "done") throw new Error(status.error || "Login session expired — please retry.");
@@ -181,6 +189,7 @@ export default function XiaomiMimoAuthModal({ isOpen, onSuccess, onClose }) {
         region: status.region || region,
       }));
     } catch (err) {
+      if (pollRef.current && pollRef.current !== timer) return;
       stopPoll();
       setLoginError(err.message);
     }
@@ -202,10 +211,14 @@ export default function XiaomiMimoAuthModal({ isOpen, onSuccess, onClose }) {
           // A JSON `null` error body still fails on this property read instead of gaining a default.
           throw new Error(err.body.error || "Failed to start login");
         });
+      if (!activeRef.current) return;
       if (!data.pageUrl) throw new Error(data.error || "Failed to start login");
       setLoginPageUrl(data.pageUrl);
       window.open(data.pageUrl, ...POPUP);
-      pollRef.current = setInterval(pollLogin(data.state, region, Date.now()), POLL_MS);
+      // Measure the timeout from opening the login window, independent of re-renders.
+      const startedAt = Date.now();
+      const timer = setInterval(() => pollLogin(data.state, region, startedAt, timer), POLL_MS);
+      pollRef.current = timer;
     } catch (err) {
       setLoginError(err.message);
     } finally {
@@ -214,8 +227,8 @@ export default function XiaomiMimoAuthModal({ isOpen, onSuccess, onClose }) {
   };
 
   const browserLogin = (
-    <section className="flex flex-col gap-3 rounded-dd border border-dd-border p-3">
-      <div className="flex items-center justify-between gap-2">
+    <section className="flex flex-col gap-2 border-t border-dd-border-subtle pt-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="flex items-center gap-1.5 text-[13px] font-semibold text-dd-text">
           <span aria-hidden="true" className="material-symbols-outlined text-[18px] leading-none text-dd-accent">login</span>
           Browser Login
@@ -223,23 +236,20 @@ export default function XiaomiMimoAuthModal({ isOpen, onSuccess, onClose }) {
         <span className="text-xs text-dd-muted">No Desktop required</span>
       </div>
       {loginPageUrl ? (
-        <div className="flex flex-col gap-2">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <p role="status" aria-live="polite" className="text-xs text-dd-muted">Waiting for login...</p>
           <Button variant="ghost" size="sm" onClick={() => window.open(loginPageUrl, ...POPUP)}>Reopen login window</Button>
         </div>
       ) : pickCluster ? (
-        <fieldset className="flex flex-col gap-2">
-          <legend className="mb-1 text-xs text-dd-muted">Choose the region cluster of your Xiaomi account:</legend>
-          {CLUSTERS.map((c) => (
-            <Button key={c.id} variant="secondary" onClick={() => startLogin(c.id)} className="justify-between">
-              <span>{c.name}</span>
-              <span className="font-mono text-xs text-dd-muted">{c.host}</span>
-            </Button>
-          ))}
-          <Button variant="ghost" size="sm" onClick={() => setPickCluster(false)}>Cancel</Button>
+        <fieldset className="flex min-w-0 flex-col gap-1">
+          <legend className="mb-1 text-xs text-dd-muted">Select your Xiaomi account region to sign in.</legend>
+          <ClusterOptions onSelect={startLogin} />
+          <Button size="sm" variant="ghost" className="self-start" onClick={() => setPickCluster(false)}>Back</Button>
         </fieldset>
       ) : (
-        <Button variant="secondary" loading={loginBusy} onClick={() => setPickCluster(true)}>Choose cluster & sign in</Button>
+        <Button size="sm" variant={phase === "found" && detected ? "secondary" : "primary"} className="self-start" loading={loginBusy} onClick={() => setPickCluster(true)}>
+          Choose cluster & sign in
+        </Button>
       )}
       {loginError ? <p role="alert" className="text-xs text-dd-danger">{loginError}</p> : null}
     </section>
@@ -250,7 +260,7 @@ export default function XiaomiMimoAuthModal({ isOpen, onSuccess, onClose }) {
   return (
     <Modal
       surfaceClassName="max-[480px]:max-h-[calc(100dvh-2rem)] max-[480px]:w-full max-[480px]:max-w-none border-dd-border bg-dd-surface shadow-dd-elevated [&>header]:bg-dd-surface-2"
-      open={isOpen}
+      open
       title="Connect Xiaomi MiMo"
       subtitle="Link a Xiaomi account to use its weekly MiMo quota."
       onClose={onClose}
@@ -258,38 +268,32 @@ export default function XiaomiMimoAuthModal({ isOpen, onSuccess, onClose }) {
       closeOnEscape={phase !== "importing"}
       closeOnOverlay={phase !== "importing"}
     >
-      <div className="flex flex-col gap-4">
+      <div className="flex flex-col gap-3">
         {busy ? (
-          <div role="status" aria-live="polite" className="py-8 text-center">
-            <span aria-hidden="true" className="material-symbols-outlined animate-spin text-[32px] leading-none text-dd-accent">progress_activity</span>
+          <div role="status" aria-live="polite" className="py-3 text-center">
+            <span aria-hidden="true" className="material-symbols-outlined animate-spin text-[24px] leading-none text-dd-accent">progress_activity</span>
             <p className="mt-3 text-sm text-dd-muted">{phase === "importing" ? "Connecting..." : "Reading local MiMo Desktop credentials..."}</p>
           </div>
         ) : (
           <>
             {phase === "found" && detected ? (
               <section className="flex flex-col gap-3">
-                <div className="flex gap-2 rounded-dd border border-dd-success/30 bg-dd-success/10 p-3 text-[13px] text-dd-success">
+                <div className="flex items-start gap-2 text-[13px] text-dd-success">
                   <span aria-hidden="true" className="material-symbols-outlined text-[18px] leading-none">check_circle</span>
                   <div>
                     <p className="font-medium">Xiaomi MiMo Desktop credentials found!</p>
-                    <p className="mt-0.5 text-xs opacity-80">UID: {detected.uid || "—"}</p>
+                    <p className="mt-0.5 break-all text-xs text-dd-muted">UID: {detected.uid || "—"}</p>
                   </div>
                 </div>
-                {error ? <p role="alert" className="rounded-dd border border-dd-danger/30 bg-dd-danger/10 p-3 text-[13px] text-dd-danger">{error}</p> : null}
-                <Button variant="primary" onClick={importLocal}>Connect with local credentials</Button>
+                {error ? <p role="alert" className="break-words text-[13px] text-dd-danger">{error}</p> : null}
+                <Button size="sm" variant="primary" className="self-start" onClick={importLocal}>Connect with local credentials</Button>
               </section>
             ) : (
-              <div className="flex gap-2 rounded-dd border border-dd-info/30 bg-dd-info/10 p-3 text-[13px] text-dd-info">
-                <span aria-hidden="true" className="material-symbols-outlined text-[18px] leading-none">info</span>
-                <div>
-                  <p className="font-medium">No local Desktop credentials found</p>
-                  <p className="mt-0.5 text-xs opacity-80">You can still sign in via browser — no Desktop client needed.</p>
-                </div>
-              </div>
+              <p className="text-[13px] text-dd-muted">No local Desktop credentials found</p>
             )}
             {browserLogin}
             <div className="flex justify-end">
-              <Button variant="ghost" onClick={onClose}>Cancel</Button>
+              <Button size="sm" variant="ghost" onClick={onClose}>Cancel</Button>
             </div>
           </>
         )}

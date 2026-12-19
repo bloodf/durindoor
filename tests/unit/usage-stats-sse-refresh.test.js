@@ -118,6 +118,38 @@ describe("UsageStats period SSE refresh", () => {
     expect(container.querySelector("[data-total-requests]")?.getAttribute("data-total-requests")).toBe("8");
   });
 
+  it("rejects corrupted stream updates without interrupting a valid read", async () => {
+    await act(async () => root.render(React.createElement(UsageStats, { period: "today" })));
+    await act(async () => {
+      FakeEventSource.instances[0].emit({ error: "no snapshot" });
+      FakeEventSource.instances[0].emit(fullStats(20, { activeRequests: [null] }));
+      FakeEventSource.instances[0].emit(fullStats(21, { byModel: { bad: null } }));
+    });
+    expect(statsSignal.aborted).toBe(false);
+    await act(async () => resolveRest(jsonResponse(fullStats(10))));
+    expect(container.querySelector("[data-total-requests]").dataset.totalRequests).toBe("10");
+  });
+
+  it("drops the pre-reset stream and live fields when the refreshed range arrives", async () => {
+    const props = { period: "today", isCustomRange: true, customRange: { startDate: "2026-01-01", endDate: "2026-01-10" } };
+    await act(async () => root.render(React.createElement(UsageStats, props)));
+    const old = FakeEventSource.instances[0];
+    await act(async () => {
+      old.emit(fullStats(4, { recentRequests: [{ model: "before reset" }] }));
+      resolveRest(jsonResponse(fullStats(3)));
+    });
+    expect(container.querySelector("[data-stats]").dataset.stats).toContain("before reset");
+    await act(async () => root.render(React.createElement(UsageStats, { ...props, resetNonce: 1 })));
+    expect(old.closed).toBe(true);
+    await act(async () => {
+      old.emit(fullStats(6, { recentRequests: [{ model: "late request" }] }));
+      resolveRest(jsonResponse(fullStats(0)));
+    });
+    const current = JSON.parse(container.querySelector("[data-stats]").dataset.stats);
+    expect(current.totalRequests).toBe(0);
+    expect(current.recentRequests).toEqual([]);
+  });
+
   it("preserves custom-range totals and breakdowns while applying the live SSE overlay", async () => {
     const customStats = fullStats(3, {
       totalCost: 1.25,

@@ -4,9 +4,10 @@ import React, { act } from "react";
 import { createRoot } from "react-dom/client";
 import { USAGE_PERIOD_OPTIONS } from "@/lib/usagePeriods.js";
 
+const push = vi.hoisted(() => vi.fn());
 vi.mock("next/navigation", () => ({
   useSearchParams: () => new URLSearchParams(),
-  useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
+  useRouter: () => ({ push, replace: vi.fn() }),
 }));
 // The topology is browser-only; totals, date controls and the reset dialog are real.
 vi.mock("next/dynamic", () => ({ default: () => () => null }));
@@ -40,6 +41,39 @@ beforeEach(() => {
 });
 afterEach(async () => { await act(async () => root.unmount()); host.remove(); vi.unstubAllGlobals(); });
 
+describe("usage setup", () => {
+  it("shows a setup path only on a confirmed empty first visit, then restores reports on traffic", async () => {
+    let stream;
+    vi.stubGlobal("EventSource", class {
+      constructor() { stream = this; }
+      close() {}
+    });
+    const bodies = {
+      "/api/usage/stats": stats(0, 0),
+      "/api/providers": { connections: [] },
+      "/api/provider-nodes": { nodes: [] },
+      "/api/settings": { disabledFreeProviders: [] },
+      "/api/usage/chart": [],
+      "/api/usage/combos": { rows: [], modelBreakdown: [], unattributed: { requests: 0 } },
+      "/api/keys": { keys: [] },
+      "/api/keys/usage": { usage: {} },
+      "/api/monitoring": { runtime: {}, activity: {}, health: [] },
+    };
+    const fetch = vi.fn(async (path) => response(bodies[path.split("?")[0]]));
+    vi.stubGlobal("fetch", fetch);
+    await act(async () => root.render(React.createElement(UsagePage)));
+    expect(host.querySelector('a[href="/dashboard/providers"]').textContent).toContain("Connect a provider");
+    expect(host.querySelector('a[href="/dashboard/playground"]')).toBeTruthy();
+    expect(host.querySelector('[data-widget-id="breakdown"]').hidden).toBe(true);
+    expect(host.textContent).not.toContain("No attributed combo usage");
+    expect(fetch.mock.calls.filter(([path]) => path === "/api/providers")).toHaveLength(1);
+    expect(fetch.mock.calls.every(([, init]) => !init?.method || init.method === "GET")).toBe(true);
+    await act(async () => stream.onmessage({ data: JSON.stringify(stats(1, 22)) }));
+    expect(host.querySelector('a[href="/dashboard/providers"]')).toBeNull();
+    expect(host.querySelector('[data-widget-id="breakdown"]').hidden).toBe(false);
+  });
+});
+
 describe("usage reset", () => {
   it("refetches and renders real totals after reset while preserving a selected custom range", async () => {
     let reset = false;
@@ -61,6 +95,9 @@ describe("usage reset", () => {
         "/api/provider-nodes": { nodes: [] },
         "/api/settings": { disabledFreeProviders: [] },
         "/api/usage/chart": [],
+        "/api/usage/combos": { rows: [], modelBreakdown: [] },
+        "/api/keys": { keys: [] },
+        "/api/keys/usage": { usage: {} },
         "/api/monitoring": { runtime: {}, activity: {}, health: [] },
       };
       if (!Object.hasOwn(bodies, url.pathname)) throw new Error(`Unexpected request: ${url.pathname}`);
@@ -72,7 +109,22 @@ describe("usage reset", () => {
     expect(displayedNumber(983)).toBe(true);
 
     const range = host.querySelector('[role="group"][aria-label="Date range"]');
+    expect(statsRequests[0].search).toBe("?period=today");
+    expect(button(host, "Overview")).toBeTruthy();
+    await click(button(host, "Logs"));
+    expect(push).toHaveBeenCalledWith("/dashboard/usage?tab=logs", { scroll: false });
+    await click(button(range, "24h"));
+    expect(statsRequests.at(-1).search).toBe("?period=24h");
+    const calendarButton = range.querySelector('button[aria-haspopup="dialog"]');
+    await click(calendarButton);
+    const preview = [...range.parentElement.querySelectorAll('input[type="date"]')].map((input) => input.value);
+    expect(preview[0]).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+    expect(preview[0] < preview[1]).toBe(true);
+    await click(button(range.parentElement.querySelector('[role="dialog"]'), "Apply"));
+    expect(Object.fromEntries(statsRequests.at(-1).searchParams)).toEqual({ period: "24h", startDate: preview[0], endDate: preview[1] });
+    expect(calendarButton.getAttribute("aria-pressed")).toBe("true");
     await click(button(range, USAGE_PERIOD_OPTIONS.find((option) => option.value === "7d").label));
+    expect(statsRequests.at(-1).search).toBe("?period=7d");
     const custom = range.querySelector('button[aria-haspopup="dialog"]');
     await click(custom);
     const [from, to] = range.parentElement.querySelectorAll('input[type="date"]');
@@ -143,7 +195,9 @@ describe("usage reset failure feedback", () => {
       await click(button(host, "Reset"));
       const dialog = document.body.querySelector("dialog");
       const beforeReset = statsCount;
-      await click(button(dialog, "Reset"));
+      const confirm = button(dialog, "Reset");
+      await act(async () => { confirm.click(); confirm.click(); });
+      expect(resetCount).toBe(1);
       expect(dialog.querySelector('[role="status"]').textContent).toBe("Resetting usage data…");
       expect(button(dialog, "Cancel").disabled).toBe(true);
       await act(async () => settleReset(false));

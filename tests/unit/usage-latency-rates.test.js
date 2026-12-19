@@ -2,7 +2,12 @@
 // duration and time to first token, and the dashboard reports throughput from
 // them. Rows written before timing existed carry 0, which must not be counted.
 import { describe, expect, it } from "vitest";
-import { deriveLatencyRates, formatDurationMs, formatTps } from "@/shared/utils/usageFormat.js";
+import { deriveLatencyRates, formatDurationMs, formatTps, formatUptime } from "@/shared/utils/usageFormat.js";
+
+it("uses elapsed seconds for new processes and rolls up complete minutes and hours", () => {
+  expect([0, 59.99, 60, 120, 3720, 86400].map(formatUptime)).toEqual(["0s", "59s", "1m", "2m", "1h 2m", "1d 0h"]);
+  for (const value of [null, undefined, "60", -1, NaN, Infinity]) expect(formatUptime(value)).toBe("-");
+});
 
 describe("deriveLatencyRates", () => {
   it("averages each figure over its own sample count", () => {
@@ -52,6 +57,11 @@ describe("deriveLatencyRates", () => {
 describe("timing formatters", () => {
   it("keeps the unit across the ms/s/min boundaries", () => {
     expect(formatDurationMs(842)).toBe("842 ms");
+    expect(formatDurationMs(0.02)).toBe("<1 ms");
+    expect(formatDurationMs(999.5)).toBe("1.0 s");
+    expect(formatDurationMs(59949.99)).toBe("59.9 s");
+    expect(formatDurationMs(59950)).toBe("1m 0s");
+    expect(formatDurationMs(119999)).toBe("2m 0s");
     expect(formatDurationMs(1500)).toBe("1.5 s");
     expect(formatDurationMs(125000)).toBe("2m 5s");
   });

@@ -1,30 +1,39 @@
 "use client";
 
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect } from "react";
 import Link from "next/link";
 import { getConnectionErrorDisplay, getStatusVariant as getConnectionStatusVariant } from "@/shared/utils/connectionStatus";
 import { getCodexPlanLabel } from "@/shared/utils/codexPlanLabel";
 import PropTypes from "prop-types";
 import { Badge, Button, Toggle, Tooltip } from "@/shared/components";
+import Select from "@/shared/ui/components/Select.jsx";
+import IconButton from "@/shared/ui/components/IconButton.jsx";
 import CooldownTimer from "./CooldownTimer";
 import { getEarliestActiveModelLock, hasModelLock } from "@/shared/utils/modelLockCountdown.js";
 import { buildTimelineHref } from "../../timeline/href.js";
 import { classifyProviderDiagnostic } from "./providerDiagnostics.js";
 
-export default function ConnectionRow({ connection, providerId = null, plan = null, proxyPools, isOAuth, isFirst, isLast, onMoveUp, onMoveDown, onToggleActive, onUpdateQuotaLockout, onUpdateProxy, onEdit, onDelete, onReconnect = null, onClearCooldown = null, clearingCooldown = false, oneByOneStatus = null, autoPing = null }) {
+export default function ConnectionRow({ connection, providerId = null, plan = null, proxyPools, isOAuth, isFirst, isLast, showPriority = true, onMoveUp, onMoveDown, onToggleActive, onUpdateQuotaLockout, onUpdateProxy, onEdit, onDelete, onReconnect = null, onClearCooldown = null, clearingCooldown = false, oneByOneStatus = null, autoPing = null }) {
   const [quotaInput, setQuotaInput] = useState("");
   const [quotaError, setQuotaError] = useState("");
   const [quotaSaving, setQuotaSaving] = useState(false);
   const quota = connection.quotaLockout;
-  const quotaActive = quota?.status && (quota.reactivateAt == null || !Number.isFinite(Date.parse(quota.reactivateAt)) || Date.parse(quota.reactivateAt) > Date.now());
+  const [quotaClock, setQuotaClock] = useState(() => Date.now());
+  const reactivation = Date.parse(quota?.reactivateAt);
+  const quotaActive = quota?.status && (!Number.isFinite(reactivation) || reactivation > quotaClock);
+  useEffect(() => {
+    if (!quotaActive || !Number.isFinite(reactivation)) return;
+    const delay = Math.max(0, Math.min(reactivation - Date.now(), 2147483647));
+    const timer = setTimeout(() => setQuotaClock(Date.now()), delay);
+    return () => clearTimeout(timer);
+  }, [quotaActive, quotaClock, reactivation]);
   const saveQuota = async (value) => {
     setQuotaSaving(true);
     setQuotaError("");
     try { await onUpdateQuotaLockout(value); } catch { setQuotaError("Could not update quota schedule."); } finally { setQuotaSaving(false); }
   };
-  const [showProxyDropdown, setShowProxyDropdown] = useState(false);
+  const [proxyError, setProxyError] = useState("");
   const [updatingProxy, setUpdatingProxy] = useState(false);
-  const proxyDropdownRef = useRef(null);
 
   const proxyPoolMap = new Map((proxyPools || []).map((pool) => [pool.id, pool]));
   const boundProxyPoolId = connection.providerSpecificData?.proxyPoolId || null;
@@ -36,20 +45,22 @@ export default function ConnectionRow({ connection, providerId = null, plan = nu
     : boundProxyPoolId
       ? `Pool: ${boundProxyPoolId} (inactive/missing)`
       : hasLegacyProxy
-        ? `Legacy: ${connection.providerSpecificData?.connectionProxyUrl}`
+        ? "Legacy proxy"
         : "";
   const autoPingTooltip = autoPing?.provider === "codex"
     ? "Auto-starts the next 5h Codex window after reset by sending a tiny request to an available model. Consumes a small amount of quota."
     : "When your 5h quota runs out, auto-sends a request the moment it resets so a new window starts right away.";
 
+  // The legacy URL may contain a username, password or query token. Never
+  // show the original value, even in a tooltip or when the URL is malformed.
   let maskedProxyUrl = "";
   if (boundProxyPool?.proxyUrl || connection.providerSpecificData?.connectionProxyUrl) {
     const rawProxyUrl = boundProxyPool?.proxyUrl || connection.providerSpecificData?.connectionProxyUrl;
     try {
       const parsed = new URL(rawProxyUrl);
-      maskedProxyUrl = `${parsed.protocol}//${parsed.hostname}${parsed.port ? `:${parsed.port}` : ""}`;
+      if (parsed.hostname) maskedProxyUrl = `${parsed.protocol}//${parsed.hostname}${parsed.port ? `:${parsed.port}` : ""}`;
     } catch {
-      maskedProxyUrl = rawProxyUrl;
+      maskedProxyUrl = "";
     }
   }
 
@@ -62,25 +73,15 @@ export default function ConnectionRow({ connection, providerId = null, plan = nu
     proxyBadgeVariant = "error";
   }
 
-  // Close dropdown when clicking outside
-  useEffect(() => {
-    if (!showProxyDropdown) return;
-    const handler = (e) => {
-      if (proxyDropdownRef.current && !proxyDropdownRef.current.contains(e.target)) {
-        setShowProxyDropdown(false);
-      }
-    };
-    document.addEventListener("mousedown", handler);
-    return () => document.removeEventListener("mousedown", handler);
-  }, [showProxyDropdown]);
-
   const handleSelectProxy = async (poolId) => {
     setUpdatingProxy(true);
+    setProxyError("");
     try {
       await onUpdateProxy(poolId === "__none__" ? null : poolId);
+    } catch {
+      setProxyError("Could not update the proxy. Try again.");
     } finally {
       setUpdatingProxy(false);
-      setShowProxyDropdown(false);
     }
   };
 
@@ -109,8 +110,8 @@ export default function ConnectionRow({ connection, providerId = null, plan = nu
       ? connection.displayName.trim()
       : null;
 
-  // Date.now() is impure, so the live lock is read in an effect, not during render.
-  const [modelLockUntil, setModelLockUntil] = useState(null);
+  // Read the initial deadline once, then track expiry without polling unlocked accounts.
+  const [modelLockUntil, setModelLockUntil] = useState(() => getEarliestActiveModelLock(connection));
   const isCooldown = modelLockUntil !== null;
 
   useEffect(() => {
@@ -140,9 +141,9 @@ export default function ConnectionRow({ connection, providerId = null, plan = nu
     };
   }, [rateLimitedUntil]);
 
-  // Determine effective status (override unavailable if cooldown expired)
-  const effectiveStatus = (connection.testStatus === "unavailable" && !isCooldown)
-    ? "active"  // Cooldown expired u2192 treat as active
+  // A provider can report unavailable without a lock. Only a lapsed lock clears this state.
+  const effectiveStatus = (connection.testStatus === "unavailable" && hasModelLock(connection) && !isCooldown)
+    ? "active"
     : connection.testStatus;
 
   const getStatusVariant = () => getConnectionStatusVariant(connection.isActive, effectiveStatus);
@@ -171,27 +172,14 @@ export default function ConnectionRow({ connection, providerId = null, plan = nu
   };
 
   return (
-    <div className={`group flex min-w-0 flex-col gap-3 rounded-lg p-2 transition-colors hover:bg-dd-surface-2/[0.02] dark:hover:bg-dd-surface-2/[0.02] sm:flex-row sm:items-center sm:justify-between ${connection.isActive === false ? "opacity-60" : ""}`}>
-      <div className="flex min-w-0 flex-1 items-start gap-2 sm:items-center sm:gap-3">
-        {/* Priority arrows */}
-        <div className="flex shrink-0 flex-col">
-          <button
-            aria-label={`Move ${displayName} up`}
-            onClick={onMoveUp}
-            disabled={isFirst}
-            className={`flex min-h-11 min-w-11 items-center justify-center rounded ${isFirst ? "text-dd-subtle/30 cursor-not-allowed" : "hover:bg-dd-surface-2 text-dd-muted hover:text-dd-accent"}`}
-          >
-            <span className="material-symbols-outlined text-sm">keyboard_arrow_up</span>
-          </button>
-          <button
-            aria-label={`Move ${displayName} down`}
-            onClick={onMoveDown}
-            disabled={isLast}
-            className={`flex min-h-11 min-w-11 items-center justify-center rounded ${isLast ? "text-dd-subtle/30 cursor-not-allowed" : "hover:bg-dd-surface-2 text-dd-muted hover:text-dd-accent"}`}
-          >
-            <span className="material-symbols-outlined text-sm">keyboard_arrow_down</span>
-          </button>
-        </div>
+    <div className={`flex min-w-0 flex-wrap items-center gap-2 rounded-dd px-1 py-2 hover:bg-dd-surface-2 ${connection.isActive === false ? "opacity-60" : ""}`}>
+      <div className="flex min-w-0 flex-1 basis-72 items-center gap-2">
+        {showPriority && (
+          <div className="flex shrink-0 flex-col">
+            <IconButton label={`Move ${displayName} up`} size="sm" icon="keyboard_arrow_up" onClick={onMoveUp} disabled={isFirst} />
+            <IconButton label={`Move ${displayName} down`} size="sm" icon="keyboard_arrow_down" onClick={onMoveDown} disabled={isLast} />
+          </div>
+        )}
         <span className="material-symbols-outlined shrink-0 text-base text-dd-muted">
           {authIcon}
         </span>
@@ -200,9 +188,9 @@ export default function ConnectionRow({ connection, providerId = null, plan = nu
           {secondaryDisplayName && (
             <p className="text-xs text-dd-muted truncate">{secondaryDisplayName}</p>
           )}
-          <p className="text-xs text-dd-muted">Operational status is not authentication verification.</p>
+          <span className="sr-only">Operational status is not authentication verification.</span>
           <div className="mt-1 flex min-w-0 flex-wrap items-center gap-1.5 sm:gap-2">
-            <Badge variant={getStatusVariant()} size="sm" dot>
+            <Badge variant={getStatusVariant()} size="sm" dot title="Operational status is not authentication verification.">
               {`Operational: ${connection.isActive === false ? "disabled" : (effectiveStatus || "unknown")}`}
             </Badge>
             <Badge variant="default" size="sm">
@@ -246,7 +234,7 @@ export default function ConnectionRow({ connection, providerId = null, plan = nu
               {quotaError && <span role="alert" className="text-xs text-dd-danger">{quotaError}</span>}
             </span>}
             {savedDiagnostic && <span className="max-w-full text-xs text-dd-danger" role="status">{savedDiagnostic.title}: {savedDiagnostic.guidance}{errorDisplay.time ? ` · ${errorDisplay.time}` : ""}</span>}
-            <span className="text-xs text-dd-muted">#{connection.priority}</span>
+            {connection.priority != null && <span className="text-xs text-dd-muted">#{connection.priority}</span>}
             {connection.globalPriority && (
               <span className="text-xs text-dd-muted">Auto: {connection.globalPriority}</span>
             )}
@@ -260,6 +248,7 @@ export default function ConnectionRow({ connection, providerId = null, plan = nu
               return <span className="w-full text-xs text-dd-muted" role="status">{oneByOneStatus.state === "failed" && diagnostic.safeLabel ? <><strong>failed: {diagnostic.safeLabel}.</strong> <strong>{diagnostic.title}.</strong> </> : <><strong>{diagnostic.title}.</strong> </>}{diagnostic.guidance}</span>;
             })()}
           </div>
+          {proxyError && <p role="alert" className="mt-1 text-xs text-dd-danger">{proxyError}</p>}
           {hasAnyProxy && (
             <div className="mt-1 flex items-center gap-2 flex-wrap">
               <span className="max-w-full truncate text-[11px] text-dd-muted sm:max-w-[420px]" title={proxyDisplayText}>
@@ -279,92 +268,63 @@ export default function ConnectionRow({ connection, providerId = null, plan = nu
           )}
         </div>
       </div>
-      <div className="flex w-full items-center justify-between gap-2 sm:w-auto sm:justify-end">
-        <div className="grid flex-1 grid-cols-4 gap-1 sm:flex sm:flex-none">
-          {providerId && connection.id && (
-            <Link
-              href={buildTimelineHref({ provider: providerId, connectionId: connection.id })}
-              className="flex w-full flex-col items-center rounded px-2 py-1 text-dd-muted transition-colors hover:bg-dd-surface-2/5 hover:text-dd-accent dark:hover:bg-dd-surface-2/5"
-            >
-              <span className="material-symbols-outlined text-[18px]">timeline</span>
-              <span className="text-[10px] leading-tight">View all</span>
-            </Link>
-          )}
-          {/* Proxy button with inline dropdown */}
-          {(proxyPools || []).length > 0 && (
-            <div className="relative" ref={proxyDropdownRef}>
-              <button
-                onClick={() => setShowProxyDropdown((v) => !v)}
-                className={`flex min-h-11 min-w-11 w-full flex-col items-center justify-center rounded px-2 py-1 transition-colors hover:bg-dd-surface-2/5 dark:hover:bg-dd-surface-2/5 ${hasAnyProxy ? "text-dd-accent" : "text-dd-muted hover:text-dd-accent"}`}
-                disabled={updatingProxy}
-              >
-                <span className="material-symbols-outlined text-[18px]">
-                  {updatingProxy ? "progress_activity" : "lan"}
-                </span>
-                <span className="text-[10px] leading-tight">Proxy</span>
-              </button>
-              {showProxyDropdown && (
-                <div className="absolute right-0 top-full z-50 mt-1 max-w-[78vw] min-w-[160px] rounded-lg border border-dd-border bg-dd-bg-alt py-1 shadow-lg">
-                  <button
-                    onClick={() => handleSelectProxy("__none__")}
-                    className={`w-full px-3 py-2.5 text-left text-sm hover:bg-dd-surface-2/5 dark:hover:bg-dd-surface-2/5 ${!boundProxyPoolId ? "text-dd-accent font-medium" : "text-dd-text"}`}
-                  >
-                    None
-                  </button>
-                  {(proxyPools || []).map((pool) => (
-                    <button
-                      key={pool.id}
-                      onClick={() => handleSelectProxy(pool.id)}
-                      className={`w-full px-3 py-2.5 text-left text-sm hover:bg-dd-surface-2/5 dark:hover:bg-dd-surface-2/5 ${boundProxyPoolId === pool.id ? "text-dd-accent font-medium" : "text-dd-text"}`}
-                    >
-                      {pool.name}
-                    </button>
-                  ))}
-                </div>
-              )}
-            </div>
-          )}
-          {autoPing?.onOpenSchedule && (
-            <Tooltip text={autoPing.scheduleOn
-              ? `Scheduled ping active${autoPing.scheduleSummary ? `: ${autoPing.scheduleSummary}` : ""}. Click to edit.`
-              : "Ping at fixed local times (e.g. 09:30 / 14:30 / 19:30) so the 5h windows match your working hours."}>
-              <button
-                onClick={autoPing.onOpenSchedule}
-                aria-label={`Auto-ping schedule for ${displayName}`}
-                aria-pressed={Boolean(autoPing.scheduleOn)}
-                className={`flex w-full flex-col items-center rounded px-2 py-1 transition-colors hover:bg-dd-surface-2/5 dark:hover:bg-dd-surface-2/5 ${autoPing.scheduleOn ? "text-dd-accent" : "text-dd-muted hover:text-dd-accent"}`}
-              >
-                <span className="material-symbols-outlined text-[18px]" aria-hidden="true">schedule</span>
-                <span className="text-[10px] leading-tight">Schedule</span>
-              </button>
-            </Tooltip>
-          )}
-          {autoPing && (
-            <Tooltip text={autoPingTooltip}>
-              <button
-                onClick={() => autoPing.onToggle(!autoPing.on)}
-                className={`flex w-full flex-col items-center rounded px-2 py-1 transition-colors hover:bg-dd-surface-2/5 dark:hover:bg-dd-surface-2/5 ${autoPing.on ? "text-dd-accent" : "text-dd-muted hover:text-dd-accent"}`}
-              >
-                <span className="material-symbols-outlined text-[18px]">bolt</span>
-                <span className="text-[10px] leading-tight">Auto-ping</span>
-              </button>
-            </Tooltip>
-          )}
-          {isReauthRequired && onReconnect && (
-            <button onClick={onReconnect} className="flex flex-col items-center rounded px-2 py-1 text-dd-warning hover:bg-dd-warning/10">
-              <span className="material-symbols-outlined text-[18px]">autorenew</span>
-              <span className="text-[10px] leading-tight">Reconnect</span>
+      <div className="ms-auto flex min-w-0 max-w-full flex-wrap items-center justify-end gap-1">
+        {proxyPools?.length > 0 && onUpdateProxy && (
+          <Select
+            aria-label={`Proxy for ${displayName}`}
+            title={proxyDisplayText || "Assign proxy"}
+            size="sm"
+            className="w-32 max-w-full"
+            fullWidth={false}
+            placeholder={hasLegacyProxy ? "Legacy proxy" : "Missing pool"}
+            value={boundProxyPoolId || (hasLegacyProxy ? "__legacy__" : "__none__")}
+            options={[
+              { value: "__none__", label: "No proxy" },
+              ...proxyPools.map((pool) => ({ value: pool.id, label: pool.name, disabled: pool.isActive === false })),
+            ]}
+            disabled={updatingProxy}
+            onChange={handleSelectProxy}
+          />
+        )}
+        {providerId && connection.id && (
+          <Link
+            href={buildTimelineHref({ provider: providerId, connectionId: connection.id })}
+            className="inline-flex size-dd-control-sm items-center justify-center rounded-dd text-dd-muted hover:bg-dd-surface-3 hover:text-dd-accent"
+            title={`Timeline for ${displayName}`}
+          >
+            <span className="material-symbols-outlined text-[16px]">timeline</span>
+          </Link>
+        )}
+        {autoPing?.onOpenSchedule && (
+          <Tooltip text={autoPing.scheduleOn
+            ? `Scheduled ping active${autoPing.scheduleSummary ? `: ${autoPing.scheduleSummary}` : ""}. Click to edit.`
+            : "Ping at fixed local times (e.g. 09:30 / 14:30 / 19:30) so the 5h windows match your working hours."}>
+            <IconButton size="sm" icon="schedule" label={`Auto-ping schedule for ${displayName}`} onClick={autoPing.onOpenSchedule}
+              aria-pressed={Boolean(autoPing.scheduleOn)} className={autoPing.scheduleOn ? "text-dd-accent" : ""} />
+          </Tooltip>
+        )}
+        {autoPing && (
+          <Tooltip text={autoPingTooltip}>
+            <button type="button" aria-pressed={Boolean(autoPing.on)} onClick={() => autoPing.onToggle(!autoPing.on)}
+              className={`inline-flex items-center gap-1 rounded-dd px-1.5 py-1 text-xs hover:bg-dd-surface-3 ${autoPing.on ? "text-dd-accent" : "text-dd-muted"}`}>
+              <span className="material-symbols-outlined text-[16px]" aria-hidden="true">bolt</span>
+              <span>Auto-ping</span>
             </button>
-          )}
-          <button onClick={onEdit} className="flex min-h-11 min-w-11 flex-col items-center justify-center rounded px-2 py-1 text-dd-muted hover:bg-dd-surface-2/5 hover:text-dd-accent dark:hover:bg-dd-surface-2/5">
-            <span className="material-symbols-outlined text-[18px]">edit</span>
-            <span className="text-[10px] leading-tight">Edit</span>
-          </button>
-          <button onClick={onDelete} className="flex flex-col items-center rounded px-2 py-1 text-dd-danger hover:bg-dd-danger/10">
-            <span className="material-symbols-outlined text-[18px]">delete</span>
-            <span className="text-[10px] leading-tight">Delete</span>
-          </button>
-        </div>
+          </Tooltip>
+        )}
+        {isReauthRequired && onReconnect && (
+          <Button size="sm" variant="secondary" icon="autorenew" onClick={onReconnect}>Reconnect</Button>
+        )}
+        <button type="button" onClick={onEdit} title={`Edit ${displayName}`}
+          className="inline-flex items-center gap-1 rounded-dd px-1.5 py-1 text-xs text-dd-muted hover:bg-dd-surface-3 hover:text-dd-accent">
+          <span className="material-symbols-outlined text-[16px]" aria-hidden="true">edit</span>
+          <span>Edit</span>
+        </button>
+        <button type="button" onClick={onDelete} title={`Delete ${displayName}`}
+          className="inline-flex size-dd-control-sm items-center justify-center rounded-dd text-dd-muted hover:bg-dd-danger/10 hover:text-dd-danger">
+          <span className="material-symbols-outlined text-[16px]" aria-hidden="true">delete</span>
+          <span className="sr-only">Delete</span>
+        </button>
         <Toggle
           size="sm"
           checked={connection.isActive ?? true}
@@ -408,6 +368,7 @@ ConnectionRow.propTypes = {
     isActive: PropTypes.bool,
   })),
   isOAuth: PropTypes.bool.isRequired,
+  showPriority: PropTypes.bool,
   isFirst: PropTypes.bool.isRequired,
   isLast: PropTypes.bool.isRequired,
   onMoveUp: PropTypes.func.isRequired,

@@ -207,3 +207,18 @@ describe("STT example custom catalog read", () => {
     expect(readModels).not.toHaveBeenCalled();
   });
 });
+
+it("uses a supported response format while retaining the draft for compatible models", async () => {
+  answer(TUNNEL, json(200, {}));
+  const formats = (responseFormats) => json(200, { models: [row("speech", { params: ["response_format"], responseFormats })] });
+  answer(CATALOG, formats(["json", "text"]));
+  await render();
+  expect(snippet()).toContain('response_format=json');
+  answer(CATALOG, formats(["text"]));
+  await refresh();
+  expect(snippet()).toContain('response_format=text');
+  answer(CATALOG, formats(["text", "json"]));
+  await refresh();
+  expect(snippet()).toContain('response_format=json');
+  expect(fetchMock).toHaveBeenCalledTimes(4);
+});

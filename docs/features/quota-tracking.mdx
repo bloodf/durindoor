@@ -5,7 +5,9 @@ description: Provider snapshots, preflight skip, ranking, reservations, and Clau
 
 DurinDoor stores two different kinds of numbers. Local usage (`usageHistory`) is what this install counted. Provider snapshots are what the upstream account reported. Routing reads snapshots. Invoices still come from the provider.
 
-Open **Dashboard → Quota Tracker** (`/dashboard/quota`) for remaining capacity, cooldowns, and reset hints. The same `ProviderLimits` widget also sits on **Dashboard → Usage**. Auto-ping toggles live on **Dashboard → Providers → (Claude or Codex connection)** and on that limits view.
+Open **Dashboard → Quota Tracker** (`/dashboard/quota`) for remaining capacity, cooldowns, and reset hints. Filter providers or expand an account for additional actions. The tracker remembers your automatic refresh preference in this browser and pauses updates in hidden tabs. Refreshing keeps your current page or moves to the last available page if the list shrinks. Changing the sort order returns to the first page. Auto-ping controls for Claude and Codex also appear on the connection under **Providers**.
+
+To delete a connection or reset a limit, open **More account actions** and check the account in the confirmation dialog. The dialog follows the account if rows reorder. If the account leaves the page, changes provider, or the list fails to refresh, the dialog closes without submitting. A changed reset balance or grant also requires a fresh confirmation. When a change fails, refresh the list to check its status before trying again.
 
 ## Read a quota snapshot
 

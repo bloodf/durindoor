@@ -23,10 +23,10 @@ const VARIANTS = {
     "bg-dd-danger-action text-dd-on-danger hover:bg-dd-danger-action-hover",
 };
 
-/* Content remains dense while every interactive box is at least 44px square. */
+/* Align with the field and icon controls at each device density. */
 const SIZES = {
-  md: "min-h-11 min-w-11 px-3.5 text-[13px] font-medium",
-  sm: "min-h-11 min-w-11 px-2.5 text-[13px] font-medium",
+  md: "min-h-11 min-w-11 px-3 text-[13px] font-medium",
+  sm: "min-h-11 min-w-11 dd-control-sm px-2.5 text-xs font-medium",
 };
 
 /**
@@ -34,7 +34,7 @@ const SIZES = {
  *
  * @param {object} props
  * @param {"primary"|"secondary"|"ghost"|"danger"} [props.variant] Visual style; primary uses emerald and danger is destructive only.
- * @param {"sm"|"md"} [props.size] Both sizes keep a 44px pointer target; sm only reduces horizontal padding.
+ * @param {"sm"|"md"} [props.size] Use sm for tables and secondary actions.
  * @param {string} [props.icon] Material Symbols ligature name, rendered before the label.
  * @param {string} [props.iconTrailing] Material Symbols ligature name, rendered after the label.
  * @param {boolean} [props.loading] Replaces the leading icon with a spinner and disables the button.
@@ -56,7 +56,7 @@ const Button = forwardRef(function Button({
 }, ref) {
   const leadingIcon = icon || inferredButtonIcon(children, { ...rest, iconTrailing, loading });
   const classes = [
-    "inline-flex items-center justify-center gap-2 rounded-dd outline-none transition-colors focus-visible:shadow-dd-focus disabled:opacity-50",
+    "inline-flex items-center justify-center max-w-full gap-1.5 rounded-dd [overflow-wrap:anywhere] outline-none transition-colors focus-visible:shadow-dd-focus disabled:opacity-50",
     VARIANTS[variant] ?? VARIANTS.secondary,
     SIZES[size] ?? SIZES.md,
     className,

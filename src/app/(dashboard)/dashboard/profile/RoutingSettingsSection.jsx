@@ -9,8 +9,16 @@ import Field from "@/shared/ui/components/Field.jsx";
 import Input from "@/shared/ui/components/Input.jsx";
 import Select from "@/shared/ui/components/Select.jsx";
 import Toggle from "@/shared/ui/components/Toggle.jsx";
-import { isUndefined } from "../../../../shared/utils/typeChecks.js";
+import SegmentedControl from "@/shared/ui/components/SegmentedControl.jsx";
 import { MODEL_AUTO_SYNC_INTERVALS } from "./profileHelpers.js";
+
+const ACCOUNT_STRATEGIES = [
+  { value: "fill-first", label: "Fill First" },
+  { value: "round-robin", label: "Round Robin" },
+  { value: "earliest-reset", label: "Earliest Reset" },
+  { value: "cache-affinity", label: "Cache Affinity" },
+  { value: "quota-weighted", label: "Quota Weighted" },
+];
 
 /** Routing tab: account and combo strategies, Vision Bridge, and model auto-update. */
 export default function RoutingSettingsSection({ activeTab, settings, setSettings, loading }) {
@@ -55,77 +63,119 @@ export default function RoutingSettingsSection({ activeTab, settings, setSetting
     }
   };
 
-  const updateFallbackStrategy = (strategy) => saveRoutingPreference({ fallbackStrategy: strategy });
-  const updateComboStrategy = (strategy) => saveRoutingPreference({ comboStrategy: strategy });
-
-  const updateVisionBridge = async (patch) => {
-    try {
-      const res = await requestSettings({
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(patch)
-      });
-      if (res.ok) {
-        setSettings((prev) => ({ ...prev, ...patch }));
-      }
-    } catch (err) {
-      console.error("Failed to update Vision Bridge settings:", err);
+  const busy = loading || routingSave.pending;
+  const strategy = settings.fallbackStrategy || "fill-first";
+  const comboRotate = settings.comboStrategy === "round-robin";
+  const sticky = settings.stickyRoundRobinLimit ?? 3;
+  const comboSticky = settings.comboStickyRoundRobinLimit ?? 1;
+  const accountSummary = {
+    "fill-first": "Currently using accounts in priority order (Fill First).",
+    "round-robin": sticky === 0
+      ? "Currently keeping the same account until it becomes unavailable."
+      : `Currently distributing requests with ${sticky} calls per account.`,
+    "earliest-reset": "Currently prioritizing accounts whose quota resets soonest.",
+    "cache-affinity": "Currently pinning each conversation to one account (Cache Affinity). Requests without a conversation ID use priority order.",
+    "quota-weighted": "Accounts with more remaining quota are chosen more often when quota is comparable.",
+  };
+  const editDraft = (key, value) => {
+    setRoutingDrafts((prev) => ({ ...prev, [key]: value }));
+    if (routingSave.failedPatch && Object.hasOwn(routingSave.failedPatch, key)) {
+      setRoutingSave({ pending: false, failedPatch: null });
     }
   };
 
-  const handleVisionBridgeToggle = async () => {
-    const enabling = !(settings.visionBridgeEnabled === true);
-    const target = (settings.visionBridgeModel || "").trim();
-    // Guard against a silent no-op: enabling with an empty target never reroutes
-    // (the helper passes through when visionBridgeModel is empty/invalid). Clear
-    // any in-flight draft into the committed value first so a typed-but-not-
-    // blurred target still enables.
-    const input = !isUndefined(globalThis.document) ?
-    document.getElementById("vision-bridge-model-input") :
-    null;
-    const draft = (input?.value || "").trim();
-    if (enabling && !target && !draft) return;
-    const patch = draft && draft !== target ?
-    { visionBridgeModel: draft, visionBridgeEnabled: enabling } :
-    { visionBridgeEnabled: enabling };
-    await updateVisionBridge(patch);
+  // Save only the complete number, never the prefix of a multi-digit entry.
+  const stickyInput = (key, label, current, max, hint) => {
+    const draft = routingDrafts[key];
+    const valid = draft === undefined || (/^\d+$/.test(draft) && Number(draft) >= 1 && Number(draft) <= max);
+    return (
+      <div className="max-w-xs">
+        <Input label={label} hint={hint} type="number" min="1" max={max} value={draft ?? current} disabled={busy}
+          error={valid ? undefined : `Enter a whole number between 1 and ${max}.`}
+          onChange={(event) => editDraft(key, event.target.value)}
+          onKeyDown={(event) => { if (event.key === "Enter") event.currentTarget.blur(); }}
+          onBlur={() => { if (valid && draft !== undefined && Number(draft) !== current) saveRoutingPreference({ [key]: Number(draft) }); }} />
+      </div>
+    );
   };
 
-  const updateStickyLimit = (limit) => {
-    setRoutingDrafts((prev) => ({ ...prev, stickyRoundRobinLimit: limit }));
-    setRoutingSave({ pending: false, failedPatch: null });
-    const numLimit = parseInt(limit);
-    if (isNaN(numLimit) || numLimit < 1) return;
-    return saveRoutingPreference({ stickyRoundRobinLimit: numLimit });
+  const visionTarget = routingDrafts.visionBridgeModel ?? settings.visionBridgeModel ?? "";
+  const visionChanged = visionTarget.trim() !== (settings.visionBridgeModel || "");
+  const visionEnabled = settings.visionBridgeEnabled === true;
+  const missingVisionTarget = visionEnabled && !visionTarget.trim();
+  // The target and switch are one preference. Moving between them should
+  // never race two saves, and leaving the group should apply a valid edit.
+  const saveVisionOnExit = (event) => {
+    if (event.currentTarget.contains(event.relatedTarget) || busy || missingVisionTarget) return;
+    if (visionChanged) saveRoutingPreference({ visionBridgeModel: visionTarget.trim() });
   };
-
-  const updateComboStickyLimit = (limit) => {
-    setRoutingDrafts((prev) => ({ ...prev, comboStickyRoundRobinLimit: limit }));
-    setRoutingSave({ pending: false, failedPatch: null });
-    const numLimit = parseInt(limit);
-    if (isNaN(numLimit) || numLimit < 1) return;
-    return saveRoutingPreference({ comboStickyRoundRobinLimit: numLimit });
+  const toggleVision = (enabled) => {
+    const patch = { visionBridgeEnabled: enabled };
+    if (visionChanged) patch.visionBridgeModel = visionTarget.trim();
+    saveRoutingPreference(patch);
   };
-
-  const updateModelAutoSyncInterval = async (value) => {
-    const hours = Number(value);
-    try {
-      const res = await requestSettings({
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ modelAutoSyncIntervalHours: hours }),
-      });
-      if (res.ok) setSettings((prev) => ({ ...prev, modelAutoSyncIntervalHours: hours }));
-    } catch (err) {
-      console.error("Failed to update modelAutoSyncIntervalHours:", err);
-    }
+  // Both layouts reflect the last confirmed value, including during a retry.
+  const accountControl = {
+    "aria-label": "Account selection",
+    options: ACCOUNT_STRATEGIES,
+    value: strategy,
+    size: "sm",
+    disabled: busy,
+    onChange: (value) => { if (value !== strategy) saveRoutingPreference({ fallbackStrategy: value }); },
   };
 
   return (
-      <section role="tabpanel" aria-label="Routing settings" hidden={activeTab !== "routing"} className="flex flex-col gap-5">
+    <section role="tabpanel" aria-label="Routing settings" hidden={activeTab !== "routing"} className="flex flex-col gap-4">
+      <Card padding={false}>
+        <CardHeader icon="route" title="Routing strategy" />
+        <CardContent className="space-y-3">
+          <Field group label="Account selection" className="@container min-w-0" hint={accountSummary[strategy] || `Current strategy: ${strategy}`}>
+            <div className="@min-[35rem]:hidden"><Select {...accountControl} /></div>
+            <div className="hidden @min-[35rem]:block"><SegmentedControl {...accountControl} /></div>
+          </Field>
+          {strategy === "round-robin" ? stickyInput("stickyRoundRobinLimit", "Sticky Limit", sticky, 10, "Calls per account before switching.") : null}
+          <div className="space-y-2 border-t border-dd-border-subtle pt-3">
+            <Toggle label="Combo Round Robin" checked={comboRotate} disabled={busy}
+              description={comboRotate ? `Combos rotate after ${comboSticky} ${comboSticky === 1 ? "call" : "calls"} per model.` : "Combos always start with their first model."}
+              onChange={(enabled) => saveRoutingPreference({ comboStrategy: enabled ? "round-robin" : "fallback" })} />
+            {comboRotate ? stickyInput("comboStickyRoundRobinLimit", "Combo Sticky Limit", comboSticky, 100, "Calls per combo model before switching.") : null}
+          </div>
+        </CardContent>
+      </Card>
 
-      <Card padding={false}><CardHeader icon="route" title="Routing Strategy" subtitle="Defaults used when DurinDoor selects an upstream model" /><CardContent className="flex flex-col gap-5"><Toggle label="Round Robin" description="Cycle through accounts to distribute load." checked={settings.fallbackStrategy === "round-robin"} onChange={() => updateFallbackStrategy(settings.fallbackStrategy === "round-robin" ? "fill-first" : "round-robin")} disabled={loading || routingSave.pending} />{settings.fallbackStrategy === "round-robin" ? <Input label="Sticky Limit" hint="Calls per account before switching." type="number" min="1" max="10" value={routingDrafts.stickyRoundRobinLimit ?? (settings.stickyRoundRobinLimit || 3)} onChange={(e) => updateStickyLimit(e.target.value)} disabled={loading || routingSave.pending} /> : null}<Toggle label="Earliest Reset" description="Use the account with the soonest known quota reset." checked={settings.fallbackStrategy === "earliest-reset"} onChange={() => updateFallbackStrategy(settings.fallbackStrategy === "earliest-reset" ? "fill-first" : "earliest-reset")} disabled={loading || routingSave.pending} /><Toggle label="Cache Affinity" description="Pin each conversation to one account so the provider prompt cache keeps hitting." checked={settings.fallbackStrategy === "cache-affinity"} onChange={() => updateFallbackStrategy(settings.fallbackStrategy === "cache-affinity" ? "fill-first" : "cache-affinity")} disabled={loading || routingSave.pending} /><Toggle label="Combo Round Robin" description="Cycle through providers in combos instead of always starting with first." checked={settings.comboStrategy === "round-robin"} onChange={() => updateComboStrategy(settings.comboStrategy === "round-robin" ? "fallback" : "round-robin")} disabled={loading || routingSave.pending} />{settings.comboStrategy === "round-robin" ? <Input label="Combo Sticky Limit" hint="Calls per combo model before switching." type="number" min="1" max="100" value={routingDrafts.comboStickyRoundRobinLimit ?? (settings.comboStickyRoundRobinLimit || 1)} onChange={(e) => updateComboStickyLimit(e.target.value)} disabled={loading || routingSave.pending} /> : null}{routingSave.pending ? <p role="status" className="text-xs text-dd-muted">Saving routing preference…</p> : null}{routingSave.failedPatch ? <div className="flex flex-wrap items-center gap-3"><p role="alert" className="text-xs text-dd-danger">Could not confirm the routing save. Retry to apply this preference.</p><Button variant="secondary" size="sm" onClick={() => saveRoutingPreference(routingSave.failedPatch)}>Retry routing save</Button></div> : null}<Input id="vision-bridge-model-input" label="Vision Model" hint="Target as provider/model. Empty or invalid keeps original model." placeholder="openai/gpt-4o" key={settings.visionBridgeModel || ""} defaultValue={settings.visionBridgeModel || ""} onBlur={(e) => updateVisionBridge({ visionBridgeModel: e.target.value.trim() })} disabled={loading} /><Toggle label="Vision Bridge" description="Reroute image-bearing requests on a text-only model to this vision model." checked={settings.visionBridgeEnabled === true} onChange={handleVisionBridgeToggle} disabled={loading} /><p className="border-t border-dd-border-subtle pt-4 text-xs text-dd-muted">{settings.fallbackStrategy === "round-robin" ? `Currently distributing requests with ${settings.stickyRoundRobinLimit || 3} calls per account.` : settings.fallbackStrategy === "earliest-reset" ? "Currently prioritizing accounts whose quota resets soonest." : settings.fallbackStrategy === "cache-affinity" ? "Currently pinning each conversation to one account (Cache Affinity); requests without a conversation id use priority order." : "Currently using accounts in priority order (Fill First)."}{settings.comboStrategy === "round-robin" ? ` Combos rotate after ${settings.comboStickyRoundRobinLimit || 1} calls per model.` : " Combos always start with their first model."}</p></CardContent></Card>
-      <Card padding={false}><CardHeader icon="sync" title="Model Auto-update" subtitle="Refresh provider model lists from their APIs" /><CardContent className="flex flex-col gap-3"><Field label="Update interval" hint="Providers with Auto-update models on (set on each provider page) are refreshed this often. Off stops scheduled updates; Sync now still works."><Select aria-label="Model auto-update interval" options={MODEL_AUTO_SYNC_INTERVALS} value={MODEL_AUTO_SYNC_INTERVALS.some((o) => o.value === settings.modelAutoSyncIntervalHours) ? settings.modelAutoSyncIntervalHours : 24} disabled={loading} onChange={updateModelAutoSyncInterval} /></Field></CardContent></Card>
-      </section>
+      <Card padding={false}>
+        <CardHeader icon="tune" title="Model preferences" />
+        <CardContent className="space-y-3">
+          <div className="grid gap-2 md:grid-cols-2 md:items-center md:gap-5" onBlur={saveVisionOnExit}>
+            <Toggle label="Vision Bridge" description="Route image requests on text-only models to a vision model."
+              checked={visionEnabled} onChange={toggleVision} id="vision-bridge-toggle"
+              disabled={busy || (!visionEnabled && !visionTarget.trim())} />
+            <Input id="vision-bridge-model-input" label="Vision Model" placeholder="openai/gpt-4o"
+              hint={visionTarget.trim() ? "Use provider/model. An invalid target keeps the original model." : "Enter a provider/model target to enable Vision Bridge."}
+              error={missingVisionTarget ? "Enter a vision model or turn off Vision Bridge." : undefined}
+              value={visionTarget} disabled={busy} onChange={(event) => editDraft("visionBridgeModel", event.target.value)}
+              onKeyDown={(event) => { if (event.key === "Enter") event.currentTarget.blur(); }} />
+          </div>
+          <div className="grid gap-2 border-t border-dd-border-subtle pt-3 md:grid-cols-2 md:items-center md:gap-5">
+            <div>
+              <p className="text-[13px] font-medium text-dd-text">Model Auto-update</p>
+              <p className="text-xs text-dd-muted">Refresh providers that have auto-update enabled. You can still sync manually when off.</p>
+            </div>
+            <Field label="Update interval">
+              <Select aria-label="Model auto-update interval" options={MODEL_AUTO_SYNC_INTERVALS} disabled={busy}
+                value={MODEL_AUTO_SYNC_INTERVALS.some((option) => option.value === settings.modelAutoSyncIntervalHours) ? settings.modelAutoSyncIntervalHours : 24}
+                onChange={(value) => saveRoutingPreference({ modelAutoSyncIntervalHours: Number(value) })} />
+            </Field>
+          </div>
+        </CardContent>
+      </Card>
+      {routingSave.pending ? <p role="status" className="text-xs text-dd-muted">Saving routing preference…</p> : null}
+      {routingSave.failedPatch ? (
+        <div className="flex flex-wrap items-center gap-3">
+          <p role="alert" className="text-xs text-dd-danger">Could not confirm the routing save. Retry to apply this preference.</p>
+          <Button variant="secondary" size="sm" onClick={() => saveRoutingPreference(routingSave.failedPatch)}>Retry routing save</Button>
+        </div>
+      ) : null}
+    </section>
   );
 }

@@ -42,7 +42,7 @@ it("offers Fish speech models and sends the selected catalog ID without Edge voi
   expect(request()).toContain('"model":"fish/s1"');
   const voiceId = view.getByRole("textbox", { name: "Voice ID" });
   expect(voiceId.value).toBe("");
-  fireEvent.change(voiceId, { target: { value: "reference-123" } });
+  await act(async () => fireEvent.change(voiceId, { target: { value: "reference-123" } }));
   expect(request()).toContain('"model":"fish/s1/reference-123"');
   await act(async () => view.getByRole("button", { name: "Run" }).click());
   const speechCalls = fetchMock.mock.calls.filter(([url]) => url === "/api/v1/audio/speech");

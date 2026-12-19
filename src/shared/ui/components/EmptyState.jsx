@@ -9,7 +9,7 @@
  *
  * @param {object} props
  * @param {string} props.icon Material Symbols ligature name, rendered in a
- *   `size-12 rounded-dd-lg bg-dd-surface-2 text-dd-muted` tile.
+ *   `size-9 rounded-dd-lg bg-dd-surface-2 text-dd-muted` tile.
  * @param {React.ReactNode} props.title Short headline (`text-sm font-semibold`).
  * @param {React.ReactNode} [props.message] Muted 13px explanation, max `max-w-sm`.
  * @param {{ label: React.ReactNode, icon?: string, href?: string, onClick?: () => void }} [props.action]
@@ -17,9 +17,9 @@
  */
 export default function EmptyState({ icon, title, message, action }) {
   return (
-    <div className="flex flex-col items-center gap-3 px-4 py-10 text-center">
-      <span className="flex size-12 items-center justify-center rounded-dd-lg bg-dd-surface-2 text-dd-muted">
-        <span aria-hidden="true" className="material-symbols-outlined text-[24px] leading-none">
+    <div className="flex flex-col items-center gap-2 px-4 py-6 text-center">
+      <span className="flex size-9 items-center justify-center rounded-dd-lg bg-dd-surface-2 text-dd-muted">
+        <span aria-hidden="true" className="material-symbols-outlined text-[20px] leading-none">
           {icon}
         </span>
       </span>

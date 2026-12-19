@@ -1,6 +1,3 @@
-import { LOCALE_COOKIE, normalizeLocale } from "@/i18n/config";
-import { isUndefined } from "../../../../shared/utils/typeChecks.js";
-
 export const DATA_RETENTION_PRESETS = [7, 15, 30, 60, 90];
 export const MODEL_AUTO_SYNC_INTERVALS = [
   { value: 0, label: "Off" },
@@ -26,15 +23,6 @@ export function describeRetentionRun(run) {
   const detail = Object.entries(deleted).map(([store, count]) => `${store} ${count}`).join(", ");
   const failed = run.errors ? ` Some stores failed: ${Object.keys(run.errors).join(", ")}.` : "";
   return `Last cleanup ${when}: removed ${total} records older than ${run.days} days${detail ? ` (${detail})` : ""}.${failed}`;
-}
-
-export function getLocaleFromCookie() {
-  if (isUndefined(globalThis.document)) return "en";
-  const cookie = document.cookie.
-  split(";").
-  find((c) => c.trim().startsWith(`${LOCALE_COOKIE}=`));
-  const value = cookie ? decodeURIComponent(cookie.split("=")[1]) : "en";
-  return normalizeLocale(value);
 }
 
 /** Split a comma/newline separated allowlist field into trimmed entries (#2195). */

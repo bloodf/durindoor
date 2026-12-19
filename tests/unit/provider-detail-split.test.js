@@ -4,12 +4,64 @@ import { createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 vi.mock("next/navigation", () => ({ useParams: () => ({ id: "openrouter" }), useRouter: () => ({ push: vi.fn(), back: vi.fn(), replace: vi.fn() }) }));
 vi.mock("motion/react", async (original) => ({ ...await original(), useReducedMotion: () => true }));
+import { useNotificationStore } from "../../src/store/notificationStore.js";
 import ProviderDetailPage from "../../src/app/(dashboard)/dashboard/providers/[id]/page.js";
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 let root; let host;
 afterEach(async () => { if (root) await act(async () => root.unmount()); host?.remove(); delete document.documentElement.dataset.ui; vi.unstubAllGlobals(); });
 async function flush() { for (let i = 0; i < 6; i += 1) await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); }); }
 describe("provider detail request preservation", () => {
+  it("retries unavailable connections and protects existing strategy overrides after failed settings reads or writes", async () => {
+    let state = "connections-unavailable";
+    const patches = [];
+    const saved = { openrouter: { fallbackStrategy: "cache-affinity" }, codex: { fallbackStrategy: "earliest-reset" } };
+    const response = (data, ok = true) => Promise.resolve({ ok, status: ok ? 200 : 503, json: async () => data });
+    vi.stubGlobal("fetch", vi.fn((url, options = {}) => {
+      if (url === "/api/providers") {
+        if (state === "connections-unavailable") return response({}, false);
+        return response({ connections: [{ id: "c1", provider: "openrouter", name: "work", authType: "apikey", isActive: true }] });
+      }
+      if (url === "/api/provider-nodes") return response({ nodes: [] });
+      if (url.startsWith("/api/proxy-pools")) return response({ proxyPools: [] });
+      if (url.startsWith("/api/models/")) return response({ ids: [], aliases: {}, models: [] });
+      if (url !== "/api/settings") return response({});
+      if (options.method === "PATCH") {
+        patches.push(JSON.parse(options.body));
+        return response({}, state !== "patch-failure");
+      }
+      if (state === "malformed") return response({ providerStrategies: [] });
+      return response({ providerStrategies: saved }, state !== "read-failure");
+    }));
+    host = document.createElement("div");
+    document.body.appendChild(host);
+    root = createRoot(host);
+    await act(async () => root.render(React.createElement(ProviderDetailPage)));
+    await flush();
+    const warning = [...host.querySelectorAll('[role="alert"]')].find((el) => el.textContent.includes("connections could not be loaded"));
+    expect(warning).toBeTruthy();
+    expect(host.textContent).not.toContain("No connections yet");
+    state = "loaded";
+    await act(async () => warning.querySelector("button").click());
+    await flush();
+    expect(host.querySelector('[aria-label="Disable work"]')).toBeTruthy();
+    const roundRobin = host.querySelector('[aria-label="Toggle round robin"]');
+    const affinity = host.querySelector('[aria-label="Toggle cache affinity"]');
+    const routing = roundRobin.closest("details");
+    expect(routing.open).toBe(false);
+    await act(async () => routing.querySelector("summary").click());
+    expect(affinity.getAttribute("aria-checked")).toBe("true");
+    for (const failure of ["read-failure", "malformed", "patch-failure"]) {
+      state = failure;
+      await act(async () => roundRobin.click());
+      await flush();
+      expect(affinity.getAttribute("aria-checked")).toBe("true");
+      expect(roundRobin.getAttribute("aria-checked")).toBe("false");
+      expect(useNotificationStore.getState().notifications.at(-1)?.message).toContain("last confirmed value");
+    }
+    expect(patches).toEqual([{ providerStrategies: { ...saved, openrouter: { fallbackStrategy: "round-robin", stickyRoundRobinLimit: 1 } } }]);
+    useNotificationStore.getState().clearAll();
+  });
+
   it("preserves initial reads and connection and strategy writes", async () => {
     document.documentElement.dataset.ui = "v5";
     const calls = [];

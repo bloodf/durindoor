@@ -78,6 +78,7 @@ describe("instance connection test", () => {
     await act(async () => answer(json(200, PASSED)));
     expect(button("Test").disabled).toBe(false);
     expect(result().textContent).toContain("6 tools discovered");
+    expect(result().querySelector("details").open).toBe(false);
     expect(result().textContent).toContain("Sample: fetch");
   });
 

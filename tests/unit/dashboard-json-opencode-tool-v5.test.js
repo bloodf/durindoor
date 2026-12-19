@@ -59,7 +59,7 @@ const click = async (match) => {
 const chips = () => ["a/one", "b/two words"].filter((model) => button(`Remove model ${model}`));
 const activeLine = () => text().includes("Active: a/one");
 
-async function mount(read = reply(installed)) {
+async function mount(read = reply(installed), initialStatus, keyRequired = false) {
   handlers.GET = read;
   await act(async () => root.render(React.createElement(OpenCodeToolCard, {
     tool: { name: "OpenCode", description: "cli" },
@@ -69,6 +69,8 @@ async function mount(read = reply(installed)) {
     apiKeys: [],
     activeProviders: [{ provider: "a" }],
     cloudEnabled: false,
+    keyRequired,
+    initialStatus,
   })));
   await settle();
 }
@@ -104,6 +106,30 @@ describe("status read", () => {
     expect(text()).not.toContain("Checking OpenCode CLI...");
     expect(chips()).toEqual(["a/one", "b/two words"]);
     expect(activeLine()).toBe(true);
+  });
+
+  it("keeps the chosen active model and cleared subagent across status updates", async () => {
+    const snapshot = { ...installed, config: { agent: { explorer: { model: "9router/provider/fast" } } } };
+    await mount(reply(snapshot));
+    const subagent = () => container.querySelector('[aria-label="Subagent model"]');
+    expect(subagent().value).toBe("provider/fast");
+    await click("Clear subagent model");
+    await click("Click to set as active");
+    await mount(undefined, { ...snapshot, opencode: { models: ["a/one"], activeModel: "a/one" } });
+    expect(chips()).toEqual(["a/one", "b/two words"]);
+    expect(text()).toContain("Active: b/two words");
+    expect(subagent().value).toBe("");
+    expect(reads()).toEqual([[URL_SETTINGS]]);
+    expect(fetchMock.mock.calls.filter(([url]) => url === "/api/models/alias")).toHaveLength(1);
+  });
+
+  it("keeps the picker selection local when a required key is missing", async () => {
+    await mount(reply(installed), undefined, true);
+    expect(button("Apply").disabled).toBe(true);
+    await click("Add Model");
+    await click("Close Add Model for OpenCode");
+    expect(chips()).toEqual(installed.opencode.models);
+    expect(writes()).toEqual([]);
   });
 
   it("renders the parsed payload of a rejected read", async () => {

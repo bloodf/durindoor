@@ -155,7 +155,11 @@ export const LoadErrorVisible = {
     const body = canvasElement.ownerDocument.body;
     const alert = await waitFor(() => within(body).getByRole("alert"));
     expect(alert).toHaveTextContent("db offline");
-    expect(within(body).getByLabelText("accounts/fireworks/models/deepseek-v4-flash input rate")).toBeInTheDocument();
+    fireEvent.change(within(body).getByLabelText("Filter by provider or model"), {
+      target: { value: "accounts/fireworks/models/deepseek-v4-flash" },
+    });
+    expect(within(body).getByLabelText("accounts/fireworks/models/deepseek-v4-flash input rate")).toBeDisabled();
+    expect(within(body).getByRole("button", { name: "Save changes" })).toBeDisabled();
   },
 };
 

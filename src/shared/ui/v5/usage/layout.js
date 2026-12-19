@@ -7,9 +7,9 @@ import { isBoolean, isNumber, isString } from "../../../utils/typeChecks.js";
 export const USAGE_LAYOUT_KEY = "durindoor:usage-layout:v1";
 export const USAGE_WIDGETS = Object.freeze([
   { id: "overview", title: "Usage overview", span: 12, visible: true },
-  { id: "topology", title: "Provider connections", span: 8, visible: true },
+  { id: "chart", title: "Token and cost trend", span: 8, visible: true },
   { id: "requests", title: "Recent requests and sessions", span: 4, visible: true },
-  { id: "chart", title: "Token and cost trend", span: 12, visible: true },
+  { id: "topology", title: "Provider connections", span: 12, visible: true },
   { id: "breakdown", title: "Grouped usage", span: 12, visible: true },
   { id: "combos", title: "Combo connection usage", span: 12, visible: true },
   { id: "keys", title: "API key limits", span: 12, visible: true },
@@ -52,10 +52,15 @@ export function moveUsageWidget(layout, id, targetId) {
   return next;
 }
 
-export function readUsageLayout(storage) {
+export function parseUsageLayout(raw) {
   try {
-    return normalizeUsageLayout(JSON.parse(storage?.getItem(USAGE_LAYOUT_KEY) || "null"));
+    return normalizeUsageLayout(JSON.parse(raw || "null"));
   } catch {
     return normalizeUsageLayout(null);
   }
+}
+
+export function readUsageLayout(storage) {
+  try { return parseUsageLayout(storage?.getItem(USAGE_LAYOUT_KEY)); }
+  catch { return normalizeUsageLayout(null); }
 }

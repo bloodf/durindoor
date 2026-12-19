@@ -80,7 +80,7 @@ const meta = {
 
 export default meta;
 
-/** Healthy state: emerald trigger button shows "All models operational" with `aria-expanded=false`. */
+/** An empty issue list shows "No recorded issues" with `aria-expanded=false`. */
 export const Healthy = {};
 
 /** Unhealthy state: provider/account groups explain account-wide and model-specific issues without exposing sentinels. */

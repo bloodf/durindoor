@@ -185,6 +185,18 @@ describe("TimelineSwimlane", () => {
     expect(container.textContent).toContain("codex");
   });
 
+  it("shares a lane for separated requests while keeping close requests independently selectable", () => {
+    render({ traces: [
+      trace("a", { started_at: at(1) }),
+      trace("b", { started_at: at(1) }),
+      trace("c", { started_at: at(9) }),
+    ] });
+    const [first, simultaneous, later] = bars();
+    expect(first.getAttribute("y")).toBe(later.getAttribute("y"));
+    expect(first.getAttribute("y")).not.toBe(simultaneous.getAttribute("y"));
+    expect(Number(first.getAttribute("x")) + Number(first.getAttribute("width"))).toBeLessThanOrEqual(Number(later.getAttribute("x")));
+  });
+
   it("draws the overflow lane as 'other' when more than MAX_LANES values exist", () => {
     const traces = Array.from({ length: MAX_LANES + 3 }, (_, i) => trace(`t${i}`, { provider: `p${String(i).padStart(2, "0")}`, started_at: at(1 + i / 2) }));
     render({ traces, onSelect: vi.fn() });

@@ -163,6 +163,28 @@ export default {
       supportsVision: true,
       contextLength: 1000000,
     },
+    // Fable 5.1, Opus 5.5 and Haiku 5.5 follow the OmniRoute Bedrock catalog (release/v3.8.56).
+    {
+      id: "anthropic.claude-fable-5-1",
+      name: "Claude Fable 5.1 (Bedrock)",
+      toolCalling: true,
+      supportsVision: true,
+      contextLength: 1000000,
+    },
+    {
+      id: "anthropic.claude-opus-5-5",
+      name: "Claude Opus 5.5 (Bedrock)",
+      toolCalling: true,
+      supportsVision: true,
+      contextLength: 1000000,
+    },
+    {
+      id: "anthropic.claude-haiku-5-5",
+      name: "Claude Haiku 5.5 (Bedrock)",
+      toolCalling: true,
+      supportsVision: true,
+      contextLength: 1000000,
+    },
     { id: "openai.gpt-oss-120b-1:0", name: "GPT-OSS 120B (Bedrock)" },
     // Native InvokeModel embeddings (embeddingProviders `bedrock`). Bearer API
     // key connections only; static AWS keys and profile/SSO are refused there.

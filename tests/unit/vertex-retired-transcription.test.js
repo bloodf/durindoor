@@ -190,7 +190,13 @@ describe("catalog and discovery", () => {
 
   it("keeps the vertex chat catalog and root /v1/models chat rows unchanged", async () => {
     const chat = vertexRegistry.models.filter((row) => !row.kind).map(({ id }) => id);
-    expect(chat).toEqual(["gemini-4-argon", "gemini-3.1-pro-preview", "gemini-3.1-flash-lite-preview", "gemini-3-flash-preview", "gemini-2.5-flash"]);
+    // The Dec 2026 tier-1 refresh added Helium, Hydrogen, the 3.x Flash line and 2.5 Pro/Flash-Lite;
+    // retiring transcription ids must still leave this list alone.
+    expect(chat).toEqual([
+      "gemini-4-argon", "gemini-helium", "gemini-4-hydrogen", "gemini-3.7-flash", "gemini-3.6-flash", "gemini-3.5-flash",
+      "gemini-3.5-flash-lite", "gemini-3.1-flash-lite", "gemini-3.1-pro-preview", "gemini-3.1-flash-lite-preview",
+      "gemini-3-flash-preview", "gemini-2.5-pro", "gemini-2.5-flash", "gemini-2.5-flash-lite",
+    ]);
     expect(vertexRegistry).toMatchObject({ id: "vertex", alias: "vertex", aliases: ["vx"], transport: { baseUrl: "https://aiplatform.googleapis.com", format: "vertex" } });
     const response = await rootModels(new Request("http://localhost/v1/models"));
     expect(response.status).toBe(200);

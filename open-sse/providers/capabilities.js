@@ -728,8 +728,9 @@ export const PROVIDER_CAPABILITIES = {
     "qwen/qwen3.5-122b-a10b": { vision: true, videoInput: true, reasoning: true, thinkingFormat: "openai", contextWindow: 262144, maxOutput: 65536 },
     "stepfun-ai/step-3.5-flash": { reasoning: true, thinkingFormat: "openai", contextWindow: 128000 },
     "stepfun-ai/step-3.7-flash": { reasoning: true, thinkingFormat: "openai", contextWindow: 128000 },
-    // NIM rejects the vendor-native thinking object here; the override also states vision.
-    "minimaxai/minimax-m3.1-flash": { tools: true, vision: true, reasoning: true, thinkingFormat: "openai", thinkingCanDisable: false, contextWindow: 262144, maxOutput: 131072 }
+    // NIM rejects the vendor-native thinking object here, so the wire fields are
+    // overridden; the audited row still supplies video input and the effort levels.
+    "minimaxai/minimax-m3.1-flash": { ...AUDITED_PROVIDER_CAPABILITIES.minimax["MiniMax-M3.1-Flash"], tools: true, vision: true, reasoning: true, thinkingFormat: "openai", thinkingCanDisable: false, contextWindow: 262144, maxOutput: 131072 }
   },
   // CodeBuddy.cn — authoritative per-model metadata from the gateway's model
   // config (contextWindow=maxInputTokens, maxOutput=maxOutputTokens, vision=
@@ -800,14 +801,14 @@ export const PROVIDER_CAPABILITIES = {
     // `thinking` object (400: unknown field "thinking") and wants
     // reasoning_effort, so the format here must be "openai", not "zai". #4226
     "glm-5.3-flash": { vision: true, videoInput: true, pdf: true, reasoning: true, thinkingFormat: "openai", thinkingCanDisable: false, contextWindow: 1000000, maxOutput: 131072 },
-    // Declares image and video input for this gateway id.
-    "minimax-m4": { vision: true, videoInput: true, contextWindow: 1000000, maxOutput: 262144 }
+    // Gateway id for the direct API row; keep every audited field on this route.
+    "minimax-m4": { ...MINIMAX_M4_CAPABILITIES }
   },
   ocg: { "ox-alpha-free": OX_ALPHA_CAPABILITIES },
 
-  // Declares image and video input for this gateway id.
+  // Gateway id for the direct API row; keep every audited field on this route.
   "command-code": {
-    "minimax/minimax-m4": { vision: true, videoInput: true, contextWindow: 1000000, maxOutput: 262144 }
+    "minimax/minimax-m4": { ...MINIMAX_M4_CAPABILITIES }
   },
 
   // OpenCode Zen — Big Pickle advertises reasoning in the registry but the

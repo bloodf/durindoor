@@ -101,7 +101,6 @@ export default {
     { id: "meta/muse-glimmer-30b", name: "Muse Glimmer 30B" },
     { id: "google/gemma-4-31b-it", name: "Gemma 4 31B" },
     { id: "openai/gpt-oss-20b", name: "GPT OSS 20B" },
-    { id: "moonshotai/kimi-k3.1-pro", name: "Kimi K3.1 Pro" },
     { id: "deepseek-ai/deepseek-v4-pro", name: "DeepSeek V4 Pro" },
     { id: "nvidia/nemotron-3.5-embed-8b", name: "Nemotron 3.5 Embed 8B", dimensions: 4096, params: ["input_type"], kind: "embedding" },
     { id: "nvidia/nemotron-3.5-embed-1b", name: "Nemotron 3.5 Embed 1B", dimensions: 2048, params: ["input_type"], kind: "embedding" },

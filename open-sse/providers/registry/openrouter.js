@@ -62,7 +62,6 @@ export default {
   },
   models: [
     // Current free catalog snapshot, OmniRoute #21435 (2026-11-27).
-    { id: "auto", name: "Auto (Best Available)" },
     { id: "baidu/ernie-5.5-flash-preview:free", name: "Baidu: ERNIE-5.5-Flash-Preview (free)" },
     { id: "google/gemma-4-26b-a4b-it:free", name: "Google: Gemma 4 26B A4B (free)" },
     { id: "liquid/lfm-3-1.7b:free", name: "LiquidAI: LFM3-1.7B (free)" },

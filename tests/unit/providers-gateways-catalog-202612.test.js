@@ -92,14 +92,21 @@ describe("gateway and cloud catalog refresh", () => {
   it("adds the refreshed NIM ids and the thinking override", () => {
     const list = ids("nvidia");
     for (const id of [
-      "meta/muse-glimmer-30b", "google/gemma-4-31b-it",
-      "openai/gpt-oss-20b", "moonshotai/kimi-k3.1-pro",
+      "meta/muse-glimmer-30b", "google/gemma-4-31b-it", "openai/gpt-oss-20b",
     ]) {
       expect(list, id).toContain(id);
     }
+    // A provider row replaces the family pattern instead of merging with it, so
+    // it must restate every audited field this route still supports.
     expect(getCapabilitiesForModel("nvidia", "minimaxai/minimax-m3.1-flash")).toMatchObject({
+      tools: true,
       vision: true,
+      videoInput: true,
+      reasoning: true,
       thinkingFormat: "openai",
+      thinkingCanDisable: false,
+      thinkingEfforts: ["low", "medium", "high", "xhigh", "max"],
+      thinkingType: "adaptive",
       contextWindow: 262144,
       maxOutput: 131072,
     });
@@ -129,9 +136,8 @@ describe("gateway and cloud catalog refresh", () => {
     }
   });
 
-  it("adds the router default and the speech rows", () => {
+  it("adds the routed speech rows", () => {
     const list = ids("openrouter");
-    expect(list).toContain("auto");
     const speech = TTS_MODELS_CONFIG.openrouter.models.map((model) => model.id);
     for (const id of ["elevenlabs/eleven-v4-turbo", "fish-audio/drama-3"]) {
       expect(list, id).toContain(id);
@@ -154,14 +160,20 @@ describe("gateway and cloud catalog refresh", () => {
     ]) {
       expect(zen, id).toContain(id);
     }
-    expect(getCapabilitiesForModel("opencode-go", "minimax-m4")).toMatchObject({
+    // Each gateway row replaces the family pattern instead of merging with it,
+    // so it must restate every audited field this route still supports.
+    const m4 = {
+      tools: true,
       vision: true,
       videoInput: true,
-    });
-    expect(getCapabilitiesForModel("command-code", "minimax/minimax-m4")).toMatchObject({
-      vision: true,
-      videoInput: true,
-    });
+      reasoning: true,
+      thinkingFormat: "claude-adaptive",
+      thinkingCanDisable: false,
+      contextWindow: 1000000,
+      maxOutput: 262144,
+    };
+    expect(getCapabilitiesForModel("opencode-go", "minimax-m4")).toMatchObject(m4);
+    expect(getCapabilitiesForModel("command-code", "minimax/minimax-m4")).toMatchObject(m4);
   });
 
   it("refreshes the cloud chat ids", () => {

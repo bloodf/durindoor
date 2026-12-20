@@ -101,7 +101,8 @@ describe("BulkImportGrokCliModal", () => {
       "utf8",
     );
     expect(source).toContain('import BulkImportGrokCliModal from "../BulkImportGrokCliModal"');
-    expect(source.match(/providerId === "grok-cli"/g).length).toBeGreaterThanOrEqual(3);
+    // One header button plus the modal mount; empty and filled lists share the header.
+    expect(source.match(/providerId === "grok-cli"/g).length).toBeGreaterThanOrEqual(2);
     expect(source).toContain("<BulkImportGrokCliModal");
   });
 });

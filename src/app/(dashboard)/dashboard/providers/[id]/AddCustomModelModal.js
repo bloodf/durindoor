@@ -92,7 +92,8 @@ export default function AddCustomModelModal({ isOpen, providerAlias, providerDis
     setTestStatus(null);
     setTestError("");
     setSaveError("");
-    setShowCaps(touched.size > 0);
+    // An edit opens on the capability toggles (Vision, Tools, ...), its main purpose.
+    setShowCaps(Boolean(model) || touched.size > 0);
     setShowAdvanced(Boolean(existing.thinkingFormat || existing.thinkingRange || existing.contextWindow || existing.maxOutput));
   };
 

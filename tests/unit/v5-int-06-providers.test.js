@@ -194,3 +194,23 @@ describe("providers", () => {
   });
 
 });
+
+describe("API-key card account counting", () => {
+  // openai renders in the API keys group, openrouter in the free-tier group.
+  const cases = [["openai", "OpenAI"], ["openrouter", "OpenRouter"]]
+    .flatMap(([provider, name]) => ["oauth", "access_token", "auth_token", "api_key"].map((authType) => [provider, authType, name]));
+  it.each(cases)("counts and toggles a %s %s account on its key card", async (provider, authType, name) => {
+    vi.stubGlobal("fetch", vi.fn(async (url, options) => {
+      if (options?.method) return ok({});
+      if (url === "/api/providers") return ok({ connections: [{ id: "a", provider, authType, isActive: true, testStatus: "active" }] });
+      if (url === "/api/provider-nodes") return ok({ nodes: [] });
+      return ok({});
+    }));
+    await render();
+    const toggle = host.querySelector(`[role="switch"][aria-label="Disable ${name}"]`);
+    expect(toggle).toBeTruthy();
+    expect(host.textContent).toContain("1 Connected");
+    await click(toggle);
+    expect(fetch.mock.calls.filter(([, options]) => options?.method === "PUT").map(([url]) => url)).toEqual(["/api/providers/a"]);
+  });
+});

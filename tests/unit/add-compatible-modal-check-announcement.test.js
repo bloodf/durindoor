@@ -104,7 +104,9 @@ describe.each(["openai", "anthropic"])("%s compatible Check without an API key",
     const body = JSON.parse(fetch.mock.calls[0][1].body);
     expect(body).not.toHaveProperty("apiKey");
     expect(body.baseUrl).toBeTruthy();
-    expect(dialog.textContent).toContain("Valid");
+    expect(dialog.textContent).toContain("Reachable");
+    expect(dialog.textContent).toContain("No API key was sent, so no credential was verified.");
+    expect(dialog.textContent).not.toContain("Valid");
   });
 });
 

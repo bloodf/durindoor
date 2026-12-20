@@ -25,7 +25,7 @@ import LanDiscoveryPanel from "./components/LanDiscoveryPanel";
 import ProviderCard from "./components/ProviderCard";
 import ApiKeyProviderCard from "./components/ApiKeyProviderCard";
 import ProviderTestResultsView from "./components/ProviderTestResultsView";
-import { getProviderStatus, getFreeAuthTypes, matchesProviderSearch, matchesProviderStatus, OAUTH_STATUS_AUTH_TYPES } from "./providerFilters";
+import { getProviderStatus, getFreeAuthTypes, getKeyCardAuthTypes, matchesProviderSearch, matchesProviderStatus, OAUTH_STATUS_AUTH_TYPES } from "./providerFilters";
 import { testSummaryToast } from "./testSummaryToast";
 import { resolveProviderNodeIcon } from "@/shared/utils/providerNodeIcon.js";
 
@@ -372,9 +372,9 @@ export default function ProvidersPage() {
       !info.hidden &&
       matchSearch(info.name, key) &&
       (info.serviceKinds ?? ["llm"]).includes("llm") &&
-      matchStatus(key, info.authType ?? "apikey", info.noAuth)
+      matchStatus(key, getKeyCardAuthTypes(info.authType ?? "apikey"), info.noAuth)
     ),
-    "apikey"
+    getKeyCardAuthTypes("apikey")
   ).sort(([, a], [, b]) => (b.noAuth ? 1 : 0) - (a.noAuth ? 1 : 0));
   // Web Cookie Providers: filter with search and sort by priority
   const webCookieEntries = sortByPriority(
@@ -393,18 +393,19 @@ export default function ProvidersPage() {
   // Genuine free no-auth CLOUD providers live in the free/freeTier categories,
   // which keep their own noAuth-active behavior above.
   const browserEntries = Object.entries(APIKEY_PROVIDERS).filter(([key, info]) => key === "adobe-firefly-web" && matchSearch(info.name, key) && matchStatus(key, "none"));
+  const keyAuthTypes = getKeyCardAuthTypes("apikey");
   const apikeyEntries = Object.entries(APIKEY_PROVIDERS).
   filter(
     ([key, info]) =>
     !info.hidden && key !== "adobe-firefly-web" && (
     (info.serviceKinds ?? ["llm"]).includes("llm") ||
-    getProviderStats(key, "apikey").total > 0) &&
+    getProviderStats(key, keyAuthTypes).total > 0) &&
     matchSearch(info.name, key) &&
-    matchStatus(key, "apikey")
+    matchStatus(key, keyAuthTypes)
   ).
   sort(([ka, a], [kb, b]) => {
-    const ca = getProviderStats(ka, "apikey").total > 0 ? 0 : 1;
-    const cb = getProviderStats(kb, "apikey").total > 0 ? 0 : 1;
+    const ca = getProviderStats(ka, keyAuthTypes).total > 0 ? 0 : 1;
+    const cb = getProviderStats(kb, keyAuthTypes).total > 0 ? 0 : 1;
     if (ca !== cb) return ca - cb;
     return (a.name || "").localeCompare(b.name || "");
   });
@@ -428,7 +429,7 @@ export default function ProvidersPage() {
     ? BATCH_ACTIONS.filter(([mode]) => connections.some((row) => row.isActive && batchMode(row) === mode))
     : [];
   const renderKeyCard = (key, info, authType = "apikey") => {
-    const scope = authType === "compatible" ? "apikey" : authType;
+    const scope = authType === "compatible" ? "apikey" : getKeyCardAuthTypes(authType);
     return (
       <ApiKeyProviderCard
         key={key}

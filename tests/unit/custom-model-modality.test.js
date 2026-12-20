@@ -121,3 +121,12 @@ describe("custom model type", () => {
     expect(save).toHaveBeenCalledWith({ id: "speech-model", type: "stt", capabilities: undefined });
   });
 });
+
+describe("capability controls on edit", () => {
+  it("shows the toggles for a row with no stored override, but keeps them collapsed when adding", async () => {
+    await renderModel();
+    expect(findButton("Vision")).toBeUndefined();
+    await renderModel({ initialModel: { id: "catalog-row", capabilities: {} } });
+    expect(findButton("Vision").getAttribute("aria-pressed")).toBe("false");
+  });
+});

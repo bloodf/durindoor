@@ -7,7 +7,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 vi.mock("@/shared/constants/providers", async (importOriginal) => {
   const actual = await importOriginal();
   const providers = {
-    fixture: { name: "Fixture", serviceKinds: ["llm", "video", "music"] },
+    fixture: { name: "Fixture", serviceKinds: ["llm", "video", "music", "systemone"] },
     passthrough: { name: "Passthrough", passthroughModels: true, serviceKinds: ["llm", "video", "music"] },
   };
   return {
@@ -110,5 +110,50 @@ describe("media picker hide-paid catalog fetch (#1136)", () => {
       expect(container.textContent).not.toContain("Paid music choice");
     }
     expect(fetchMock).not.toHaveBeenCalledWith("/api/v1/models", expect.anything());
+  });
+});
+
+describe("custom models in typed pickers", () => {
+  let root;
+  let container;
+
+  afterEach(() => {
+    if (root) act(() => root.unmount());
+    container?.remove();
+    vi.unstubAllGlobals();
+  });
+
+  const custom = (id, type, name) => ({ providerAlias: "fixture", id, type, name });
+  const customModels = [
+    custom("chat-model", "llm", "Registered chat"),
+    custom("chat-model", "video", "Registered video twin"),
+    custom("own-clip", "video", "Registered clip"),
+    custom("judge", "systemone", "Registered judge"),
+  ];
+
+  it.each([
+    ["video", ["Video choice", "Registered video twin", "Registered clip"], ["Chat choice", "Registered chat", "Registered judge", "alias-clip"]],
+    ["systemone", ["Registered judge"], ["Chat choice", "Registered chat", "Registered clip", "alias-clip"]],
+  ])("lists the %s registrations even when a chat row shares the ID", async (kind, shown, hidden) => {
+    vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+    const bodies = {
+      "/api/settings": {},
+      "/api/provider-nodes": { nodes: [] },
+      "/api/models/custom": { models: customModels },
+      "/api/models/disabled": { disabled: {} },
+      "/api/models/auto-sync": { providers: {} },
+    };
+    vi.stubGlobal("fetch", vi.fn(async (url) => ({ ok: true, json: async () => bodies[url] || {} })));
+    container = document.createElement("div");
+    document.body.appendChild(container);
+    root = createRoot(container);
+    await act(async () => root.render(React.createElement(ModelSelectModal, {
+      isOpen: true, onClose: () => {}, onSelect: () => {}, kindFilter: kind,
+      activeProviders: [{ provider: "fixture", isActive: true }],
+      modelAliases: { "alias-clip": "fixture/alias-clip" },
+    })));
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
+    for (const name of shown) expect(container.textContent).toContain(name);
+    for (const name of hidden) expect(container.textContent).not.toContain(name);
   });
 });

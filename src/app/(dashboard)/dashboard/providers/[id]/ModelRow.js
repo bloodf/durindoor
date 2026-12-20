@@ -50,7 +50,11 @@ export default function ModelRow({
 
   return (
     <div className={`flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 rounded-dd border bg-dd-surface px-2 py-1.5 transition-colors hover:bg-dd-surface-2 ${token.border}`}>
-      {onSelect && <input type="checkbox" aria-label={`Select ${fullModel}`} checked={selected} onChange={onSelect} />}
+      {onSelect && (
+        <label className="inline-flex size-dd-control-sm shrink-0 items-center justify-center rounded">
+          <input type="checkbox" aria-label={`Select ${fullModel}`} checked={selected} onChange={onSelect} className="size-4" />
+        </label>
+      )}
       <span aria-hidden="true" className={`material-symbols-outlined shrink-0 text-[17px] leading-none ${token.iconClass}`}>
         {token.icon}
       </span>
@@ -80,7 +84,7 @@ export default function ModelRow({
           </div>
         </details>
       </div>
-      <div className="ms-auto flex items-center">
+      <div className="ms-auto flex shrink-0 items-center">
         {onTest && (
           <IconButton
             label={isTesting ? "Testing model" : "Test model"}

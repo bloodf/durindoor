@@ -72,8 +72,8 @@ export default function useConnectionLoading({ autoPingQueue, confirmedSettings,
       setPersistedTests(loadProviderTestResults(filtered.map((conn) => conn.id)));
       // Prune selection with the authoritative response, in the same batch.
       setSelectedConnectionIds((prev) => prev.filter((id) => filtered.some((conn) => conn.id === id)));
-      // Names collide only with API-key accounts on this provider.
-      setProviderApiKeyConnectionNames(apiKeyConnectionNames(filtered));
+      // The add dialog must not suggest a name another pasted credential already uses.
+      setProviderApiKeyConnectionNames(apiKeyConnectionNames(filtered, ["apikey", "auth_token", "cookie"]));
       if (providerId === "codex" && filtered.length > 0) {
         void readCodexPlans(filtered).then((plans) => {
           if (isCurrentRequest()) setCodexPlans(plans);

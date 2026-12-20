@@ -5,7 +5,7 @@ import PropTypes from "prop-types";
 import api from "@/shared/utils/api";
 import { isString } from "@/shared/utils/typeChecks.js";
 import IconButton from "@/shared/ui/components/IconButton.jsx";
-import { Button, ConfirmModal } from "@/shared/components";
+import { Button, CapacityBadges, ConfirmModal } from "@/shared/components";
 import { getProviderCustomModelRows } from "@/shared/utils/providerCustomModels";
 import { filterModelsForImport } from "@/shared/utils/modelImportFilter";
 import { importCompatibleModels } from "@/shared/utils/compatibleModelImport";
@@ -13,7 +13,7 @@ import { useMultiSelect } from "@/shared/hooks/useMultiSelect";
 import { probeOutcome } from "@/lib/providers/conversationProbe.js";
 import InferenceStatus from "./InferenceStatus.jsx";
 
-function CompatibleModelRow({ modelId, fullModel, copied, onCopy, onDeleteAlias, onEdit, onTest, testStatus, deleteStatus, isTesting, checkbox }) {
+function CompatibleModelRow({ modelId, fullModel, capabilities, copied, onCopy, onDeleteAlias, onEdit, onTest, testStatus, testError, deleteStatus, isTesting, checkbox }) {
   const borderColor = deleteStatus === "deleting"
     ? "border-dd-warning/40"
     : testStatus === "ok"
@@ -41,7 +41,13 @@ function CompatibleModelRow({ modelId, fullModel, copied, onCopy, onDeleteAlias,
       {/* Truncate only the displayed ID. The title and copy action keep the full provider prefix. */}
       <div className="flex min-w-0 flex-1 basis-36 flex-col">
         <code className="min-w-0 truncate font-mono text-xs text-dd-text" title={fullModel}>{fullModel}</code>
-        <InferenceStatus status={testStatus} testing={isTesting} />
+        <div className="flex min-w-0 flex-wrap items-center gap-x-2">
+          <InferenceStatus status={testStatus} testing={isTesting} />
+          <CapacityBadges caps={capabilities} colorOverride="text-dd-subtle" size={12} />
+        </div>
+        {testStatus === "error" && !isTesting && testError ? (
+          <p role="status" className="break-words text-xs text-dd-danger">{testError}</p>
+        ) : null}
       </div>
       <div className="ms-auto flex shrink-0 items-center">
         {onTest && (
@@ -68,6 +74,8 @@ export default function CompatibleModelsSection({ providerStorageAlias, provider
   const [importFilter, setImportFilter] = useState("all");
   const [testingModelIds, setTestingModelIds] = useState(() => new Set());
   const [modelTestResults, setModelTestResults] = useState({});
+  // Failure text per model; only shown while that model's result is "error".
+  const [modelTestErrors, setModelTestErrors] = useState({});
   const [confirmState, setConfirmState] = useState(null);
   const [bulkTesting, setBulkTesting] = useState(false);
   const [bulkDeleting, setBulkDeleting] = useState(false);
@@ -91,8 +99,10 @@ export default function CompatibleModelsSection({ providerStorageAlias, provider
         });
       const outcome = probeOutcome(data);
       setModelTestResults((prev) => ({ ...prev, [modelId]: outcome }));
-    } catch {
+      setModelTestErrors((prev) => ({ ...prev, [modelId]: data.error }));
+    } catch (error) {
       setModelTestResults((prev) => ({ ...prev, [modelId]: "error" }));
+      setModelTestErrors((prev) => ({ ...prev, [modelId]: error?.body?.error || error?.message }));
     } finally {
       setTestingModelIds((prev) => { const next = new Set(prev); next.delete(modelId); return next; });
     }
@@ -271,6 +281,7 @@ export default function CompatibleModelsSection({ providerStorageAlias, provider
           if (modelId === undefined) return;
           const status = probeOutcome(result);
           setModelTestResults(prev => ({ ...prev, [modelId]: status }));
+          setModelTestErrors(prev => ({ ...prev, [modelId]: result.error }));
         } else if (result.error) {
           setFeedback({ error: true, message: "The model test did not finish. Retry any untested models." });
         }
@@ -460,21 +471,23 @@ export default function CompatibleModelsSection({ providerStorageAlias, provider
 
           {!visibleModels.length && <p className="text-xs text-dd-muted">No matching models.</p>}
           <div className="grid min-w-0 grid-cols-[repeat(auto-fill,minmax(min(100%,27rem),1fr))] gap-2">
-            {visibleModels.map(({ id, alias, source }) => (
+            {visibleModels.map(({ id, alias, source, capabilities }) => (
               <CompatibleModelRow
                 key={`${source}-${providerStorageAlias}/${id}`}
                 modelId={id}
                 fullModel={`${providerDisplayAlias}/${id}`}
+                capabilities={capabilities}
                 copied={copied}
                 onCopy={onCopy}
                 onDeleteAlias={() => source === "custom" ? onDeleteCustomModel(id) : onDeleteAlias(alias)}
-                onEdit={source === "custom" && onEditCustomModel ? () => onEditCustomModel(id) : undefined}
+                onEdit={onEditCustomModel ? () => onEditCustomModel(id) : undefined}
                 onTest={canImport ? () => handleTestModel(id) : undefined}
                 testStatus={modelTestResults[id]}
+                testError={modelTestErrors[id]}
                 deleteStatus={deleteStatus[id]}
                 isTesting={testingModelIds.has(id)}
                 checkbox={
-                  <label className="inline-flex shrink-0 items-center justify-center rounded">
+                  <label className="inline-flex size-dd-control-sm shrink-0 items-center justify-center rounded">
                     <input
                       type="checkbox"
                       aria-label={`Select ${id}`}

@@ -54,6 +54,8 @@ export const TTS_MODELS_CONFIG = {
       { id: "openai/gpt-4o-mini-tts", name: "GPT-4o Mini TTS", type: "tts" },
       { id: "openai/tts-1-hd",        name: "TTS-1 HD",        type: "tts" },
       { id: "openai/tts-1",           name: "TTS-1",           type: "tts" },
+      { id: "elevenlabs/eleven-v4-turbo", name: "Eleven v4 Turbo (via OpenRouter)", type: "tts" },
+      { id: "fish-audio/drama-3",         name: "Fish Audio Drama 3 (via OpenRouter)", type: "tts" },
     ],
     voices: {
       "openai/gpt-4o-mini-tts": VOICES_FULL,

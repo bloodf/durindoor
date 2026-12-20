@@ -26,6 +26,8 @@ export default {
   models: [
     { id: "sonar-pro", name: "Sonar Pro" },
     { id: "sonar", name: "Sonar" },
+    { id: "sonar-deep-research", name: "Sonar Deep Research" },
+    { id: "sonar-reasoning-pro", name: "Sonar Reasoning Pro" },
   ],
   serviceKinds: ["llm","webSearch"],
   searchConfig: {

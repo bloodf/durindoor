@@ -28,5 +28,6 @@ export default {
     { id: "qwen-3-235b-a22b-instruct-2507", name: "Qwen3 235B A22B" },
     { id: "qwen-3-32b", name: "Qwen3 32B" },
     { id: "qwen-3.8-27b", name: "Qwen 3.8 27B", contextLength: 65536, maxOutputTokens: 32768, supportsVision: true, toolCalling: true },
+    { id: "gemma-4-31b", name: "Gemma 4 31B" },
   ],
 };

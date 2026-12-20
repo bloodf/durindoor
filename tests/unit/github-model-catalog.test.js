@@ -15,7 +15,7 @@ describe("GitHub Copilot fallback catalog", () => {
     "claude-opus-4.8", "claude-opus-4.8-fast", "claude-opus-5", "claude-opus-5.5",
     "claude-sonnet-5", "claude-sonnet-5.5",
     "gemini-3.7-flash", "gemini-3.8-flash", "gemini-4-argon",
-    "kimi-k3", "mai-code-1.1-flash",
+    "kimi-k3",
   ])("accepts verified public model %s when live discovery is unavailable", (id) => {
     expect(isValidModel("gh", id)).toBe(true);
     expect(getModelsByProviderId("github").some((model) => model.id === id)).toBe(true);

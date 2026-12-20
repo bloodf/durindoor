@@ -27,6 +27,8 @@ export default {
     { id: "llama-3.3-70b-versatile", name: "Llama 3.3 70B Versatile", contextLength: 131072, maxOutputTokens: 32768 },
     { id: "minimaxai/minimax-m2.7", name: "MiniMax M2.7", contextLength: 196608, maxOutputTokens: 131072 },
     { id: "qwen/qwen3.8-27b", name: "Qwen3.8 27B", contextLength: 131072, maxOutputTokens: 16384 },
+    { id: "meta-llama/llama-4-maverick-17b-128e-instruct", name: "Llama 4 Maverick" },
+    { id: "qwen/qwen3-32b", name: "Qwen3 32B" },
     { id: "groq/compound", name: "Compound" },
     { id: "groq/compound-mini", name: "Compound Mini" },
     { id: "allam-2-7b", name: "Allam 2 7B" },

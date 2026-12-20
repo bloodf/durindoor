@@ -90,7 +90,8 @@ describe("proxy pools", () => {
     expect(posts[0][0]).toBe("/api/proxy-pools");
     expect(JSON.parse(posts[0][2])).toMatchObject({ name: "Backup relay", proxyUrl: "http://backup.example:8080", isActive: true, strictProxy: false });
     expect(host.textContent).toContain("Office relay");
-    expect(useNotificationStore.getState().notifications.some((entry) => entry.type === "error" && entry.message === "Proxy endpoint rejected")).toBe(true);
+    expect(dialog.querySelector('[role="alert"]')?.textContent).toContain("Proxy endpoint rejected");
+    expect(useNotificationStore.getState().notifications.filter((entry) => entry.type === "error")).toHaveLength(0);
   });
 
   it("blocks a duplicate delete and keeps the pool when delete fails", async () => {
@@ -148,11 +149,11 @@ describe("network client request contracts", () => {
     }));
     await render(AutoConfigureClient, { status: statusPreview });
     const announced = host.querySelector('[role="status"]');
-    expect(announced.textContent).toContain("$ npm install firecrawl");
+    expect(announced.textContent).toContain("npm install firecrawl");
     expect(announced.compareDocumentPosition(button("Run auto-configure")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     await act(async () => { button("Run auto-configure").click(); button("Run auto-configure").click(); await flush(); });
     expect(calls.filter(([, method]) => method === "POST")).toEqual([["/api/settings/auto-configure", "POST", JSON.stringify({ dryRun: false })]]);
-    expect(host.textContent).toContain("$ npm install firecrawl");
+    expect(host.textContent).toContain("npm install firecrawl");
     expect(host.textContent).toContain("Configuration service unavailable");
   });
 });

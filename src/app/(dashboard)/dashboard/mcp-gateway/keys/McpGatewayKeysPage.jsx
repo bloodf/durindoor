@@ -14,7 +14,7 @@
  * copies of the same page.
  */
 
-import { useState, useRef } from "react";
+import { useState, useRef, useEffect } from "react";
 import Link from "next/link";
 import api from "@/shared/utils/api.js";
 import Button from "@/shared/ui/components/Button.jsx";
@@ -37,7 +37,20 @@ export default function McpGatewayKeysPage() {
   const [createdKey, setCreatedKey] = useState(null);
   const [confirmDelete, setConfirmDelete] = useState(null);
   const [keyPromptOpen, setKeyPromptOpen] = useState(false);
-  const { copied, copy } = useCopyToClipboard(2000);
+  const { copied, copy, beginCopy, cancelCopy } = useCopyToClipboard(2000);
+  // Failures that carry no HTTP answer (a dropped connection, a null body) have
+  // nothing to notify with, so they show inline instead. Delete is guarded by
+  // a synchronous ref: a second click or a dismissal must not land while the
+  // first write is still in flight.
+  const mounted = useRef(true);
+  const deleting = useRef(false);
+  const [revealFailedId, setRevealFailedId] = useState(null);
+  const [deletePending, setDeletePending] = useState(false);
+  const [deleteFailed, setDeleteFailed] = useState(false);
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
 
   async function createKey(name = null) {
     if (creating.current) return;
@@ -59,19 +72,71 @@ export default function McpGatewayKeysPage() {
     } finally { creating.current = false; }
   }
 
-  async function revealAndCopyKey(id) {
+  /**
+   * Reveal a key and copy it. The click is an intent that stays valid only until
+   * the answer is applied: unmounting, a newer reveal or explicit copy (the
+   * created-key dialog included), or a confirmed delete of this key makes its
+   * secret or error, transport failures included, ignored. Its write goes through
+   * the intent, so a delete that lands while the browser is still deciding
+   * withholds the fallback.
+   */
+  async function revealAndCopyKey(id, intent) {
+    const stale = () => !intent.isCurrent();
     // Bare GET (no Content-Type). A malformed body, or an empty 204/205 one,
     // reads as `{}` and so as "reveal failed"; JSON null still fails on `body.key`.
     let body;
     try {
       body = await api.get(`/api/mcp-gateway/keys/${id}/reveal`, { defaultHeaders: false, parseEmptyJson: true, jsonParseFallback: {} });
     } catch (caught) {
+      if (stale()) return;
       // Transport failures propagate; only an HTTP rejection carries a body to report.
       if (caught?.status === undefined) throw caught;
       notify({ type: "error", message: caught.body.error ?? "reveal failed" }); return;
     }
+    if (stale()) return;
     if (!body.key) { notify({ type: "error", message: body.error ?? "reveal failed" }); return; }
-    copy(body.key, `reveal_${id}`);
+    intent.copy(body.key, `reveal_${id}`);
+  }
+  /**
+   * The row click. Hands back the original reveal promise so a caller that awaits
+   * it still sees the raw rejection, and observes that same promise so a real
+   * click, which awaits nothing, neither leaves it unhandled nor ends silently:
+   * a current failure shows a fixed alert in that key's row, never the error or the key.
+   * A refusal already notified resolves and gets no second message.
+   */
+  function onReveal(id) {
+    const intent = beginCopy(id);
+    setRevealFailedId(null);
+    const result = revealAndCopyKey(id, intent);
+    result.catch(() => { if (mounted.current && intent.isCurrent()) setRevealFailedId(id); });
+    return result;
+  }
+  /**
+   * The confirm click. The synchronous guard rejects a second click before React
+   * re-renders; `pending` then locks the dialog. The original promise comes back
+   * for any awaiter, and a failure with no HTTP answer re-enables the retry with
+   * an inline alert instead of an invented notification.
+   */
+  function onConfirmDelete() {
+    if (deleting.current || confirmDelete?.kind !== "key") return undefined;
+    deleting.current = true;
+    setDeletePending(true);
+    setDeleteFailed(false);
+    setRevealFailedId(null);
+    const result = deleteKey(confirmDelete.id);
+    const settle = (failed) => {
+      deleting.current = false;
+      if (!mounted.current) return;
+      setDeletePending(false);
+      setDeleteFailed(failed);
+    };
+    result.then(() => settle(false), () => settle(true));
+    return result;
+  }
+  function onCancelDelete() {
+    if (deleting.current) return;
+    setConfirmDelete(null);
+    setDeleteFailed(false);
   }
   /**
    * Delete and grant saves read the body only on a refusal, and they read it
@@ -95,6 +160,7 @@ export default function McpGatewayKeysPage() {
       if (caught?.status === undefined) throw caught;
       notify({ type: "error", message: caught.body.error ?? "delete failed" }); return;
     }
+    cancelCopy(id);
     notify({ type: "success", message: "Key deleted" }); setConfirmDelete(null); setEditingKey(null); await reload();
   }
   async function saveGrants(keyId, instanceIds) {
@@ -115,12 +181,12 @@ export default function McpGatewayKeysPage() {
     loadInstances();
   }
 
-  return <main className="mx-auto flex w-full max-w-7xl flex-col gap-6 text-[13px]">
-    <PageHeader className="pe-1" icon="vpn_key" title="Gateway Keys" subtitle="API keys harnesses use to talk to this gateway. Each key reaches only the instances it is granted." actions={<><Link href="/dashboard/mcp-gateway" className="inline-flex min-h-11 min-w-11 items-center justify-center gap-1.5 rounded-dd border border-dd-border bg-dd-surface-2 px-3.5 text-[13px] font-medium text-dd-text outline-none transition-colors hover:bg-dd-surface-3 focus-visible:shadow-dd-focus"><span aria-hidden="true" className="material-symbols-outlined text-base">hub</span>Instances</Link><Button variant="primary" icon="vpn_key" onClick={() => setKeyPromptOpen(true)}>New key</Button></>} />
-    <KeysPanel keys={keys} loading={loading} error={error} onRetry={reload} copied={copied} onCreate={() => setKeyPromptOpen(true)} onEdit={openGrants} onReveal={revealAndCopyKey} onDelete={(id) => setConfirmDelete({ kind: "key", id })} />
+  return <main className="mx-auto flex w-full max-w-7xl min-w-0 flex-col gap-3 text-[13px]">
+    <PageHeader className="pe-1" icon="vpn_key" title="Gateway Keys" subtitle="Each key can reach only its granted instances." actions={<><Link href="/dashboard/mcp-gateway" className="inline-flex min-h-dd-control-sm min-w-dd-control-sm items-center justify-center gap-1.5 rounded-dd border border-dd-border bg-dd-surface-2 px-3 text-[13px] font-medium text-dd-text outline-none transition-colors hover:bg-dd-surface-3 focus-visible:shadow-dd-focus"><span aria-hidden="true" className="material-symbols-outlined text-base">hub</span>Instances</Link><Button size="sm" variant="primary" icon="vpn_key" onClick={() => setKeyPromptOpen(true)}>New key</Button></>} />
+    <KeysPanel keys={keys} loading={loading} error={error} onRetry={reload} copied={copied} revealFailedId={revealFailedId} onEdit={openGrants} onReveal={onReveal} onDelete={(id) => { setDeleteFailed(false); setConfirmDelete({ kind: "key", id }); }} />
     {keyPromptOpen ? <NewKeyDialog onClose={() => setKeyPromptOpen(false)} onCreate={createKey} /> : null}
     {editingKey ? <GrantsModal keyId={editingKey} allInstances={instances} instancesLoading={instancesLoading} instancesError={instancesError} onRetryInstances={loadInstances} onClose={() => setEditingKey(null)} onSave={saveGrants} /> : null}
     {createdKey ? <CreatedKeyDialog createdKey={createdKey} copied={copied} copy={copy} onClose={() => setCreatedKey(null)} /> : null}
-    <ConfirmDialog open={confirmDelete?.kind === "key"} title="Delete gateway key?" message="Any harness using this key will lose access immediately." confirmLabel="Delete key" onConfirm={() => deleteKey(confirmDelete.id)} onCancel={() => setConfirmDelete(null)} />
+    <ConfirmDialog open={confirmDelete?.kind === "key"} title="Delete gateway key?" message={<><p>Any harness using this key will lose access immediately.</p>{deleteFailed ? <p role="alert" className="mt-2 text-dd-danger">Couldn’t delete the key. Check the connection and try again.</p> : null}</>} confirmLabel="Delete key" pending={deletePending} onConfirm={onConfirmDelete} onCancel={onCancelDelete} />
   </main>;
 }

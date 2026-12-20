@@ -3,7 +3,7 @@
 import { requestSettings } from "@/store/settingsStore";
 import api from "@/shared/utils/api";
 
-import { useState, useEffect, useMemo, useCallback, useRef } from "react";
+import { useState, useEffect, useEffectEvent, useMemo, useCallback, useRef } from "react";
 import { useSearchParams, useRouter } from "next/navigation";
 import { USAGE_PERIOD_OPTIONS } from "@/lib/usagePeriods.js";
 import { createLatestRequestGuard, mergeUsageResponse } from "@/shared/utils/requestFreshness";
@@ -12,6 +12,7 @@ import { buildUsageProviders } from "@/shared/utils/usageProviders";
 import { disambiguateApiKeyNames } from "@/shared/utils/usageApiKeyNames.js";
 
 import Button from "@/shared/ui/components/Button.jsx";
+import Disclosure from "@/shared/ui/components/Disclosure.jsx";
 import { Badge } from "@/shared/ui/components/Badge.jsx";
 import Select from "@/shared/ui/components/Select.jsx";
 import SegmentedControl from "@/shared/ui/components/SegmentedControl.jsx";
@@ -20,7 +21,7 @@ import UsageTable, { fmt, fmtTime } from "@/app/(dashboard)/dashboard/usage/comp
 import { formatCompactToken } from "@/shared/utils/formatCompact";
 import dynamic from "next/dynamic";
 // Lazy-load: keeps @xyflow/react out of the shared bundle until topology renders
-import { isString } from "../utils/typeChecks.js";
+import { isRecord, isString } from "../utils/typeChecks.js";
 const ProviderTopology = dynamic(() => import("@/app/(dashboard)/dashboard/usage/components/ProviderTopology"), { ssr: false });
 import UsageChart from "@/app/(dashboard)/dashboard/usage/components/UsageChart";
 import RequestsPanel from "@/app/(dashboard)/dashboard/usage/components/RequestsPanel";
@@ -51,16 +52,16 @@ function sortData(dataMap, pendingMap = {}, sortBy, sortOrder) {
 function getGroupKey(item, keyField) {
   switch (keyField) {
     case "rawModel":return item.rawModel || "Unknown Model";
-    case "accountName":return item.accountName || `Account ${item.connectionId?.slice(0, 8)}...` || "Unknown Account";
+    case "accountName":return item.accountName || (item.connectionId ? `Account ${item.connectionId.slice(0, 8)}...` : "Unknown Account");
     case "keyName":return item.keyName || "Unknown Key";
     case "endpoint":return item.endpoint || "Unknown Endpoint";
     default:return item[keyField] || "Unknown";
   }
 }
 
-function groupDataByKey(data, keyField) {
-  if (!Array.isArray(data)) return [];
-  const groups = {};
+function groupDataByKey(dataMap, pendingMap, keyField, sortBy, sortOrder) {
+  const data = sortData(dataMap, pendingMap, sortBy, sortOrder);
+  const groups = Object.create(null);
   data.forEach((item) => {
     const gk = getGroupKey(item, keyField);
     if (!groups[gk]) {
@@ -91,7 +92,17 @@ function groupDataByKey(data, keyField) {
     }
     groups[gk].items.push(item);
   });
-  return Object.values(groups);
+  const rows = Object.values(groups);
+  // The order of the largest individual request need not match the totals.
+  // Group-level numeric columns sort by the number actually shown.
+  if (rows.length && Object.hasOwn(rows[0].summary, sortBy)) {
+    const sign = sortOrder === "desc" ? -1 : 1;
+    const displayed = (row) => sortBy === "lastUsed"
+      ? Date.parse(row.summary.lastUsed) || 0
+      : row.summary[sortBy];
+    rows.sort((a, b) => sign * (displayed(a) - displayed(b)));
+  }
+  return rows;
 }
 
 /** Return metadata only when a collapsed group represents one usage record. */
@@ -117,6 +128,23 @@ const PERIODS = USAGE_PERIOD_OPTIONS;
  */
 const JSON_READ = { defaultHeaders: false, skipErrorBody: true, strictSuccessJson: true, parseEmptyJson: true };
 
+// A failed stream frame must never cancel a good HTTP read or replace the
+// last usable snapshot with an error object.
+function isUsageSnapshot(value) {
+  if (!isRecord(value) || !Number.isFinite(value.totalRequests)) return false;
+  for (const key of ["activeRequests", "activeSessions", "recentRequests"]) {
+    const items = value[key];
+    if (items != null && (!Array.isArray(items) || !items.every((item) =>
+      isRecord(item) && (item.provider == null || isString(item.provider)) &&
+      (item.model == null || isString(item.model))))) return false;
+  }
+  for (const key of ["byModel", "byAccount", "byApiKey", "byEndpoint", "byProvider"]) {
+    const group = value[key];
+    if (group != null && (!isRecord(group) || !Object.values(group).every(isRecord))) return false;
+  }
+  return true;
+}
+
 export default function UsageStats({ period: periodProp, setPeriod: setPeriodProp, customRange = null, isCustomRange = false, hidePeriodSelector = false, resetNonce = 0, renderSections = null } = {}) {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -125,17 +153,15 @@ export default function UsageStats({ period: periodProp, setPeriod: setPeriodPro
   const sortOrder = searchParams.get("sortOrder") || "asc";
 
   const [stats, setStats] = useState(null);
-  const [loading, setLoading] = useState(true);
-  const [fetching, setFetching] = useState(false);
-  const [requestError, setRequestError] = useState("");
+  const [result, setResult] = useState(null);
   const [retryNonce, setRetryNonce] = useState(0);
   const [snapshot, setSnapshot] = useState(null);
+  const [mapOpen, setMapOpen] = useState(false);
   const [tableView, setTableView] = useState("model");
   const [viewMode, setViewMode] = useState("costs");
-  const [providers, setProviders] = useState([]);
+  const [{ providers, connections, knownEmpty }, setCatalog] = useState({ providers: [], connections: [], knownEmpty: false });
   const [periodLocal, setPeriodLocal] = useState("today");
   const [statsRequestGuard] = useState(createLatestRequestGuard);
-  const isInitialLoad = useRef(true);
   const liveOverlayRef = useRef({});
   const statsFetchAbortRef = useRef(null);
   const period = periodProp ?? periodLocal;
@@ -146,6 +172,11 @@ export default function UsageStats({ period: periodProp, setPeriod: setPeriodPro
   const periodLabel = isCustomRange && customRange?.startDate && customRange?.endDate
     ? `${customRange.startDate} to ${customRange.endDate}`
     : PERIODS.find((option) => option.value === period)?.label || period;
+  const request = useMemo(() => ({ snapshotKey, resetNonce, retryNonce }), [snapshotKey, resetNonce, retryNonce]);
+  const pending = result?.request !== request;
+  const loading = !stats && pending;
+  const fetching = Boolean(stats) && pending;
+  const requestError = pending ? "" : result.error;
 
   // Fetch connected providers once, deduplicate by provider type
   // Always include noAuth free providers (e.g. opencode) regardless of connections
@@ -164,12 +195,16 @@ export default function UsageStats({ period: periodProp, setPeriod: setPeriodPro
     requestSettings({ signal: controller.signal }).then((r) => r.ok ? r.json() : null)]
     ).
     then(([d, nodesData, settings]) => {
+      const connections = Array.isArray(d?.connections) ? d.connections.filter((item) => isString(item?.provider)) : [];
       const providers = buildUsageProviders(
-        d?.connections || [],
+        connections,
         nodesData?.nodes || [],
         settings?.disabledFreeProviders || []
       );
-      if (!controller.signal.aborted) setProviders(providers);
+      if (!controller.signal.aborted) setCatalog({
+        providers, connections,
+        knownEmpty: Array.isArray(d?.connections) && d.connections.length === 0,
+      });
     }).
     catch(() => {});
     return () => controller.abort();
@@ -180,45 +215,54 @@ export default function UsageStats({ period: periodProp, setPeriod: setPeriodPro
     const controller = new AbortController();
     statsFetchAbortRef.current = controller;
     const requestToken = statsRequestGuard.begin();
-    setRequestError("");
-    // First load: show full spinner; subsequent: show subtle fetching indicator
-    if (isInitialLoad.current) {
-      isInitialLoad.current = false;
-      setLoading(true);
-    } else {
-      setFetching(true);
-    }
 
-    const rangeParams = customRange?.startDate && customRange?.endDate ?
+    const rangeParams = isCustomRange && customRange?.startDate && customRange?.endDate ?
     `&startDate=${encodeURIComponent(customRange.startDate)}&endDate=${encodeURIComponent(customRange.endDate)}` :
     "";
     api.get(`/api/usage/stats?period=${encodeURIComponent(period)}${rangeParams}`, { ...JSON_READ, signal: controller.signal }).
     then((data) => {
-      if (!data) throw new Error("Usage statistics could not be refreshed.");
-      if (data && !controller.signal.aborted && requestToken.isCurrent()) {
-        setStats((prev) => mergeUsageResponse(prev, data, liveOverlayRef.current));
+      if (!isUsageSnapshot(data)) throw new Error("Usage statistics could not be refreshed.");
+      if (!controller.signal.aborted && requestToken.isCurrent()) {
+        // Never carry fields across completed reads, particularly after a reset.
+        setStats(isCustomRange ? mergeUsageResponse(null, data, liveOverlayRef.current) : data);
         setSnapshot({ key: snapshotKey, label: periodLabel });
+        setResult({ request, error: "" });
       }
     }).
     catch((error) => {
-      if (error?.name !== "AbortError" && !controller.signal.aborted && requestToken.isCurrent()) {
-        setRequestError("Usage statistics could not be refreshed.");
-      }
+      if (controller.signal.aborted || !requestToken.isCurrent()) return;
+      setResult({ request, error: "Usage statistics could not be refreshed." });
       if (error?.name !== "AbortError") console.error("Failed to fetch usage stats:", error);
     }).
     finally(() => {
       if (statsFetchAbortRef.current === controller) statsFetchAbortRef.current = null;
-      if (!controller.signal.aborted && requestToken.isCurrent()) {
-        setLoading(false);
-        setFetching(false);
-      }
     });
     return () => {
       controller.abort();
       if (statsFetchAbortRef.current === controller) statsFetchAbortRef.current = null;
       requestToken.cancel();
     };
-  }, [period, customRange?.startDate, customRange?.endDate, statsRequestGuard, resetNonce, retryNonce, snapshotKey, periodLabel]);
+  }, [period, isCustomRange, customRange?.startDate, customRange?.endDate, statsRequestGuard, request, snapshotKey, periodLabel]);
+
+  // Reuse the stream across retries. A current preset snapshot settles the
+  // latest read, while a custom range still needs its own REST totals.
+  const acceptLiveSnapshot = useEffectEvent((data) => {
+    if (!isUsageSnapshot(data)) return;
+    if (isCustomRange) {
+      const overlay = {};
+      for (const field of ["activeRequests", "activeSessions", "recentRequests", "errorProvider", "pending"]) {
+        if (Object.hasOwn(data, field)) overlay[field] = data[field];
+      }
+      liveOverlayRef.current = overlay;
+      setStats((previous) => previous && mergeUsageResponse(previous, previous, overlay));
+      return;
+    }
+    statsFetchAbortRef.current?.abort();
+    statsFetchAbortRef.current = null;
+    setStats(data);
+    setSnapshot({ key: snapshotKey, label: periodLabel });
+    setResult({ request, error: "" });
+  });
 
   /**
    * Upstream #3388: period-keyed SSE owns preset snapshots, while custom-range
@@ -226,41 +270,21 @@ export default function UsageStats({ period: periodProp, setPeriod: setPeriodPro
    */
   useEffect(() => {
     let closed = false;
+    liveOverlayRef.current = {};
     // Streaming stays on EventSource; the JSON client cannot consume it.
     const es = new EventSource(`/api/usage/stream?period=${encodeURIComponent(period)}`);
 
     es.onmessage = (e) => {
       if (closed) return;
       try {
-        const data = JSON.parse(e.data);
-        liveOverlayRef.current = {
-          activeRequests: data.activeRequests,
-          activeSessions: data.activeSessions,
-          recentRequests: data.recentRequests,
-          errorProvider: data.errorProvider,
-          pending: data.pending
-        };
-        if (!isCustomRange) {
-          const staleRest = statsFetchAbortRef.current;
-          staleRest?.abort();
-          if (statsFetchAbortRef.current === staleRest) statsFetchAbortRef.current = null;
-        }
-        setStats((prev) => isCustomRange ?
-        mergeUsageResponse(prev, prev, liveOverlayRef.current) :
-        data);
-        if (!isCustomRange) {
-          setSnapshot({ key: JSON.stringify([period, "", ""]), label: PERIODS.find((option) => option.value === period)?.label || period });
-          setRequestError("");
-          setLoading(false);
-          setFetching(false);
-        }
+        acceptLiveSnapshot(JSON.parse(e.data));
       } catch (err) {
         console.error("[SSE CLIENT] parse error:", err);
       }
     };
 
     return () => { closed = true; es.close(); };
-  }, [period, isCustomRange]);
+  }, [period, isCustomRange, resetNonce]);
 
   const toggleSort = useCallback((tableType, field) => {
     const params = new URLSearchParams(searchParams.toString());
@@ -282,7 +306,7 @@ export default function UsageStats({ period: periodProp, setPeriod: setPeriodPro
       case "model":{
           const pendingMap = stats.pending?.byModel || {};
           return {
-            groupedData: groupDataByKey(sortData(stats.byModel, pendingMap, sortBy, sortOrder), "rawModel"),
+            groupedData: groupDataByKey(stats.byModel, pendingMap, "rawModel", sortBy, sortOrder),
             storageKey: "usage-stats:expanded-models",
             emptyMessage: "No usage recorded yet.",
             groupColumns: [
@@ -303,7 +327,7 @@ export default function UsageStats({ period: periodProp, setPeriod: setPeriodPro
         }
       case "provider":{
           return {
-            groupedData: groupDataByKey(sortData(stats.byProvider, {}, sortBy, sortOrder), "key"),
+            groupedData: groupDataByKey(stats.byProvider, {}, "key", sortBy, sortOrder),
             storageKey: "usage-stats:expanded-providers",
             emptyMessage: "No provider usage recorded yet.",
             groupColumns: [
@@ -327,7 +351,7 @@ export default function UsageStats({ period: periodProp, setPeriod: setPeriodPro
             });
           }
           return {
-            groupedData: groupDataByKey(sortData(stats.byAccount, pendingMap, sortBy, sortOrder), "accountName"),
+            groupedData: groupDataByKey(stats.byAccount, pendingMap, "accountName", sortBy, sortOrder),
             storageKey: "usage-stats:expanded-accounts",
             emptyMessage: "No account-specific usage recorded yet.",
             groupColumns: [
@@ -353,7 +377,7 @@ export default function UsageStats({ period: periodProp, setPeriod: setPeriodPro
         }
       case "apiKey":{
           return {
-            groupedData: groupDataByKey(sortData(disambiguateApiKeyNames(stats.byApiKey), {}, sortBy, sortOrder), "keyName"),
+            groupedData: groupDataByKey(disambiguateApiKeyNames(stats.byApiKey), {}, "keyName", sortBy, sortOrder),
             storageKey: "usage-stats:expanded-apikeys",
             emptyMessage: "No API key usage recorded yet.",
             groupColumns: [
@@ -380,7 +404,7 @@ export default function UsageStats({ period: periodProp, setPeriod: setPeriodPro
       case "endpoint":
       default:{
           return {
-            groupedData: groupDataByKey(sortData(stats.byEndpoint, {}, sortBy, sortOrder), "endpoint"),
+            groupedData: groupDataByKey(stats.byEndpoint, {}, "endpoint", sortBy, sortOrder),
             storageKey: "usage-stats:expanded-endpoints",
             emptyMessage: "No endpoint usage recorded yet.",
             groupColumns: [
@@ -407,25 +431,34 @@ export default function UsageStats({ period: periodProp, setPeriod: setPeriodPro
     }
   }, [stats, tableView, sortBy, sortOrder]);
 
-  const readFailure = <div className="rounded-dd border border-dd-danger/30 bg-dd-danger/10 p-4 text-[13px] text-dd-danger" role="alert">
+  const readFailure = <div className="flex flex-wrap items-center justify-between gap-2 rounded-dd border border-dd-danger/30 bg-dd-danger/10 px-3 py-2 text-[13px] text-dd-danger" role="alert">
     <p>{stats ? requestError : "Failed to load usage statistics."}{stats ? " Last received usage remains visible." : ""}</p>
     <Button variant="secondary" size="sm" disabled={fetching} onClick={() => setRetryNonce((value) => value + 1)}>Retry usage</Button>
   </div>;
   // The V5 usage page passes `renderSections` to place each report in the widget layout.
   // Without it the original single-column composition below is rendered unchanged.
-  if (!stats && !loading && !renderSections) return <div>{fetching ? <p role="status">Loading usage statistics</p> : readFailure}</div>;
 
   const spinner =
-  <div className="flex items-center justify-center gap-2 py-12 text-dd-muted" role="status">
-      <span aria-hidden="true" className="material-symbols-outlined text-[32px] animate-spin">progress_activity</span>
+  <div className="flex items-center justify-center gap-2 py-6 text-dd-muted" role="status">
+      <span aria-hidden="true" className="material-symbols-outlined text-[20px] animate-spin">progress_activity</span>
       <span className="text-[13px]">Loading usage statistics</span>
     </div>;
 
-  const topology = stats ? <ProviderTopology
-  providers={providers}
-  activeRequests={stats.activeRequests || []}
-  lastProvider={stats.recentRequests?.[0]?.provider || ""}
-  errorProvider={stats.errorProvider || ""} /> : null;
+  if (!stats && !renderSections) return <div>{loading ? spinner : readFailure}</div>;
+
+  // A request can arrive before the provider catalog, or use a provider
+  // outside the configured list. Its activity must still appear on the map.
+  const activeProviders = new Set((stats?.activeRequests || []).map((request) => request.provider?.toLowerCase()).filter(Boolean));
+  const listed = new Set(providers.map((item) => item.provider?.toLowerCase()));
+  const mapProviders = [...providers, ...[...activeProviders].filter((id) => !listed.has(id)).map((provider) => ({ provider }))];
+  const topology = stats ? (
+    <ProviderTopology
+      providers={mapProviders}
+      activeRequests={stats.activeRequests || []}
+      lastProvider={stats.recentRequests?.[0]?.provider || ""}
+      errorProvider={stats.errorProvider || ""}
+    />
+  ) : null;
   const requestsPanel = stats ? <RequestsPanel recentRequests={stats.recentRequests || []} activeSessions={stats.activeSessions || []} formatToken={formatCompactToken} /> : null;
 
   // Token / Cost chart — preset ranges only. On a custom calendar range the
@@ -433,16 +466,19 @@ export default function UsageStats({ period: periodProp, setPeriod: setPeriodPro
   // of a graph that disagrees with the cards/table above. Request count is
   // stable but can miss a 24h refresh when one request enters as another
   // ages out.
+  const gettingStarted = knownEmpty && period === "today" && !isCustomRange &&
+    stats?.totalRequests === 0 && snapshot?.key === snapshotKey && !requestError &&
+    !stats?.recentRequests?.length && !stats?.activeRequests?.length;
   const chart = isCustomRange ?
-  <div className="flex h-40 items-center justify-center rounded-dd-lg border border-dd-border bg-dd-surface text-[13px] text-dd-muted">
+  <div className="flex items-center gap-2 rounded-dd-lg border border-dd-border bg-dd-surface p-4 text-[13px] text-dd-muted">
       Chart shows preset ranges only — pick a preset to view graph.
     </div> :
-  <UsageChart period={period} refreshKey={stats?.totalRequests} />;
+  <UsageChart period={period} refreshKey={stats?.totalRequests} gettingStarted={gettingStarted} />;
 
   const breakdown =
   <div className="flex flex-col gap-3">
-      <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-        <Select aria-label="Usage grouping" options={TABLE_OPTIONS} value={tableView} onChange={setTableView} size="sm" className="sm:w-56" />
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <Select aria-label="Usage grouping" options={TABLE_OPTIONS} value={tableView} onChange={setTableView} size="sm" fullWidth={false} className="w-44 max-w-full" />
         <SegmentedControl aria-label="Usage value type" options={[{ value: "costs", label: "Costs" }, { value: "tokens", label: "Tokens" }]} value={viewMode} onChange={setViewMode} size="sm" />
       </div>
       {loading ? spinner : activeTableConfig &&
@@ -470,23 +506,34 @@ export default function UsageStats({ period: periodProp, setPeriod: setPeriodPro
   const periodStatus = snapshot && snapshot.key !== snapshotKey ? <p role="status">Showing previous {snapshot.label} usage. {fetching ? "Updating selected period…" : "Waiting for the selected period."}</p> : fetching && stats ? <p role="status">Updating usage…</p> : null;
 
   if (renderSections) {
-    // Independent reports (combos, key limits, monitoring) stay mounted when usage cannot load.
-    const unavailable = <p className="text-[13px] text-dd-muted">Usage statistics are unavailable.</p>;
-    const pending = loading ? spinner : unavailable;
-    return (
-      <div className="flex min-w-0 flex-col gap-6">
+    // One status for the shared read. Independent reports stay available
+    // and the toolbar remains usable while this snapshot is unavailable.
+    const ready = stats && !loading;
+    const status = (
+      <>
         {periodSelector}
         {periodStatus}
-        {!stats && !loading ? (fetching ? <p role="status">Loading usage statistics</p> : readFailure) : null}
-        {stats && requestError ? readFailure : null}
-        {renderSections({
-          overview: stats && !loading ? <OverviewCards stats={stats} /> : pending,
-          topology: stats && !loading ? topology : pending,
-          requests: stats && !loading ? requestsPanel : pending,
-          chart: stats && !loading ? chart : pending,
-          breakdown: stats ? breakdown : <div className="flex flex-col gap-3">{pending}</div>
-        })}
-      </div>);
+        {!stats && (loading || fetching) ? spinner : null}
+        {(!stats && !loading && !fetching) || (stats && requestError) ? readFailure : null}
+      </>
+    );
+    return renderSections({
+      overview: ready ? <OverviewCards stats={stats} /> : null,
+      topology: ready ? (
+        <Disclosure
+          title="Provider connections"
+          icon="hub"
+          className="rounded-dd-lg border border-dd-border bg-dd-surface px-3 py-1"
+          summary={`${mapProviders.length} available · ${activeProviders.size} active`}
+          onToggle={(event) => setMapOpen(event.currentTarget.open)}
+        >
+          {mapOpen ? topology : null}
+        </Disclosure>
+      ) : null,
+      requests: ready ? requestsPanel : null,
+      chart: ready ? chart : null,
+      breakdown: ready && !gettingStarted ? breakdown : null,
+    }, status, connections);
 
   }
 

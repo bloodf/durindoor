@@ -3,11 +3,11 @@ title: Dashboard tour
 description: Find the dashboard page for provider setup, client keys, request checks, and settings.
 ---
 
-Open `http://localhost:20128/dashboard` after signing in. The dashboard opens **Usage**. Use the sidebar to connect an account, send a test request, and inspect the result.
+Open `http://localhost:20128/dashboard` after signing in. The dashboard opens **Usage**. Select **Find a page** in the sidebar or press **Ctrl+K** (**⌘K** on Mac) to search for a page. On small screens the menu button opens the sidebar.
 
 ## Connect and test a provider
 
-**Usage** (`/dashboard/usage`) is the dashboard home. Its overview starts with gateway, 24-hour activity, latency, and storage cards, followed by in-flight requests and provider health. Monitoring refreshes every 15 seconds independently of the usage date filter; pause it or refresh manually. Token totals, cost estimates, request history, provider topology, and per-request detail follow. The former `/dashboard/monitoring` URL redirects here.
+On a new install, **Usage** (`/dashboard/usage`) links to provider setup and Playground. Once you send traffic, **Overview** shows request totals, tokens, estimated cost, trends, and recent activity. Expand **Provider connections** to see the map. **Details** opens the request inspector and **Logs** shows recent requests.
 
 1. Open **Providers** and add an OAuth, API-key, cookie, compatible, or local connection.
 2. Open **API Keys** and create a DurinDoor client key.
@@ -27,6 +27,7 @@ The client key belongs in your tools. The provider credential stays on the provi
 | Monitor | Usage | Inspect monitoring, request history, tokens, estimated cost, and topology |
 | Monitor | Timeline | Follow proxy hops and SSE events for one request |
 | Monitor | Quota Tracker | Inspect provider limits, cooldowns, and reset hints |
+| Monitor | Check-in | Opt in to supported providers, probe availability, and confirm claims |
 | Monitor | Health | Check provider connection state |
 | Monitor | Console Log | Read recent process logs |
 | Build | Playground | Send chat requests through the gateway, or compare models side by side |
@@ -35,7 +36,7 @@ The client key belongs in your tools. The provider credential stays on the provi
 | Build | Endpoint | Copy local, tunnel, or Tailscale URLs and configure client authentication |
 | Build | API Keys | Create, pause, revoke, expire, and scope client keys |
 | Build | Proxy Pools | Configure outbound HTTP or SOCKS proxies |
-| Optimize | Token Saver statistics and settings | Inspect and configure RTK, Headroom, and PXPIPE compression |
+| Optimize | Token Saver dashboard and settings | Inspect and configure RTK, Headroom, and PXPIPE compression |
 | Optimize | Headroom | Manage the configured Headroom sidecar |
 | Optimize | Test Savers | Preview compression on sample prompts |
 | Integrate | MCP Gateway instances and keys | Register MCP servers and create gateway keys |
@@ -49,9 +50,19 @@ The client key belongs in your tools. The provider credential stays on the provi
 
 **Settings** stays at the bottom of the sidebar. Open it to change password, theme, locale, backups, or import and export settings.
 
-Some pages open from detail views rather than the sidebar: provider and timeline details, database settings, MITM, and PXPIPE. Pricing is at `/dashboard/settings/pricing`.
+The flag in the header opens the same language picker as **Settings**. Search by the language’s own name, its English name, or a locale code such as `pt-BR`. The list filters as you type. Selecting a language updates both controls.
 
-**Combos** has a bottom **Connection usage** report for last seven days of combo/account attribution, including unattributed requests. **API Keys** shows configured limits and consumption below the key list. **Console Log** filters, pauses, copies, or downloads its latest 2000 in-memory lines.
+**Token Saver** has separate periods for aggregate metrics and PXPIPE. Both PXPIPE summaries share one time window. Empty charts and logs stay folded until you expand them, new readings arrive, or a refresh fails. **Customize dashboard** still lists all selected widgets, including idle ones.
+
+Under **Media Providers → Embeddings**, expand **Validate endpoint (optional)** to test a custom endpoint. The check uses the supplied key and model ID once. Saving the provider does not run this check.
+
+On **Check-in**, select eligible accounts and save your opt-in before probing or claiming. **Reload saved settings** refreshes the account list and keeps your unsaved selections. **Discard changes** returns to the saved selection. Claiming requires a separate confirmation.
+
+Use the page finder for **Pricing**, **Database**, and **Entra ID**. Open a provider or a timeline trace for its details.
+
+**Combos** shows the last seven days of connection usage. **API Keys** shows limits and consumption below the key list. The [Usage dashboard](../guides/monitoring-usage.mdx) also offers these reports. **Console Log** lets you filter, pause, copy, or download the latest 2,000 in-memory lines.
+
+In **API Keys → Limits**, open a time period to set its budget. USD budgets accept fractions of a cent, such as `0.005`. Token and request limits require whole numbers. An empty field or zero removes that window’s limit. A balance below `$0.0001` still counts as available until usage reaches the cap.
 
 **Endpoint** displays URLs in selectable read-only fields. Long URLs wrap and resize when the available width or loaded fonts change; select the complete value or use its copy action. In **Providers**, the OrcaRouter model picker adapts to narrow screens and keeps **Clear** beside its trigger rather than underneath the open popup. In the model selection dialog, a search with no matches announces "No models found" to screen readers without moving keyboard focus out of the search field; Escape and the close control still dismiss the dialog, and selecting a model works as before.
 

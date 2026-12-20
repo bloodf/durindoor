@@ -63,6 +63,39 @@ const click = async (name) => { await act(async () => fireEvent.click(button(nam
 const text = () => document.body.textContent;
 const saveLogs = () => log.mock.calls.filter(([label]) => label === SAVE_LOG);
 
+it("keeps test fields optional and displays results even after folding them", async () => {
+  await mount();
+  const fold = document.querySelector("dialog details");
+  expect(fold.open).toBe(false);
+  await act(() => fold.querySelector("summary").click());
+  await type("API Key", "fixture");
+  await type("Model ID", "embedding-fixture");
+  expect(fetchMock).not.toHaveBeenCalled();
+  replies.push(new Response(JSON.stringify({ valid: true, dimensions: 512 })));
+  await click("Check");
+  await act(() => fold.querySelector("summary").click());
+  expect(fold.open).toBe(false);
+  expect(field("Model ID").value).toBe("embedding-fixture");
+  expect(getByRole(document.body, "status").textContent).toContain("512 dims");
+  expect(fetchMock).toHaveBeenCalledTimes(1);
+});
+
+it("brings a rejected validation result into the dialog viewport", async () => {
+  await mount();
+  const reveal = vi.spyOn(HTMLElement.prototype, "scrollIntoView").mockImplementation(() => {});
+  try {
+    await act(() => document.querySelector("dialog summary").click());
+    await type("API Key", "fixture");
+    await type("Model ID", "embedding-fixture");
+    replies.push(new Response(JSON.stringify({ valid: false, error: "Rejected" })));
+    await click("Check");
+    expect(reveal).toHaveBeenCalledWith({ block: "nearest" });
+    expect(reveal.mock.contexts.at(-1)).toBe(getByRole(document.body, "alert"));
+  } finally {
+    reveal.mockRestore();
+  }
+});
+
 describe.each([
   {
     mode: "create",
@@ -96,8 +129,13 @@ describe.each([
     const pending = deferred();
     replies.push(pending.promise);
 
-    await click(action);
+    await act(async () => {
+      const submit = button(action);
+      fireEvent.click(submit);
+      fireEvent.click(submit);
+    });
     expect(button(action).disabled).toBe(true);
+    for (const label of ["Name", "Prefix", "Base URL"]) expect(field(label).disabled).toBe(true);
     expect(fetchMock.mock.calls).toEqual([[url, { method, headers: JSON_HEADERS, body: JSON.stringify(payload) }]]);
 
     await act(async () => pending.resolve(reply({ node: NODE })));
@@ -108,20 +146,22 @@ describe.each([
   });
 
   it.each([
-    ["an HTTP error object", () => reply({ error: "Prefix already in use" }, 409)],
-    ["a JSON null rejection", () => reply(null, 500)],
-  ])("stays silent for %s and allows a retry", async (_label, make) => {
+    ["an HTTP error object", () => reply({ error: "Prefix already in use" }, 409), "Prefix already in use"],
+    ["a JSON null rejection", () => reply(null, 500), "Could not save provider."],
+  ])("shows %s without logging and allows a retry", async (_label, make, message) => {
     const handler = vi.fn();
     await open({ [callback]: handler });
     replies.push(make());
     await click(action);
     expect(handler).not.toHaveBeenCalled();
     expect(saveLogs()).toEqual([]);
+    expect(getByRole(document.body, "alert").textContent).toContain(message);
     expect(button(action).disabled).toBe(false);
 
     replies.push(reply({ node: NODE }));
     await click(action);
     expect(handler).toHaveBeenCalledExactlyOnceWith(NODE);
+    expect(text()).not.toContain(message);
   });
 
   it.each([
@@ -137,6 +177,7 @@ describe.each([
     replies.push(make());
     await click(action);
     expect(handler).not.toHaveBeenCalled();
+    expect(text()).toContain("Could not save provider.");
     expect(saveLogs()).toHaveLength(1);
     expect(saveLogs()[0][1]).toBeInstanceOf(errorType);
     expect(button(action).disabled).toBe(false);
@@ -204,5 +245,92 @@ describe("AddCustomEmbeddingModal endpoint check", () => {
     await click("Check");
     expect(text()).toContain("Valid");
     expect(text()).not.toContain("Network error");
+  });
+});
+
+describe("AddCustomEmbeddingModal draft lifetime", () => {
+  it.each([
+    ["Base URL", "https://other.test/v1"],
+    ["API Key", "replacement"],
+    ["Model ID", "another-model"],
+  ])("clears completed and pending checks when %s changes", async (label, value) => {
+    await mount({ node: NODE });
+    await type("API Key", "test-key");
+    await type("Model ID", "original");
+    expect(fetchMock).not.toHaveBeenCalled();
+    const old = deferred();
+    const current = deferred();
+    replies.push(reply({ valid: true, dimensions: 512 }), old.promise, current.promise);
+    await click("Check");
+    expect(text()).toContain("512 dims");
+    const original = field(label).value;
+    await type(label, value);
+    expect(text()).not.toContain("512 dims");
+    await click("Check");
+    await type(label, original);
+    expect(button("Check").disabled).toBe(false);
+    await click("Check");
+    await act(async () => old.resolve(malformed()));
+    await settle();
+    expect(text()).not.toContain("Network error");
+    expect(button("Check").disabled).toBe(true);
+    await act(async () => current.resolve(reply({ valid: false, error: "Rejected" }, 401)));
+    await settle();
+    expect(text()).toContain("Rejected");
+    expect(button("Save").disabled).toBe(false);
+    await type(label, value);
+    expect(text()).not.toContain("Rejected");
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+  });
+
+  it("keeps a same-node draft and excludes check credentials from a save after rejection", async () => {
+    await mount({ node: NODE });
+    await type("Name", "Draft");
+    await type("API Key", "test-key");
+    await type("Model ID", "original");
+    await mount({ node: { ...NODE, name: "Refreshed" } });
+    expect(field("Name").value).toBe("Draft");
+    expect(field("API Key").value).toBe("test-key");
+    expect(field("Model ID").value).toBe("original");
+    expect(fetchMock).not.toHaveBeenCalled();
+    replies.push(reply({ valid: false, error: "Rejected" }), reply({ node: NODE }));
+    await click("Check");
+    expect(text()).toContain("Rejected");
+    await click("Save");
+    expect(JSON.parse(fetchMock.mock.calls[1][1].body)).toEqual({
+      name: "Draft", prefix: NODE.prefix, baseUrl: NODE.baseUrl,
+    });
+  });
+
+  it.each(["switch", "reopen"])("isolates pending checks and saves on %s", async (action) => {
+    const onSaved = vi.fn();
+    await mount({ node: NODE, onSaved });
+    await type("API Key", "test-key");
+    await type("Model ID", "original");
+    const check = deferred();
+    const save = deferred();
+    const nextSave = deferred();
+    replies.push(check.promise, save.promise, nextSave.promise);
+    await click("Check");
+    await click("Save");
+    if (action === "reopen") await mount({ isOpen: false, node: NODE, onSaved });
+    const next = action === "switch" ? { ...NODE, id: "node-2", name: "Next" } : NODE;
+    await mount({ node: next, onSaved });
+    expect(field("Name").value).toBe(next.name);
+    expect(field("API Key").value).toBe("");
+    expect(field("Model ID").value).toBe("");
+    expect(button("Save").disabled).toBe(false);
+    await click("Save");
+    await act(async () => {
+      check.resolve(reply({ valid: true, dimensions: 512 }));
+      save.resolve(reply({ node: NODE }));
+    });
+    await settle();
+    expect(text()).not.toContain("512 dims");
+    expect(onSaved).not.toHaveBeenCalled();
+    expect(button("Save").disabled).toBe(true);
+    await act(async () => nextSave.resolve(reply({ node: next })));
+    await settle();
+    expect(onSaved).toHaveBeenCalledExactlyOnceWith(next);
   });
 });

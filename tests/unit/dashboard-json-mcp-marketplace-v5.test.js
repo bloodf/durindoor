@@ -40,9 +40,9 @@ const press = async (name) => { await act(async () => { button(name).click(); })
 const calls = (url) => fetchMock.mock.calls.filter(([target]) => target === url);
 const alertText = () => document.querySelector('[role="alert"]')?.textContent ?? null;
 
-async function mount() {
+async function mount(isOpen = true) {
   await act(async () => {
-    root.render(React.createElement(McpMarketplaceModal, { isOpen: true, onClose: () => {}, onAdd }));
+    root.render(React.createElement(McpMarketplaceModal, { isOpen, onClose: () => {}, onAdd }));
   });
   await flush();
 }
@@ -81,6 +81,50 @@ afterEach(async () => {
 });
 
 describe("MCP marketplace registry read", () => {
+  it("reads once through a replayed mount and distinguishes empty results from failed reads", async () => {
+    routes[REGISTRY] = [response(200, { servers: [] })];
+    await act(async () => {
+      root.render(React.createElement(React.StrictMode, null,
+        React.createElement(McpMarketplaceModal, { isOpen: true, onClose: () => {}, onAdd })));
+    });
+    await flush();
+    expect(calls(REGISTRY)).toEqual([[REGISTRY]]);
+    expect(alertText()).toBeNull();
+    expect(text()).not.toContain(LOADING);
+    expect(text()).toContain(EMPTY);
+  });
+
+  it("ignores a closed registry read even when it finishes during a retry", async () => {
+    const stale = deferred();
+    const retry = deferred();
+    routes[REGISTRY] = [stale.promise, response(200, { servers: {} }), retry.promise];
+    await mount();
+    await mount(false);
+    await mount();
+    expect(alertText()).toContain("Invalid registry response");
+    await press("Retry");
+    await act(async () => { stale.resolve(response(200, registry)); });
+    expect(text()).toContain(LOADING);
+    expect(text()).not.toContain("Local FS");
+    await act(async () => { retry.resolve(response(200, registry)); });
+    expect(text()).toContain("Local FS");
+    expect(calls(REGISTRY)).toHaveLength(3);
+  });
+
+  it("keeps usable rows and safe fields when the registry contains malformed entries", async () => {
+    routes[REGISTRY] = [response(200, { servers: [
+      null, {}, { ...server, url: [] }, { ...server, title: {}, description: [], name: {},
+        iconUrl: {}, toolCount: { toString: null }, toolNames: [null, {}, "ok", " "] }, server,
+    ] })];
+    routes[TOOLS] = [response(200, { tools: [] })];
+    await mount();
+    expect(text()).toContain("1 of 1 servers");
+    expect(text()).not.toContain("[object Object]");
+    await press("Add");
+    expect(await confirmedTools()).toEqual(["ok"]);
+    expect(onAdd.mock.lastCall[0]).toMatchObject({ name: "fs", title: "fs", description: "" });
+  });
+
   it("sends a bare GET and stays loading until the body arrives", async () => {
     const pending = deferred();
     routes[REGISTRY] = [pending.promise];
@@ -101,6 +145,8 @@ describe("MCP marketplace registry read", () => {
   });
 
   it.each([
+    ["an object error", () => response(500, { error: {} }), "Registry unavailable"],
+    ["no usable entries", () => response(200, { servers: [null] }), "Invalid registry entries"],
     ["an HTTP error body", () => response(500, { error: "registry offline", servers: [] }), "registry offline"],
     ["an error field on success", () => response(200, { error: "registry offline" }), "registry offline"],
     ["a literal null success body", () => response(200, null), nullRead("error")],
@@ -111,7 +157,7 @@ describe("MCP marketplace registry read", () => {
     await mount();
     expect(alertText()).toContain(message);
     expect(text()).not.toContain(LOADING);
-    expect(text()).toContain(EMPTY);
+    expect(text()).not.toContain(EMPTY);
     await press("Retry");
     expect(alertText()).toBeNull();
     expect(text()).toContain("Local FS");
@@ -120,6 +166,57 @@ describe("MCP marketplace registry read", () => {
 });
 
 describe("MCP marketplace tool probe", () => {
+  it("shares a pending probe across expansions and ignores it after close", async () => {
+    const stale = deferred();
+    const current = deferred();
+    routes[TOOLS] = [stale.promise, current.promise];
+    await mount();
+    await press("Add");
+    await press("Cancel");
+    await press("Add");
+    expect(calls(TOOLS)).toHaveLength(1);
+    await mount(false);
+    await mount();
+    await press("Add");
+    expect(calls(TOOLS)).toHaveLength(2);
+    await act(async () => { stale.resolve(response(200, { error: "old failure" })); });
+    expect(text()).toContain(PROBING);
+    expect(alertText()).toBeNull();
+    await act(async () => { current.resolve(response(200, { tools: [{ name: "current" }] })); });
+    expect(await confirmedTools()).toEqual(["current"]);
+  });
+
+  it("retries explicitly and preserves deselections through failed and successful reads", async () => {
+    routes[TOOLS] = [
+      response(200, { tools: [null, { name: [] }, { name: "read" }, { name: "write" }] }),
+      new TypeError("offline"),
+      response(200, { tools: [{ name: "write" }, { name: "list" }] }),
+    ];
+    await mount();
+    await press("Add");
+    expect(alertText()).toContain("Invalid tool list");
+    await act(async () => { within(document.body).getByRole("checkbox", { name: "write" }).click(); });
+    await press("Cancel");
+    await press("Add");
+    expect(calls(TOOLS)).toHaveLength(1);
+    await press("Retry tools");
+    expect(alertText()).toContain("offline");
+    expect(text()).toContain("1/2 tools enabled");
+    await press("Retry tools");
+    expect(alertText()).toBeNull();
+    expect(calls(TOOLS)).toHaveLength(3);
+    expect(onAdd).not.toHaveBeenCalled();
+    expect(await confirmedTools()).toEqual(["list"]);
+  });
+
+  it("offers advertised choices for malformed parsed tool lists", async () => {
+    routes[TOOLS] = [response(200, { tools: {}, error: {}, requiresAuth: "false" })];
+    await mount();
+    await press("Add");
+    expect(alertText()).toContain("Invalid tool list");
+    expect(await confirmedTools()).toEqual(["advertised"]);
+  });
+
   it("posts only the server URL as JSON and confirms the probed tools", async () => {
     const pending = deferred();
     routes[TOOLS] = [pending.promise];

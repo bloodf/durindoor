@@ -1,20 +1,21 @@
 /* V5 forest-neutral tokens. Applied when the root element carries
    data-ui="v5" (production and dashboard demo) or data-v5-review="true"
-   (Storybook review). They override --dd-* values only and add no new names.
+   (Storybook review). Keep shared sizing on the root so menus and dialogs
+   rendered through portals match controls on the page.
    Import after tokens.css and globals.css. Root scoping also reaches
    body/dialog portals used by the actual components. */
 html[data-ui="v5"],
 html[data-v5-review="true"] {
-  --dd-bg: #f7f8f7;
-  --dd-bg-alt: #eff1ef;
+  --dd-bg: #f6f8f7;
+  --dd-bg-alt: #eef2ef;
   --dd-surface: #ffffff;
   --dd-surface-2: #f2f4f2;
   --dd-surface-3: #e8ebe8;
-  --dd-border: #cdd3ce;
-  --dd-border-subtle: #e2e6e2;
-  --dd-text: #202622;
-  --dd-text-muted: #505b53;
-  --dd-text-subtle: #5c675f;
+  --dd-border: #d6ded9;
+  --dd-border-subtle: #e4eae6;
+  --dd-text: #18251f;
+  --dd-text-muted: #4a5952;
+  --dd-text-subtle: #637169;
   --dd-accent: #17623f;
   --dd-accent-hover: #104b2f;
   --dd-accent-soft: #e3f1e8;
@@ -26,10 +27,10 @@ html[data-v5-review="true"] {
   --dd-danger-soft: #f3e8e8;
   --dd-info-soft: #e9efec;
   --dd-focus-ring: #17623f;
-  --dd-radius: 10px;
-  --dd-radius-lg: 14px;
-  --dd-shadow-raised: 0 2px 6px -3px rgb(0 0 0 / 10%);
-  --dd-shadow-elevated: 0 12px 32px -8px rgb(0 0 0 / 20%);
+  --dd-radius: 7px;
+  --dd-radius-lg: 10px;
+  --dd-shadow-raised: 0 1px 2px rgb(24 55 39 / 5%);
+  --dd-shadow-elevated: 0 12px 32px -8px rgb(19 47 30 / 18%), 0 2px 6px rgb(19 47 30 / 6%);
   accent-color: var(--dd-accent);
   caret-color: var(--dd-accent);
   scrollbar-color: var(--dd-border) var(--dd-bg);
@@ -51,27 +52,61 @@ html[data-v5-review="true"] {
 }
 html.dark[data-ui="v5"],
 html.dark[data-v5-review="true"] {
-  --dd-bg: #151817;
-  --dd-bg-alt: #191d1b;
-  --dd-surface: #202522;
-  --dd-surface-2: #292f2b;
-  --dd-surface-3: #363d38;
-  --dd-border: #4c5750;
-  --dd-border-subtle: #363f39;
+  --dd-bg: #101513;
+  --dd-bg-alt: #151b18;
+  --dd-surface: #19201d;
+  --dd-surface-2: #212a26;
+  --dd-surface-3: #2b3630;
+  --dd-border: #394740;
+  --dd-border-subtle: #2b3630;
   --dd-text: #edf1ed;
-  --dd-text-muted: #c5cdc7;
-  --dd-text-subtle: #b6c0b9;
+  --dd-text-muted: #b3c1b9;
+  --dd-text-subtle: #9caca3;
   --dd-accent: #9cd9b0;
   --dd-accent-hover: #b5e8c5;
   --dd-accent-soft: #2b4836;
   --dd-on-accent: #132f1e;
   --dd-info: #b6d6c0;
   /* Status tints — the same 10% wash over this palette's --dd-surface. */
-  --dd-success-soft: #2a392f;
-  --dd-warning-soft: #36382b;
-  --dd-danger-soft: #36312e;
-  --dd-info-soft: #2f3732;
+  --dd-success-soft: #24342b;
+  --dd-warning-soft: #303326;
+  --dd-danger-soft: #302c2a;
+  --dd-info-soft: #29322d;
   --dd-focus-ring: #9cd9b0;
   --dd-shadow-raised: 0 2px 6px -3px rgb(0 0 0 / 24%);
   --dd-shadow-elevated: 0 12px 32px -8px rgb(0 0 0 / 38%);
+}
+
+/* Use compact rows with a mouse. Phones and touch-first devices keep the
+   base theme's larger controls even when a hardware keyboard is attached. */
+@media (min-width: 48rem) and (pointer: fine) {
+  html:is([data-ui="v5"], [data-v5-review="true"]) {
+    --dd-control-sm: 2rem;
+    --dd-control: 2.25rem;
+    --dd-control-lg: 2.5rem;
+  }
+
+  /* The 44px mobile floor is also used by native controls and the V5
+     select adapter. Scope the compact scale to the actual controls so that
+     other spacing-11 elements, e.g. avatars, keep their original size. */
+  :where(html[data-ui="v5"], html[data-v5-review="true"]) :is(button, a, select, input, summary, [role="option"], .v5-native-select).min-h-11 {
+    min-height: var(--dd-control);
+  }
+  :where(html[data-ui="v5"], html[data-v5-review="true"]) :is(button, a, input).min-w-11 {
+    min-width: var(--dd-control);
+  }
+  :where(html[data-ui="v5"], html[data-v5-review="true"]) :is(button, a, input).dd-control-sm.min-h-11 {
+    min-height: var(--dd-control-sm);
+  }
+  :where(html[data-ui="v5"], html[data-v5-review="true"]) :is(button, a).dd-control-sm.min-w-11 {
+    min-width: var(--dd-control-sm);
+  }
+  :where(html[data-ui="v5"], html[data-v5-review="true"]) :is(button, a).dd-control-lg.min-h-11 {
+    min-height: var(--dd-control-lg);
+    min-width: var(--dd-control-lg);
+  }
+  :where(html[data-ui="v5"], html[data-v5-review="true"]) :is(button, a).size-11 {
+    width: var(--dd-control-sm);
+    height: var(--dd-control-sm);
+  }
 }

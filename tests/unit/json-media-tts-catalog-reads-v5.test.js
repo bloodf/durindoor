@@ -258,3 +258,15 @@ describe("voice catalog", () => {
     expect(languageList()).toContain("Portuguese");
   });
 });
+
+it("keeps a compatible voice across model changes and replaces an unsupported one", async () => {
+  await mount("openai");
+  await click(button("Ash"));
+  await pickModel("TTS-1 HD");
+  expect(requestExample()).toContain("/tts-1-hd/ash");
+  await pickModel("GPT-4o Mini TTS");
+  await click(button("Cedar"));
+  await pickModel("TTS-1 HD");
+  expect(requestExample()).toContain("/tts-1-hd/alloy");
+  expect(fetchMock.mock.calls).toEqual([[TUNNEL]]);
+});

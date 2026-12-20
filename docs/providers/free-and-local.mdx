@@ -107,10 +107,13 @@ Media Providers → System One → Laya (local)**. They appear in
 `smart` combos. A keyless `laya-serve` running on the default host is picked up
 without a connection. See [Complexity-aware routing](../features/combos.mdx).
 Other Jev-compatible servers use **Add Custom System One** on the same page.
-Save the node, add a keyless or keyed connection, then open **Edit** to discover
-and register native model IDs, or add an ID manually under **Models**. A missing
-`/models` endpoint does not block setup. The node's saved URL determines routing;
-a request body cannot change the upstream. Outbound proxy pools are unsupported
+Enter a name, prefix and base URL. **Check** can discover native models before
+you save. If the saved address and prefix match, select each model you want to
+register and choose **Done**. The discovery key is temporary. Add a keyless or
+keyed connection separately. You can also discover models later under **Edit**
+or enter an ID manually under **Models** if the server has no `/models` endpoint.
+The saved URL determines routing. A request body cannot change the upstream.
+Outbound proxy pools are unsupported
 for guarded System One/Laya URLs.
 
 

@@ -118,8 +118,12 @@ describe("trace detail JSON read", () => {
   it("keeps a valid JSON null distinct from an empty or malformed body", async () => {
     traceResponse = async () => jsonResponse(null);
     await render();
-
-    expect(loading()).toBe(true);
+    expect(loading()).toBe(false);
+    expect(alertText()).toBe("Trace response is incomplete.");
+    traceResponse = async () => jsonResponse(row("recovered"));
+    await settle(() => [...container.querySelectorAll("button")].find((item) => item.textContent.includes("Retry trace")).click());
+    expect(loaded()).toBe(true);
+    expect(container.textContent).toContain("recovered");
   });
 
   it.each([
@@ -131,6 +135,40 @@ describe("trace detail JSON read", () => {
     await render();
 
     expect(alertText()).toBe(label);
+  });
+
+  it("clears the preceding trace while navigating and folds large event payloads", async () => {
+    await render();
+    traceId = "trace-b";
+    const second = deferred();
+    traceResponse = () => second.promise;
+    await render();
+    expect(loading()).toBe(true);
+    expect(container.textContent).not.toContain("fixture-model");
+    await settle(() => second.resolve(jsonResponse({
+      ...row("second"),
+      events: [{ seq: 1, type: "route", summary: "Selected provider", payload: { selected: "provider" } }],
+    })));
+    expect(container.textContent).toContain("Selected provider");
+    const details = container.querySelector("details");
+    expect(details.open).toBe(false);
+    await settle(() => details.querySelector("summary").click());
+    expect(details.open).toBe(true);
+    expect(details.textContent).toContain('"selected": "provider"');
+  });
+
+  it("updates a running trace automatically and stops once complete", async () => {
+    vi.useFakeTimers();
+    let reads = 0;
+    traceResponse = async () => jsonResponse({ trace: { id: traceId, status: ++reads === 1 ? "running" : "ok", model: "progress" }, events: [] });
+    try {
+      await act(async () => root.render(React.createElement(TimelineDetailPage)));
+      expect(reads).toBe(1);
+      await act(async () => vi.advanceTimersByTimeAsync(5000));
+      expect(reads).toBe(2);
+      await act(async () => vi.advanceTimersByTimeAsync(10000));
+      expect(reads).toBe(2);
+    } finally { vi.useRealTimers(); }
   });
 
   it.each([

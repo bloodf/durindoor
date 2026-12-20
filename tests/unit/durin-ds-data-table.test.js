@@ -55,6 +55,19 @@ describe("Durin DS DataTable and Pagination", () => {
     expect(container.textContent).toContain("2,402 results");
   });
 
+  it("keeps the row-size picker for a single page and removes the footer for zero matches", async () => {
+    const render = (data, total, pageCount) => act(async () => root.render(React.createElement(DataTable, {
+      columns, rows: data, pagination: { page: 1, pageCount, total, rowsPerPage: "all", onRowsPerPageChange: vi.fn() },
+    })));
+    await render(rows, 2, 1);
+    expect(container.querySelector('[aria-label="Rows per page"]').value).toBe("all");
+    expect(container.querySelector('[aria-label="Next page"]')).toBeNull();
+    await render([], 0, 1);
+    expect(container.querySelector("nav")).toBeNull();
+    await render([], 12, 2);
+    expect(container.querySelector('[aria-label="Next page"]')).not.toBeNull();
+  });
+
   it("expands only when parent owns expansion state", async () => {
     let expandedKeys = [];
     const onExpandedRowKeysChange = vi.fn((keys) => {
@@ -105,6 +118,20 @@ describe("Durin DS DataTable and Pagination", () => {
     });
     expect(container.firstElementChild.className).toContain("rounded-dd-lg border border-dd-border bg-dd-surface");
     expect(container.querySelector("thead").className).toContain("bg-dd-surface-2");
+  });
+
+  it("keeps the recovery action outside an empty table's horizontal scroll area", async () => {
+    const retry = vi.fn();
+    await act(async () => {
+      root.render(React.createElement(DataTable, {
+        caption: "Empty", columns, rows: [],
+        emptyState: { title: "Nothing found", action: { label: "Clear filters", onClick: retry } },
+      }));
+    });
+    const action = [...container.querySelectorAll("button")].find((button) => button.textContent.includes("Clear filters"));
+    expect(action.closest('[role="region"]')).toBeNull();
+    action.click();
+    expect(retry).toHaveBeenCalledOnce();
   });
 
   it("renders safe first-and-last pagination controls", async () => {

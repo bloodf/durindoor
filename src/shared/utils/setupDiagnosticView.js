@@ -68,9 +68,12 @@ export function formatExtrasSummary(extras) {
 
 export function diagnosticView(diagnostic) {
   if (!diagnostic) return null;
+  const heading = headingForCode(diagnostic.code);
+  // Some setup failures send the same sentence as both heading and summary.
+  const repeatsHeading = isString(diagnostic.summary) && diagnostic.summary.trim() === heading;
   return {
-    heading: headingForCode(diagnostic.code),
-    summary: diagnostic.summary,
+    heading,
+    summary: repeatsHeading ? null : diagnostic.summary,
     detail: diagnostic.detail,
     fixes: Array.isArray(diagnostic.fixes) ? diagnostic.fixes : []
   };

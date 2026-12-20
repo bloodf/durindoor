@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import Button from "@/shared/ui/components/Button.jsx";
 import IconButton from "@/shared/ui/components/IconButton.jsx";
 import Input from "@/shared/ui/components/Input.jsx";
@@ -35,13 +35,18 @@ export default function ProviderErrorRulesModal({ isOpen, providerId, rules, onS
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
 
-  useEffect(() => {
-    if (isOpen) {
-      setLocalRules(rules || []);
-      setDraft(emptyDraft());
-      setError("");
-    }
-  }, [isOpen, rules]);
+  const savingRef = useRef(false);
+  const activeSave = useRef(null);
+  // A settings refresh can replace the array while the operator edits a rule.
+  const target = isOpen ? providerId : null;
+  const [draftProvider, setDraftProvider] = useState(null);
+  if (target !== draftProvider) {
+    setDraftProvider(target);
+    setLocalRules(rules || []);
+    setDraft(emptyDraft());
+    setError("");
+  }
+  useLayoutEffect(() => () => { activeSave.current = null; }, [target]);
 
   const validateDraft = () => {
     const status = Number.parseInt(draft.status, 10);
@@ -86,14 +91,20 @@ export default function ProviderErrorRulesModal({ isOpen, providerId, rules, onS
   };
 
   const handleSave = async () => {
+    if (savingRef.current) return;
+    const request = Symbol();
+    activeSave.current = request;
+    savingRef.current = true;
     setSaving(true);
     setError("");
     try {
       await onSave(localRules);
-      onClose();
+      if (request === activeSave.current) onClose();
     } catch (err) {
+      if (request !== activeSave.current) return;
       setError(err?.message || "Failed to save error rules");
     } finally {
+      savingRef.current = false;
       setSaving(false);
     }
   };
@@ -103,7 +114,7 @@ export default function ProviderErrorRulesModal({ isOpen, providerId, rules, onS
       surfaceClassName="max-[480px]:max-h-[calc(100dvh-2rem)] max-[480px]:w-full max-[480px]:max-w-none"
       open={isOpen}
       title="Provider Error Rules"
-      subtitle={`Consulted before the built-in rules for ${providerId}. Match is a plain substring, case-insensitive, never a regex.`}
+      subtitle={`These rules run before the built-in rules for ${providerId}.`}
       onClose={onClose}
       footer={
       <>
@@ -112,7 +123,7 @@ export default function ProviderErrorRulesModal({ isOpen, providerId, rules, onS
         </>
       }>
 
-      <div className="flex flex-col gap-4">
+      <fieldset disabled={saving} className="flex min-w-0 flex-col gap-3">
         {localRules.length === 0 ?
         <p className="text-xs text-dd-muted">No rules declared for this provider yet.</p> :
 
@@ -143,7 +154,7 @@ export default function ProviderErrorRulesModal({ isOpen, providerId, rules, onS
         }
 
         <div className="flex flex-col gap-2 rounded-dd border border-dd-border bg-dd-surface-2 p-3">
-          <div className="grid grid-cols-2 gap-2">
+          <div className="grid grid-cols-2 items-start gap-2">
             <Input
             label="Status"
             error={error.startsWith("Status must") ? error : undefined}
@@ -153,7 +164,9 @@ export default function ProviderErrorRulesModal({ isOpen, providerId, rules, onS
             value={draft.status}
             onChange={(e) => setDraft({ ...draft, status: e.target.value })} />
 
+            <div className="flex min-w-0 flex-col gap-1"><span className="text-xs font-medium text-dd-muted">Scope</span>
             <V5NativeSelect aria-label="Rule scope" value={draft.scope} onChange={(event) => setDraft({ ...draft, scope: event.target.value })}>{SCOPE_OPTIONS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}</V5NativeSelect>
+            </div>
 
           </div>
           <Input
@@ -180,7 +193,7 @@ export default function ProviderErrorRulesModal({ isOpen, providerId, rules, onS
           null}
           <Button size="sm" variant="secondary" icon="add" onClick={handleAddRule}>Add Rule</Button>
         </div>
-      </div>
+      </fieldset>
     </Modal>);
 
 }

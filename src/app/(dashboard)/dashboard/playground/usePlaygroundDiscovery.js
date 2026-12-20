@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { getModelsByProviderId } from "@/shared/constants/models";
 import { isAnthropicCompatibleProvider, isOpenAICompatibleProvider } from "@/shared/constants/providers";
 import { sanitizeErrorText } from "@/lib/playground/errors";
@@ -21,6 +21,12 @@ const discoveryReadOptions = (signal) => ({
 
 // Keep discovery cancellation scoped to the mounted playground.
 export function usePlaygroundDiscovery(setProviderGroups, setLoadingData, setLoadError) {
+  // Keep the existing diagnostic callbacks, but distinguish setup from failed reads
+  // without asking the UI to match error text. Retry only repeats discovery.
+  const [attempt, setAttempt] = useState(0);
+  const [setup, setSetup] = useState("");
+  const [readFailure, setReadFailure] = useState("");
+  const [partial, setPartial] = useState(false);
   const loadAbortRef = useRef(null);
   useEffect(() => {
     let cancelled = false;
@@ -30,12 +36,17 @@ export function usePlaygroundDiscovery(setProviderGroups, setLoadingData, setLoa
 
     async function loadData() {
       setLoadingData(true);
+      setPartial(false);
+      setSetup("");
+      setReadFailure("");
       setLoadError("");
 
       try {
         // The provider list is read whatever the HTTP status; transport failures and aborts reject.
+        let listStatus;
         const providersData = await get("/api/providers", discoveryReadOptions(controller.signal)).catch((error) => {
           if (error?.status === undefined) throw error;
+          listStatus = error.status;
           return error.body;
         });
         const connections = Array.isArray(providersData.connections) ?
@@ -45,6 +56,8 @@ export function usePlaygroundDiscovery(setProviderGroups, setLoadingData, setLoa
         if (connections.length === 0) {
           if (!cancelled) {
             setProviderGroups([]);
+            if (listStatus) setReadFailure(`Could not load providers (HTTP ${listStatus}).`);
+            else setSetup("providers");
             setLoadError("No providers connected yet.");
           }
           return;
@@ -64,7 +77,7 @@ export function usePlaygroundDiscovery(setProviderGroups, setLoadingData, setLoa
             } catch (error) {
               // Best effort per provider, but cancellation is not an empty model list.
               if (controller.signal.aborted) throw error;
-              return { connection, models: [] };
+              return { connection, models: [], failed: true };
             }
           })
         );
@@ -97,7 +110,13 @@ export function usePlaygroundDiscovery(setProviderGroups, setLoadingData, setLoa
 
         if (!cancelled) {
           setProviderGroups(normalized);
-          if (normalized.length === 0) {
+          // Static models and successful peers remain usable even when a live read fails.
+          const failed = liveResults.some((result) => result.failed);
+          if (normalized.length) {
+            setPartial(failed);
+          } else {
+            if (failed) setReadFailure("Could not load provider models.");
+            else setSetup("models");
             setLoadError("Providers connected but no models available.");
           }
         }
@@ -118,6 +137,7 @@ export function usePlaygroundDiscovery(setProviderGroups, setLoadingData, setLoa
       controller.abort();
       if (loadAbortRef.current === controller) loadAbortRef.current = null;
     };
-  }, []);
+  }, [attempt, setLoadError, setLoadingData, setProviderGroups]);
 
+  return { setup, readFailure, partial, retry: () => setAttempt((value) => value + 1) };
 }

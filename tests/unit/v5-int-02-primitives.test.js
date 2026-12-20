@@ -64,3 +64,31 @@ it("renders loading icon without animation when motion is reduced", async () => 
   await render(React.createElement(Button, { loading: true }, "Loading"));
   expect(host.querySelector('[data-icon-name="progress_activity"]').className).not.toContain("animate-spin");
 });
+
+it("keeps draft values in collapsed sections and reopens them on a failed validation", async () => {
+  const { default: Disclosure } = await import("../../src/shared/ui/components/Disclosure.jsx");
+  await render(React.createElement(Disclosure, { title: "Options", summary: "2 rules" },
+    React.createElement("input", { defaultValue: "initial", required: true })));
+  const details = host.querySelector("details");
+  expect(details.open).toBe(false);
+  expect(details.querySelector("summary").textContent).toContain("2 rules");
+  const field = details.querySelector("input");
+  details.open = true;
+  field.value = "edited";
+  details.open = false;
+  expect(details.querySelector("input").value).toBe("edited");
+  field.value = "";
+  await act(async () => field.dispatchEvent(new Event("invalid", { cancelable: true })));
+  expect(details.open).toBe(true);
+});
+
+it("keeps reachable tabs when the selected tab becomes disabled", async () => {
+  const { default: Tabs } = await import("../../src/shared/ui/components/Tabs.jsx");
+  const onChange = vi.fn();
+  await render(React.createElement(Tabs, {
+    tabs: [{ value: "active", label: "Active", disabled: true }, { value: "all", label: "All" }],
+    value: "active", onChange,
+  }));
+  expect([...host.querySelectorAll('[role="tab"]')].map((tab) => tab.tabIndex)).toEqual([-1, 0]);
+  expect(onChange).not.toHaveBeenCalled();
+});

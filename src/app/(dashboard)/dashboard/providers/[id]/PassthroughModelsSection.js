@@ -7,6 +7,7 @@ import { Button, ConfirmModal } from "@/shared/components";
 import { getProviderCustomModelRows } from "@/shared/utils/providerCustomModels";
 import { useMultiSelect } from "@/shared/hooks/useMultiSelect";
 import { probeOutcome } from "@/lib/providers/conversationProbe.js";
+import IconButton from "@/shared/ui/components/IconButton.jsx";
 import InferenceStatus from "./InferenceStatus.jsx";
 
 function PassthroughModelRow({ modelId, fullModel, copied, onCopy, onDeleteAlias, onTest, testStatus, deleteStatus, isTesting, checkbox }) {
@@ -29,7 +30,7 @@ function PassthroughModelRow({ modelId, fullModel, copied, onCopy, onDeleteAlias
     : "text-dd-muted";
 
   return (
-    <div className={`flex items-center gap-3 p-3 rounded-lg border ${borderColor} hover:bg-dd-surface-2/50`}>
+    <div className={`flex min-w-0 flex-wrap items-center gap-3 p-3 rounded-lg border ${borderColor} hover:bg-dd-surface-2/50`}>
       {checkbox}
       <span
         className={`material-symbols-outlined shrink-0 text-base ${iconClass}`}
@@ -37,58 +38,29 @@ function PassthroughModelRow({ modelId, fullModel, copied, onCopy, onDeleteAlias
         {deleteStatus === "deleting" ? "delete" : testStatus === "ok" ? "check_circle" : testStatus === "error" ? "cancel" : testStatus === "skipped" ? "info" : "smart_toy"}
       </span>
 
-      <div className="flex-1 min-w-0">
+      <div className="flex-1 min-w-0 basis-36">
         <p className="text-sm font-medium truncate">{modelId}</p>
         <InferenceStatus status={testStatus} testing={isTesting} />
 
         {/* Truncate the model-id chip within min-w-0 so long provider/model IDs never overlap action buttons or overflow 360px viewports. */}
         <div className="mt-1 flex min-w-0 items-center gap-1">
           <code className="min-w-0 truncate text-xs text-dd-muted font-mono bg-dd-surface-2 px-1.5 py-0.5 rounded" title={fullModel}>{fullModel}</code>
-          <div className="relative shrink-0 group/btn">
-            <button
-              type="button"
-              aria-label={copied === `model-${modelId}` ? `${modelId} copied` : `Copy ${modelId}`}
-              onClick={() => onCopy(fullModel, `model-${modelId}`)}
-              className="-m-2 inline-flex size-11 items-center justify-center rounded text-dd-muted hover:bg-dd-surface-2 hover:text-dd-accent"
-            >
-              <span aria-hidden="true" className="material-symbols-outlined text-sm">
-                {copied === `model-${modelId}` ? "check" : "content_copy"}
-              </span>
-            </button>
-            <span className="pointer-events-none absolute top-5 left-1/2 -translate-x-1/2 text-[10px] text-dd-muted whitespace-nowrap opacity-0 group-hover/btn:opacity-100 transition-opacity">
-              {copied === `model-${modelId}` ? "Copied!" : "Copy"}
-            </span>
-          </div>
-          {onTest && (
-            <div className="relative shrink-0 group/btn">
-              <button
-                type="button"
-                aria-label={isTesting ? `Testing ${modelId}` : `Test ${modelId}`}
-                onClick={onTest}
-                disabled={isTesting}
-                className="-m-2 inline-flex size-11 items-center justify-center rounded text-dd-muted hover:bg-dd-surface-2 hover:text-dd-accent transition-colors"
-              >
-                <span aria-hidden="true" className={`material-symbols-outlined text-sm ${isTesting ? "animate-spin motion-reduce:animate-none" : ""}`}>
-                  {isTesting ? "progress_activity" : "science"}
-                </span>
-              </button>
-              <span className="pointer-events-none absolute top-5 left-1/2 -translate-x-1/2 text-[10px] text-dd-muted whitespace-nowrap opacity-0 group-hover/btn:opacity-100 transition-opacity">
-                {isTesting ? "Testing..." : "Test"}
-              </span>
-            </div>
-          )}
         </div>
       </div>
 
-      {/* Delete button */}
-      <button
-        type="button"
-        aria-label={`Remove ${modelId}`}
-        onClick={onDeleteAlias}
-        className="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded hover:bg-dd-danger/10 text-dd-danger"
-      >
-        <span aria-hidden="true" className="material-symbols-outlined text-sm">delete</span>
-      </button>
+      {/* Wrap the actions together before the ID loses its readable width. */}
+      <div className="ms-auto flex shrink-0 items-center gap-1">
+        <IconButton size="sm" icon={copied === `model-${modelId}` ? "check" : "content_copy"}
+          label={copied === `model-${modelId}` ? `${modelId} copied` : `Copy ${modelId}`}
+          onClick={() => onCopy(fullModel, `model-${modelId}`)} />
+        {onTest && (
+          <IconButton size="sm" icon={isTesting ? "progress_activity" : "science"}
+            label={isTesting ? `Testing ${modelId}` : `Test ${modelId}`} onClick={onTest} disabled={isTesting}
+            className={isTesting ? "motion-safe:[&>span]:animate-spin" : ""} />
+        )}
+        <IconButton size="sm" icon="delete" label={`Remove ${modelId}`} onClick={onDeleteAlias}
+          className="ms-1 text-dd-danger hover:text-dd-danger hover:bg-dd-danger/10" />
+      </div>
     </div>
   );
 }

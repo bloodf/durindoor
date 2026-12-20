@@ -29,6 +29,20 @@ describe("Durin DS ProviderLogo", () => {
     await dispose(root, container);
   });
 
+  it.each([
+    ["openai", "invert", "dark:invert-0"],
+    ["cursor", "invert", "dark:invert-0"],
+    ["grok", "dark:invert", null],
+    ["claude", null, null],
+  ])("maps the ink of %s to the current surface", async (provider, ink, reset) => {
+    const { container, root } = await render(provider);
+    const image = container.querySelector("img");
+    if (ink) expect(image.classList.contains(ink)).toBe(true);
+    else expect(image.className).not.toContain("invert");
+    if (reset) expect(image.classList.contains(reset)).toBe(true);
+    await dispose(root, container);
+  });
+
   it("renders unknown providers as a letter tile without an image request", async () => {
     const { container, root } = await render("totally-unknown-provider");
 

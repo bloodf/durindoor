@@ -39,10 +39,10 @@ async function runReveal() {
   return { result };
 }
 
-async function mount(handlers) {
+async function mount(handlers, keys = gatewayKeys) {
   const fetchMock = vi.fn(async (url, options) => {
     const method = options?.method || "GET";
-    if (url === KEYS_URL && method === "GET") return jsonResponse(200, { keys: gatewayKeys });
+    if (url === KEYS_URL && method === "GET") return jsonResponse(200, { keys });
     const handler = handlers[`${method} ${url}`];
     if (!handler) throw new Error(`unexpected ${method} ${url}`);
     return handler(options);
@@ -167,5 +167,179 @@ describe("MCP gateway key reveal", () => {
 
     expect(notifications()).toEqual([]);
     expect(writeText).not.toHaveBeenCalled();
+  });
+});
+
+/** Failures with no HTTP answer: a real click awaits nothing, so the page itself must report and observe them. */
+describe("MCP gateway key reveal failure feedback from a real click", () => {
+  const FIXED = "Couldn’t copy the key. Check the connection and try again.";
+  const alerts = () => [...document.querySelectorAll('[role="alert"]')].map((el) => el.textContent);
+  /** Collect unhandled rejections raised while `body` runs and the loop drains. */
+  async function withUnhandled(body) {
+    const seen = [];
+    const onUnhandled = (reason) => seen.push(reason);
+    process.on("unhandledRejection", onUnhandled);
+    try { await body(); await new Promise((resolve) => setTimeout(resolve, 30)); } finally { process.off("unhandledRejection", onUnhandled); }
+    return seen;
+  }
+  const deferred = () => { const d = {}; d.promise = new Promise((resolve, reject) => { d.resolve = resolve; d.reject = reject; }); return d; };
+
+  it("shows a fixed inline alert for a transport failure and leaves no unhandled rejection", async () => {
+    await mount({ [`GET ${REVEAL_URL}`]: () => { throw new TypeError("Connection interrupted"); } });
+    const unhandled = await withUnhandled(() => click(copyButton()));
+
+    expect(unhandled).toEqual([]);
+    expect(alerts()).toEqual([FIXED]);
+    expect(document.body.textContent).not.toContain("Connection interrupted");
+    expect(notifications()).toEqual([]);
+    expect(writeText).not.toHaveBeenCalled();
+  });
+
+  it.each([200, 404])("shows the same alert for a JSON null body with status %i", async (status) => {
+    await mount({ [`GET ${REVEAL_URL}`]: () => jsonResponse(status, null) });
+    const unhandled = await withUnhandled(() => click(copyButton()));
+
+    expect(unhandled).toEqual([]);
+    expect(alerts()).toEqual([FIXED]);
+    expect(notifications()).toEqual([]);
+  });
+
+  it("keeps the original rejection observable to an awaiter while showing the alert", async () => {
+    const failure = new TypeError("Connection interrupted");
+    await mount({ [`GET ${REVEAL_URL}`]: () => { throw failure; } });
+    await expect((await runReveal()).result).rejects.toBe(failure);
+
+    expect(alerts()).toEqual([FIXED]);
+    expect(notifications()).toEqual([]);
+  });
+
+  it("adds no alert to an HTTP refusal that was already notified", async () => {
+    await mount({ [`GET ${REVEAL_URL}`]: () => jsonResponse(403, { error: "Key reveal is only available from local requests." }) });
+    await click(copyButton());
+
+    expect(alerts()).toEqual([]);
+    expect(notifications()).toEqual([{ type: "error", message: "Key reveal is only available from local requests." }]);
+  });
+
+  it("hides the alert while retrying and copies once the retry succeeds", async () => {
+    const retry = deferred();
+    let attempt = 0;
+    await mount({ [`GET ${REVEAL_URL}`]: () => { if (++attempt === 1) throw new TypeError("offline"); return retry.promise; } });
+    await click(copyButton());
+    expect(alerts()).toEqual([FIXED]);
+
+    await click(copyButton());
+    expect(alerts()).toEqual([]);
+    await act(async () => { retry.resolve(jsonResponse(200, { key: "gw-secret" })); });
+    await flush();
+
+    expect(alerts()).toEqual([]);
+    expect(writeText.mock.calls).toEqual([["gw-secret"]]);
+    expect(text(copyButton())).toBe("Copied");
+  });
+
+  it("does not show a late failure after a newer click", async () => {
+    const older = deferred();
+    let attempt = 0;
+    await mount({ [`GET ${REVEAL_URL}`]: () => (++attempt === 1 ? older.promise : jsonResponse(200, { key: "gw-newer" })) });
+    const unhandled = await withUnhandled(async () => {
+      await click(copyButton());
+      await click(copyButton());
+      await act(async () => { older.reject(new TypeError("late offline")); });
+      await flush();
+    });
+
+    expect(unhandled).toEqual([]);
+    expect(alerts()).toEqual([]);
+    expect(writeText.mock.calls).toEqual([["gw-newer"]]);
+  });
+
+  it("does not show a late failure after the page unmounted", async () => {
+    const pending = deferred();
+    await mount({ [`GET ${REVEAL_URL}`]: () => pending.promise });
+    const unhandled = await withUnhandled(async () => {
+      await click(copyButton());
+      await act(async () => root.unmount());
+      await act(async () => { pending.reject(new TypeError("late offline")); });
+      await flush();
+    });
+
+    expect(unhandled).toEqual([]);
+    expect(alerts()).toEqual([]);
+    expect(document.body.textContent).not.toContain("late offline");
+  });
+});
+
+/** The failure alert belongs to the key row that failed, not to the top of a long list. */
+describe("MCP gateway key reveal failure alert placement", () => {
+  const FIXED = "Couldn’t copy the key. Check the connection and try again.";
+  const twoKeys = [
+    { id: "k1", name: "Cursor laptop", machineId: null, createdAt: "2026-08-21T10:00:00Z" },
+    { id: "k2", name: "Zed workstation", machineId: null, createdAt: "2026-08-22T10:00:00Z" },
+  ];
+  const REVEAL_K2 = "/api/mcp-gateway/keys/k2/reveal";
+  const alertNodes = () => [...document.querySelectorAll('[role="alert"]')];
+  const row = (name) => [...document.querySelectorAll("article")].find((el) => el.textContent.includes(name));
+  const rowCopy = (name) => [...row(name).querySelectorAll("button")].find((el) => ["Copy key", "Copied"].includes(text(el)));
+  const deferred = () => { const d = {}; d.promise = new Promise((resolve, reject) => { d.resolve = resolve; d.reject = reject; }); return d; };
+  async function withUnhandled(body) {
+    const seen = [];
+    const onUnhandled = (reason) => seen.push(reason);
+    process.on("unhandledRejection", onUnhandled);
+    try { await body(); await new Promise((resolve) => setTimeout(resolve, 30)); } finally { process.off("unhandledRejection", onUnhandled); }
+    return seen;
+  }
+
+  it("reveal failure alert: sits in the failed key's row as one fixed unboxed message", async () => {
+    await mount({ [`GET ${REVEAL_K2}`]: () => { throw new TypeError("offline sk-secret-k2"); } }, twoKeys);
+    await click(rowCopy("Zed workstation"));
+
+    const nodes = alertNodes();
+    expect(nodes).toHaveLength(1);
+    expect(nodes[0].closest("article")).toBe(row("Zed workstation"));
+    expect(row("Cursor laptop").querySelector('[role="alert"]')).toBeNull();
+    expect(nodes[0].textContent).toBe(FIXED);
+    // Narrow panels: the text wraps on its own line; no box, no action.
+    expect(nodes[0].className).toContain("[overflow-wrap:anywhere]");
+    expect(nodes[0].className).toContain("basis-full");
+    expect(nodes[0].className).not.toMatch(/\b(border|bg-|rounded|shadow|p[xy]?-\d)/);
+    expect(nodes[0].querySelector("button, a")).toBeNull();
+    expect(nodes[0].textContent).not.toMatch(/k2|Zed|sk-secret|offline/);
+  });
+
+  it("reveal failure alert: moves to the next failing row and clears when another key is tried", async () => {
+    const second = deferred();
+    await mount({
+      [`GET ${REVEAL_URL}`]: () => { throw new TypeError("offline"); },
+      [`GET ${REVEAL_K2}`]: () => second.promise,
+    }, twoKeys);
+    await click(rowCopy("Cursor laptop"));
+    expect(alertNodes().map((el) => el.closest("article"))).toEqual([row("Cursor laptop")]);
+
+    await click(rowCopy("Zed workstation"));
+    expect(alertNodes()).toEqual([]);
+
+    await act(async () => { second.reject(new TypeError("offline again")); });
+    await flush();
+    expect(alertNodes().map((el) => el.closest("article"))).toEqual([row("Zed workstation")]);
+    expect(alertNodes().map((el) => el.textContent)).toEqual([FIXED]);
+  });
+
+  it("reveal failure alert: an obsolete failure from another row shows nothing", async () => {
+    const older = deferred();
+    await mount({
+      [`GET ${REVEAL_URL}`]: () => older.promise,
+      [`GET ${REVEAL_K2}`]: () => jsonResponse(200, { key: "gw-k2" }),
+    }, twoKeys);
+    const unhandled = await withUnhandled(async () => {
+      await click(rowCopy("Cursor laptop"));
+      await click(rowCopy("Zed workstation"));
+      await act(async () => { older.reject(new TypeError("late offline")); });
+      await flush();
+    });
+
+    expect(unhandled).toEqual([]);
+    expect(alertNodes()).toEqual([]);
+    expect(writeText.mock.calls).toEqual([["gw-k2"]]);
   });
 });

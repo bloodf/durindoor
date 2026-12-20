@@ -15,9 +15,53 @@ beforeEach(() => {
   vi.useFakeTimers();
   host = document.createElement("div"); document.body.append(host); root = createRoot(host);
 });
-afterEach(async () => { if (root) await act(async () => root.unmount()); host.remove(); vi.useRealTimers(); vi.unstubAllGlobals(); });
+afterEach(async () => { if (root) await act(async () => root.unmount()); host.remove(); vi.restoreAllMocks(); vi.useRealTimers(); vi.unstubAllGlobals(); });
 
 describe("monitoring widgets", () => {
+  it.each([
+    ["sqlite", "SQLite"], ["postgres", "PostgreSQL"], [undefined, "—"], ["unsupported", "—"],
+  ])("only displays local file metrics for confirmed SQLite (engine %s)", async (dbEngine, label) => {
+    const runtime = { ...payload.runtime, dbEngine, dbPath: "/private/data.sqlite", dbSizeLabel: "42 MB" };
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true, json: async () => ({ ...payload, runtime }) }));
+    await mount();
+    const fields = Object.fromEntries([...host.querySelectorAll("dt")].map((dt) => [dt.textContent, dt.nextElementSibling.textContent]));
+    expect(fields.Type).toBe(label);
+    expect(fields.Storage).toBe(dbEngine === "sqlite" ? "42 MB" : label);
+    expect(fields.File).toBe(dbEngine === "sqlite" ? "data.sqlite" : undefined);
+    expect(host.textContent).not.toContain("/private");
+    expect(host.textContent).not.toContain("unsupported");
+  });
+
+  it("keeps one provider row with labeled compact metrics and the full last-used time", async () => {
+    const lastUsed = "2026-12-14T12:34:56Z";
+    const health = [{ ...payload.health[0], lastUsed }];
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true, json: async () => ({ ...payload, health }) }));
+    await mount();
+    expect(host.querySelectorAll("table")).toHaveLength(1);
+    expect(host.querySelectorAll("tbody tr")).toHaveLength(1);
+    expect(host.querySelector('th[scope="row"]').textContent).toBe("OpenAI");
+    const cells = [...host.querySelectorAll("tbody td")];
+    expect(cells.map((cell) => cell.querySelector('[aria-hidden="true"]').textContent)).toEqual(
+      [...host.querySelectorAll('th[scope="col"]')].slice(1).map((header) => header.textContent)
+    );
+    expect(cells.map((cell) => cell.lastChild.textContent)).toEqual(["321", "2", "99.4%", new Date(lastUsed).toLocaleString()]);
+    expect(host.textContent).toContain("12 ms");
+    expect(host.querySelector("details").textContent).toContain("Updated");
+    expect(host.querySelectorAll("button")).toHaveLength(2);
+  });
+
+  it("retains usable list rows and substitutes missing measurements for malformed fields", async () => {
+    const runtime = { activeDetail: [null, { provider: {}, model: "model-a", account: [], count: 2 }] };
+    const health = [null, { id: "example", name: {}, requests: 0, errors: {}, successRate: [], lastUsed: "bad" }];
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true, json: async () => ({ ...payload, runtime, health }) }));
+    await mount();
+    expect(host.querySelector('[role="alert"]')).toBeNull();
+    expect(host.querySelector("li").textContent).toContain("model-a");
+    expect(host.querySelector("tbody th").textContent).toBe("example");
+    expect([...host.querySelectorAll("tbody td")].map((cell) => cell.lastChild.textContent)).toEqual(["0", "—", "—", "—"]);
+    expect(host.textContent).not.toMatch(/Invalid Date|NaN|object Object/);
+  });
+
   it("shows in-flight requests and recorded health, refreshes every 15 seconds and stops when paused", async () => {
     const fetch = vi.fn().mockResolvedValue({ ok: true, json: async () => payload }); vi.stubGlobal("fetch", fetch);
     await mount();
@@ -28,6 +72,7 @@ describe("monitoring widgets", () => {
     await act(async () => vi.advanceTimersByTimeAsync(15000));
     expect(fetch).toHaveBeenCalledTimes(2);
     await click("Live");
+    expect(fetch).toHaveBeenCalledTimes(2);
     const pausedCalls = fetch.mock.calls.length;
     await act(async () => vi.advanceTimersByTimeAsync(30000));
     expect(fetch).toHaveBeenCalledTimes(pausedCalls);
@@ -36,6 +81,89 @@ describe("monitoring widgets", () => {
     await act(async () => root.unmount()); root = null;
     await act(async () => vi.advanceTimersByTimeAsync(30000));
     expect(fetch).toHaveBeenCalledTimes(pausedCalls + 1);
+  });
+
+  it("does not poll while hidden and cancels a slow read before refreshing on return", async () => {
+    const hidden = vi.spyOn(document, "hidden", "get").mockReturnValue(true);
+    const visibility = async (value) => act(async () => {
+      hidden.mockReturnValue(value);
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+    let resolve;
+    const fetch = vi.fn()
+      .mockImplementationOnce(() => new Promise((done) => { resolve = done; }))
+      .mockResolvedValue({ ok: true, json: async () => payload });
+    vi.stubGlobal("fetch", fetch);
+    await mount();
+    await act(async () => vi.advanceTimersByTimeAsync(30000));
+    expect(fetch).not.toHaveBeenCalled();
+    await visibility(false);
+    expect(host.textContent).not.toContain("No active requests");
+    expect(host.textContent).not.toContain("No provider activity");
+    await click("Refresh");
+    await act(async () => vi.advanceTimersByTimeAsync(30000));
+    expect(fetch).toHaveBeenCalledTimes(1);
+    await visibility(true);
+    expect(fetch.mock.calls[0][1].signal.aborted).toBe(true);
+    await visibility(false);
+    expect(fetch).toHaveBeenCalledTimes(2);
+    await act(async () => resolve({ ok: true, json: async () => ({ ...payload, health: [] }) }));
+    expect(host.textContent).toContain("99.4%");
+    await visibility(true);
+    await act(async () => vi.advanceTimersByTimeAsync(30000));
+    expect(fetch).toHaveBeenCalledTimes(2);
+    await visibility(false);
+    expect(fetch).toHaveBeenCalledTimes(3);
+  });
+
+  it("pauses an in-flight read, permits a manual read and resumes once", async () => {
+    let resolve;
+    const fetch = vi.fn()
+      .mockImplementationOnce(() => new Promise((done) => { resolve = done; }))
+      .mockResolvedValue({ ok: true, json: async () => payload });
+    vi.stubGlobal("fetch", fetch);
+    await mount();
+    await click("Live");
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(fetch.mock.calls[0][1].signal.aborted).toBe(true);
+    await click("Refresh");
+    await act(async () => resolve({ ok: false, status: 503 }));
+    expect(host.querySelector('[role="alert"]')).toBeNull();
+    expect(host.textContent).toContain("99.4%");
+    await act(async () => vi.advanceTimersByTimeAsync(30000));
+    expect(fetch).toHaveBeenCalledTimes(2);
+    await click("Paused");
+    expect(fetch).toHaveBeenCalledTimes(3);
+    await act(async () => vi.advanceTimersByTimeAsync(15000));
+    expect(fetch).toHaveBeenCalledTimes(4);
+  });
+
+  it("only shows empty lists for measured inactivity, including zero requests", async () => {
+    const empty = { runtime: { activeDetail: [] }, activity: { today: { requests: 0 } }, health: [] };
+    vi.stubGlobal("fetch", vi.fn()
+      .mockResolvedValueOnce({ ok: true, json: async () => ({ ...empty, activity: { today: null } }) })
+      .mockResolvedValueOnce({ ok: true, json: async () => ({ ...empty, health: null }) })
+      .mockResolvedValueOnce({ ok: true, json: async () => empty }));
+    await mount();
+    expect(host.querySelector('[role="alert"]').textContent).toContain("Monitoring activity unavailable");
+    expect(host.textContent).not.toContain("No provider activity");
+    expect(host.textContent).not.toContain("No active requests");
+    await click("Refresh");
+    expect(host.querySelector('[role="alert"]').textContent).toContain("Invalid monitoring snapshot");
+    await click("Refresh");
+    expect(host.textContent).toContain("No provider activity");
+    expect(host.textContent).toContain("No active requests");
+    expect(host.textContent).toContain("Online");
+    const details = host.querySelector("details");
+    expect(details.open).toBe(false);
+    expect(details.textContent).toContain("No active requests");
+    expect(details.textContent).toContain("No provider activity");
+    expect(host.querySelector('[aria-label="Recorded provider health"]')).toBeNull();
+    fetch.mockResolvedValueOnce({ ok: true, json: async () => payload });
+    await click("Refresh");
+    expect(details.open).toBe(false);
+    expect(host.querySelector('[aria-label="Recorded provider health"] table')).toBeTruthy();
+    expect(host.textContent).not.toContain("No active requests");
   });
 
   it("reports a failed request and recovers on manual refresh", async () => {

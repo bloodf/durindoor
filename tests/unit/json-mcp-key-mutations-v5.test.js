@@ -313,3 +313,268 @@ describe("MCP gateway grant save (json-mcp-key-mutations-v5)", () => {
     expect(notifications()).toEqual([]);
   });
 });
+
+/** A request the test settles by hand, so a slow PUT can be held open. */
+function deferred() {
+  let resolve;
+  let reject;
+  const promise = new Promise((done, fail) => { resolve = done; reject = fail; });
+  return { promise, resolve, reject };
+}
+
+/** Every PUT waits on its own gate; the test decides when and how each one ends. */
+function slowPuts() {
+  const gates = [];
+  return { gates, route: () => { const gate = deferred(); gates.push(gate); return gate.promise; } };
+}
+
+const grantBoxes = () => [...document.querySelectorAll('input[type="checkbox"]')];
+const dialogButton = (label) => dialogButtons().find((el) => el.textContent.trim() === label);
+const inlineAlerts = () => [...document.querySelectorAll("dialog [role='alert']")].map((el) => el.textContent);
+
+/** Open the grants picker and tick the second instance, without saving. */
+async function editGrants() {
+  await act(async () => { rowButton("Manage grants").click(); });
+  await flush();
+  expect(grantBoxes()).toHaveLength(2);
+  await act(async () => { grantBoxes()[1].click(); });
+  await flush();
+}
+
+/** Click Save the way the browser does; `{ outcome }` keeps the handler's promise from being awaited by the caller. */
+async function startSave() {
+  let outcome;
+  await act(async () => {
+    outcome = Promise.resolve(reactProps(dialogButton("Save grants")).onClick()).then(
+      (value) => ({ ok: true, value }),
+      (error) => ({ ok: false, error })
+    );
+  });
+  return { outcome };
+}
+
+/** End a held request and let the handler's promise and the re-render settle. */
+async function finish({ outcome }, end) {
+  await act(async () => { end(); await outcome; });
+  await flush();
+  return outcome;
+}
+
+describe("MCP gateway grant save in flight (json-mcp-key-mutations-v5)", () => {
+  it("grant save in flight: a double click sends one PUT", async () => {
+    const puts = slowPuts();
+    const fetchMock = await mount({ [`PUT ${KEY_URL}`]: puts.route });
+    await editGrants();
+
+    // Both clicks land before React re-renders, as a real double click does.
+    const handler = reactProps(dialogButton("Save grants")).onClick;
+    let outcomes;
+    await act(async () => {
+      outcomes = [handler(), handler()].map((click) => Promise.resolve(click).then((value) => ({ ok: true, value }), (error) => ({ ok: false, error })));
+    });
+    await flush();
+
+    expect(callsTo(fetchMock, "PUT")).toHaveLength(1);
+    await finish({ outcome: outcomes[0] }, () => puts.gates[0].resolve(jsonResponse(200, null)));
+    await outcomes[1];
+    expect(callsTo(fetchMock, "PUT")).toHaveLength(1);
+    expect(document.querySelector("dialog")).toBeNull();
+  });
+
+  it("grant save in flight: locks the boxes and every way out until the answer lands", async () => {
+    const puts = slowPuts();
+    const fetchMock = await mount({ [`PUT ${KEY_URL}`]: puts.route });
+    await editGrants();
+    const sent = grantBoxes().map((box) => box.checked);
+
+    const held = await startSave();
+    await flush();
+
+    expect(grantBoxes().every((box) => box.disabled)).toBe(true);
+    expect(dialogButton("Cancel").disabled).toBe(true);
+    expect(document.querySelector('dialog button[aria-label="Close"]').disabled).toBe(true);
+    expect(dialogButton("Save grants").disabled).toBe(true);
+
+    // Escape and a click on the backdrop are not ways out of a save either.
+    await act(async () => { document.querySelector("dialog").dispatchEvent(new Event("cancel", { cancelable: true })); });
+    expect(document.querySelector("dialog")).not.toBeNull();
+    // A late edit must not change what was sent, nor survive the confirmation.
+    await act(async () => { grantBoxes()[0].click(); });
+    expect(grantBoxes().map((box) => box.checked)).toEqual(sent);
+
+    await finish(held, () => puts.gates[0].resolve(jsonResponse(200, null)));
+
+    expect(callsTo(fetchMock, "PUT")).toEqual([
+      [KEY_URL, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ grants: ["i1", "i2"] }) }]
+    ]);
+    expect(notifications()).toEqual([{ type: "success", message: "Grants updated" }]);
+    expect(document.querySelector("dialog")).toBeNull();
+  });
+
+  it("grant save in flight: a transport failure shows a safe alert, keeps the selection and retries", async () => {
+    const puts = slowPuts();
+    const fetchMock = await mount({ [`PUT ${KEY_URL}`]: puts.route });
+    await editGrants();
+    const failure = new TypeError("connect ECONNREFUSED 10.0.0.5:443 sk-live-secret-token");
+
+    const first = await startSave();
+    const failed = await finish(first, () => puts.gates[0].reject(failure));
+
+    // The handler's own promise still carries the original rejection.
+    expect(failed.ok).toBe(false);
+    expect(failed.error).toBe(failure);
+    expect(notifications()).toEqual([]);
+    const alerts = inlineAlerts();
+    expect(alerts).toHaveLength(1);
+    expect(alerts[0]).toMatch(/could not be saved/i);
+    expect(alerts[0]).not.toMatch(/ECONNREFUSED|10\.0\.0\.5|sk-live|secret|Failed to fetch/);
+    // Nothing closed, nothing lost, and the form is usable again.
+    expect(document.querySelector("dialog")).not.toBeNull();
+    expect(grantBoxes().map((box) => box.checked)).toEqual([true, true]);
+    expect(grantBoxes().some((box) => box.disabled)).toBe(false);
+    expect(dialogButton("Cancel").disabled).toBe(false);
+    expect(dialogButton("Save grants").disabled).toBe(false);
+
+    // The retry clears the alert at once and sends the same selection.
+    const second = await startSave();
+    expect(inlineAlerts()).toEqual([]);
+    expect(callsTo(fetchMock, "PUT")).toHaveLength(2);
+    await finish(second, () => puts.gates[1].resolve(jsonResponse(200, null)));
+
+    expect(callsTo(fetchMock, "PUT")[1][1].body).toBe(JSON.stringify({ grants: ["i1", "i2"] }));
+    expect(notifications()).toEqual([{ type: "success", message: "Grants updated" }]);
+    expect(document.querySelector("dialog")).toBeNull();
+  });
+
+  it("grant save in flight: a null answer rejects with the original error and shows a safe alert", async () => {
+    let nullReadMessage;
+    try { JSON.parse("null").error; } catch (readFailure) { nullReadMessage = readFailure.message; }
+    const puts = slowPuts();
+    await mount({ [`PUT ${KEY_URL}`]: puts.route });
+    await editGrants();
+
+    const settled = await finish(await startSave(), () => puts.gates[0].resolve(jsonResponse(500, null)));
+
+    expect(settled.ok).toBe(false);
+    expect(settled.error).toBeInstanceOf(TypeError);
+    expect(settled.error.message).toBe(nullReadMessage);
+    expect(notifications()).toEqual([]);
+    const alerts = inlineAlerts();
+    expect(alerts).toHaveLength(1);
+    expect(alerts[0]).not.toContain(nullReadMessage);
+    expect(document.querySelector("dialog")).not.toBeNull();
+    expect(grantBoxes().map((box) => box.checked)).toEqual([true, true]);
+    expect(dialogButton("Save grants").disabled).toBe(false);
+  });
+
+  it("grant save in flight: a refusal the page already reported adds no second error and can be retried", async () => {
+    const puts = slowPuts();
+    const fetchMock = await mount({ [`PUT ${KEY_URL}`]: puts.route });
+    await editGrants();
+
+    const refused = await finish(await startSave(), () => puts.gates[0].resolve(jsonResponse(403, { error: "Unknown instance" })));
+
+    expect(refused).toEqual({ ok: true, value: undefined });
+    expect(notifications()).toEqual([{ type: "error", message: "Unknown instance" }]);
+    expect(inlineAlerts()).toEqual([]);
+    expect(document.querySelector("dialog")).not.toBeNull();
+    expect(grantBoxes().map((box) => box.checked)).toEqual([true, true]);
+    expect(grantBoxes().some((box) => box.disabled)).toBe(false);
+    expect(dialogButton("Save grants").disabled).toBe(false);
+
+    await finish(await startSave(), () => puts.gates[1].resolve(jsonResponse(200, null)));
+
+    expect(callsTo(fetchMock, "PUT")).toHaveLength(2);
+    expect(document.querySelector("dialog")).toBeNull();
+  });
+});
+
+/** A real click awaits nothing, so the modal itself must observe a failed save. */
+describe("MCP gateway grant save from a real click (json-mcp-key-mutations-v5)", () => {
+  async function withUnhandled(body) {
+    const seen = [];
+    const onUnhandled = (reason) => seen.push(reason);
+    process.on("unhandledRejection", onUnhandled);
+    try { await body(); await new Promise((resolve) => setTimeout(resolve, 30)); } finally { process.off("unhandledRejection", onUnhandled); }
+    return seen;
+  }
+  const realClick = () => act(async () => { dialogButton("Save grants").click(); });
+
+  it("real click grant save: a refused transport PUT is observed, alerts safely and retries", async () => {
+    const puts = slowPuts();
+    const fetchMock = await mount({ [`PUT ${KEY_URL}`]: puts.route });
+    await editGrants();
+    const unhandled = await withUnhandled(async () => {
+      await realClick();
+      await act(async () => { puts.gates[0].reject(new TypeError("connect ECONNREFUSED sk-live-secret")); });
+      await flush();
+    });
+
+    expect(unhandled).toEqual([]);
+    const alerts = inlineAlerts();
+    expect(alerts).toHaveLength(1);
+    expect(alerts[0]).toMatch(/could not be saved/i);
+    expect(alerts[0]).not.toMatch(/ECONNREFUSED|sk-live|secret/);
+    expect(notifications()).toEqual([]);
+    expect(document.querySelector("dialog")).not.toBeNull();
+    expect(grantBoxes().map((box) => box.checked)).toEqual([true, true]);
+    expect(dialogButton("Save grants").disabled).toBe(false);
+
+    await realClick();
+    expect(inlineAlerts()).toEqual([]);
+    await act(async () => { puts.gates[1].resolve(jsonResponse(200, null)); });
+    await flush();
+    expect(callsTo(fetchMock, "PUT")).toHaveLength(2);
+    expect(document.querySelector("dialog")).toBeNull();
+  });
+
+  it("real click grant save: a JSON null answer is observed and shows the safe alert", async () => {
+    const puts = slowPuts();
+    await mount({ [`PUT ${KEY_URL}`]: puts.route });
+    await editGrants();
+    const unhandled = await withUnhandled(async () => {
+      await realClick();
+      await act(async () => { puts.gates[0].resolve(jsonResponse(500, null)); });
+      await flush();
+    });
+
+    expect(unhandled).toEqual([]);
+    const alerts = inlineAlerts();
+    expect(alerts).toHaveLength(1);
+    expect(alerts[0]).toMatch(/could not be saved/i);
+    expect(notifications()).toEqual([]);
+    expect(document.querySelector("dialog")).not.toBeNull();
+    expect(grantBoxes().map((box) => box.checked)).toEqual([true, true]);
+    expect(dialogButton("Save grants").disabled).toBe(false);
+  });
+
+  it("real click grant save: an awaiter still gets the original rejection and one alert", async () => {
+    const puts = slowPuts();
+    await mount({ [`PUT ${KEY_URL}`]: puts.route });
+    await editGrants();
+    const failure = new TypeError("connect ECONNREFUSED");
+    const unhandled = await withUnhandled(async () => {
+      const settled = await finish(await startSave(), () => puts.gates[0].reject(failure));
+      expect(settled.ok).toBe(false);
+      expect(settled.error).toBe(failure);
+    });
+
+    expect(unhandled).toEqual([]);
+    expect(inlineAlerts()).toHaveLength(1);
+  });
+
+  it("real click grant save: a refusal already reported stays silent and resolves undefined", async () => {
+    const puts = slowPuts();
+    await mount({ [`PUT ${KEY_URL}`]: puts.route });
+    await editGrants();
+    const unhandled = await withUnhandled(async () => {
+      await realClick();
+      await act(async () => { puts.gates[0].resolve(jsonResponse(403, { error: "Unknown instance" })); });
+      await flush();
+    });
+
+    expect(unhandled).toEqual([]);
+    expect(inlineAlerts()).toEqual([]);
+    expect(notifications()).toEqual([{ type: "error", message: "Unknown instance" }]);
+  });
+});

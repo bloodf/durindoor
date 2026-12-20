@@ -30,6 +30,17 @@ export function deriveLatencyRates(agg = {}) {
 /** Em space is not used here: the dash marks "no sample", not a range. */
 const NO_SAMPLE = "-";
 
+/** Process age in elapsed seconds. Preserve the first minute on fresh starts. */
+export function formatUptime(seconds) {
+  if (!Number.isFinite(seconds) || seconds < 0) return NO_SAMPLE;
+  if (seconds < 60) return `${Math.floor(seconds)}s`;
+  const minutes = Math.floor(seconds / 60);
+  if (minutes < 60) return `${minutes}m`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return `${hours}h ${minutes % 60}m`;
+  return `${Math.floor(hours / 24)}d ${hours % 24}h`;
+}
+
 /**
  * Duration across ms, seconds and minutes without losing the unit.
  *
@@ -39,11 +50,14 @@ const NO_SAMPLE = "-";
 export function formatDurationMs(ms) {
   const value = Number(ms);
   if (!Number.isFinite(value) || value <= 0) return NO_SAMPLE;
-  if (value < 1000) return `${Math.round(value)} ms`;
-  if (value < 60000) return `${(value / 1000).toFixed(1)} s`;
-  const minutes = Math.floor(value / 60000);
-  const seconds = Math.round(value % 60000 / 1000);
-  return `${minutes}m ${seconds}s`;
+  // Choose the unit after rounding, so a minute never ends in "60s".
+  if (value < 1) return "<1 ms";
+  const millis = Math.round(value);
+  if (millis < 1000) return `${millis} ms`;
+  const tenths = Math.round(value / 100);
+  if (tenths < 600) return `${(tenths / 10).toFixed(1)} s`;
+  const seconds = Math.round(value / 1000);
+  return `${Math.floor(seconds / 60)}m ${seconds % 60}s`;
 }
 
 /**

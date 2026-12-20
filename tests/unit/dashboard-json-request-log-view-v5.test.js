@@ -128,10 +128,11 @@ describe("failed read", () => {
 
   it("does not mask a JSON null body as an empty log list", async () => {
     stubFetch(reply("null"));
-    // The view has never accepted a non-array: rendering it fails, as before the migration.
-    await render().catch((error) => uncaught(error));
-    expect(uncaught).toHaveBeenCalled();
-    expect(uncaught.mock.calls[0][0]).toBeInstanceOf(TypeError);
+    await render();
+    expect(uncaught).not.toHaveBeenCalled();
+    expect(alertText()).toBe(LABEL);
+    expect(consoleError.mock.calls).toEqual([["Failed to fetch logs:", expect.any(TypeError)]]);
+    expect(host.textContent).toContain("Logs unavailable");
     expect(host.textContent).not.toContain("No data to display");
   });
 });
@@ -182,6 +183,61 @@ describe("polling and retry", () => {
     expect(busy()).toBe(false);
     expect(models()).toEqual(["gpt-a"]);
     expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("never restores deleted rows if the first read after reset fails", async () => {
+    const next = deferred();
+    stubFetch(jsonReply([line("removed")]), next.promise, jsonReply([line("fresh")]));
+    await render({ resetNonce: 0 });
+    expect(models()).toEqual(["removed"]);
+    await render({ resetNonce: 1 });
+    expect(host.textContent).not.toContain("removed");
+    next.resolve(jsonReply({}, 503));
+    await advance();
+    expect(alertText()).toBe(LABEL);
+    expect(host.textContent).not.toContain("removed");
+    await advance(POLL_MS);
+    expect(models()).toEqual(["fresh"]);
+  });
+
+  it("ignores an earlier poll that resolves after a reset and prevents overlapping polls", async () => {
+    const previous = deferred();
+    const fetchMock = stubFetch(jsonReply([line("first")]), previous.promise, jsonReply([line("current")]));
+    await render({ resetNonce: 0 });
+    await advance(POLL_MS * 3);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    await render({ resetNonce: 1 });
+    previous.resolve(jsonReply([line("removed")]));
+    await advance();
+    expect(models()).toEqual(["current"]);
+    expect(alertText()).toBeNull();
+  });
+
+  it("keeps All rows selected as a live feed grows", async () => {
+    const many = Array.from({ length: 26 }, (_, index) => line(`row-${index}`));
+    stubFetch(jsonReply(many.slice(0, 5)), jsonReply(many));
+    await render();
+    const trigger = host.querySelector('[aria-label="Logs per page"]');
+    expect(trigger.textContent).toContain("20 rows");
+    await act(async () => trigger.click());
+    const all = [...document.querySelectorAll('[role="option"]')].find((item) => item.textContent.includes("All rows"));
+    await act(async () => all.click());
+    await advance(POLL_MS);
+    expect(trigger.textContent).toContain("All rows");
+    expect(models()).toHaveLength(26);
+  });
+
+  it("keeps the latest valid rows after a malformed poll and supports manual retry while paused", async () => {
+    stubFetch(jsonReply([line("first")]), jsonReply({ error: "sensitive detail" }), jsonReply([line("next")]));
+    await render();
+    await advance(POLL_MS);
+    expect(models()).toEqual(["first"]);
+    expect(alertText()).toBe(LABEL);
+    expect(host.textContent).not.toContain("sensitive detail");
+    await act(async () => host.querySelector('[role="switch"]').click());
+    await act(async () => host.querySelector('[aria-label="Refresh request logs"]').click());
+    expect(models()).toEqual(["next"]);
+    expect(alertText()).toBeNull();
   });
 
   it("stops polling when auto refresh is switched off", async () => {

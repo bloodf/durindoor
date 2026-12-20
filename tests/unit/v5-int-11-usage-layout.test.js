@@ -1,9 +1,11 @@
 // @vitest-environment happy-dom
 import React, { act } from "react";
-import { createRoot } from "react-dom/client";
+import { createRoot, hydrateRoot } from "react-dom/client";
+import { renderToString } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { usageStats } from "../../src/shared/ui/v5/usage/fixtures.js";
 import { USAGE_LAYOUT_KEY, USAGE_WIDGETS } from "../../src/shared/ui/v5/usage/layout.js";
+import UsageWidgetLayout from "../../src/shared/ui/v5/usage/UsageWidgetLayout.jsx";
 
 vi.mock("next/navigation", () => ({ useSearchParams: () => new URLSearchParams(), useRouter: () => ({ push: vi.fn(), replace: vi.fn() }) }));
 vi.mock("@/app/(dashboard)/dashboard/usage/components/RequestDetailsTab", () => ({ default: () => null }));
@@ -67,6 +69,37 @@ const order = () => [...host.querySelectorAll("[data-widget-id]")].map((node) =>
 const dialog = (name) => document.querySelector(`[role="dialog"][aria-label="${name}"]`);
 
 describe("usage layout", () => {
+  it("hydrates the server order before applying a saved layout without rewriting it", async () => {
+    await act(async () => root.unmount());
+    window.localStorage.setItem(USAGE_LAYOUT_KEY, JSON.stringify([{ id: "requests", title: "My requests" }]));
+    const setItem = vi.spyOn(window.localStorage, "setItem");
+    const sections = Object.fromEntries(USAGE_WIDGETS.map(({ id }) => [id, id]));
+    const layout = React.createElement(UsageWidgetLayout, { sections });
+    host.innerHTML = renderToString(layout);
+    const serverOrder = order();
+    const onRecoverableError = vi.fn();
+    await act(async () => { root = hydrateRoot(host, layout, { onRecoverableError }); });
+    expect(serverOrder).toEqual(USAGE_WIDGETS.map(({ id }) => id));
+    expect(onRecoverableError).not.toHaveBeenCalled();
+    expect(order()[0]).toBe("requests");
+    expect(host.textContent).toContain("My requests");
+    expect(setItem).not.toHaveBeenCalled();
+  });
+
+  it("keeps a draft intact when another tab changes the saved layout", async () => {
+    await render();
+    await click("Customize dashboard");
+    await click("Move Usage overview later");
+    const draft = order();
+    await act(async () => {
+      window.localStorage.setItem(USAGE_LAYOUT_KEY, JSON.stringify([{ id: "keys" }]));
+      window.dispatchEvent(new StorageEvent("storage", { key: USAGE_LAYOUT_KEY }));
+    });
+    expect(order()).toEqual(draft);
+    await click("Cancel layout changes");
+    expect(order()[0]).toBe("keys");
+  });
+
   it("places every report in the widget layout", async () => {
     await render();
     expect(order()).toEqual(USAGE_WIDGETS.map((widget) => widget.id));

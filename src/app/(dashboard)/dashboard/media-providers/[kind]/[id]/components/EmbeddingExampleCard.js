@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useSyncExternalStore } from "react";
 import { Card } from "@/shared/ui/components/Card.jsx";
 import Button from "@/shared/ui/components/Button.jsx";
 import IconButton from "@/shared/ui/components/IconButton.jsx";
@@ -24,33 +24,16 @@ const DEFAULT_RESPONSE_EXAMPLE = `{
   "usage": { "prompt_tokens": 9, "total_tokens": 9 }
 }`;
 
+// Origin is constant for this document. Keep the server and hydration snapshots identical.
+const subscribeOrigin = () => () => {};
+const readOrigin = () => window.location.origin;
+const serverOrigin = () => "";
+
 export function EmbeddingExampleCard({ providerId, customAlias }) {
-  const isCustom = isCustomEmbeddingProvider(providerId);
-  const providerAlias = isCustom ? (customAlias || providerId) : getProviderAlias(providerId);
-  const embeddingModels = isCustom ? [] : getModelsByProviderId(providerId).filter((m) => getModelKind(m) === "embedding");
-
-  const [selection, setSelection] = useState(null);
-  /** Provider navigation must not reuse a model outside the current embedding catalog. */
-  const selectedModel = selection?.providerId === providerId
-    && (isCustom || embeddingModels.some((model) => model.id === selection.id))
-    ? selection.id : (embeddingModels[0]?.id ?? "");
-  const setSelectedModel = (id) => setSelection({ providerId, id });
-  const [input, setInput] = useState("The quick brown fox jumps over the lazy dog");
-  const [dimensions, setDimensions] = useState("");
-  const [inputType, setInputType] = useState(DEFAULT_INPUT_TYPE);
-  const supportsInputType = embeddingModels.find((model) => model.id === selectedModel)?.params?.includes("input_type");
-  const [apiKey, setApiKey] = useState("");
-  const [useTunnel, setUseTunnel] = useState(false);
-  const [localEndpoint, setLocalEndpoint] = useState("");
+  // Tunnel discovery is document-wide. Credentials and responses belong to one provider.
   const [tunnelEndpoint, setTunnelEndpoint] = useState("");
-  const [result, setResult] = useState(null);
-  const [running, setRunning] = useState(false);
-  const [error, setError] = useState("");
-  const { copied: copiedCurl, copy: copyCurl } = useCopyToClipboard();
-  const { copied: copiedRes, copy: copyRes } = useCopyToClipboard();
-
   useEffect(() => {
-    setLocalEndpoint(window.location.origin);
+    let active = true;
     // The status is ignored: a rejection's JSON body is data too. Strict parsing keeps malformed
     // and empty bodies (204/205 included) as failures, and the read stays bare.
     api.get("/api/tunnel/status", { defaultHeaders: false, strictJson: true, parseEmptyJson: true })
@@ -59,11 +42,37 @@ export function EmbeddingExampleCard({ providerId, customAlias }) {
         if (error.body === undefined) throw error;
         return error.body;
       })
-      .then((d) => { if (d.publicUrl) setTunnelEndpoint(d.publicUrl); })
+      .then((d) => { if (active && d.publicUrl) setTunnelEndpoint(d.publicUrl); })
       .catch(() => {});
+    return () => { active = false; };
   }, []);
 
-  const endpoint = useTunnel ? tunnelEndpoint : localEndpoint;
+  return <EmbeddingPreview key={JSON.stringify([providerId, customAlias])} providerId={providerId} customAlias={customAlias} tunnelEndpoint={tunnelEndpoint} setTunnelEndpoint={setTunnelEndpoint} />;
+}
+
+function EmbeddingPreview({ providerId, customAlias, tunnelEndpoint, setTunnelEndpoint }) {
+  const isCustom = isCustomEmbeddingProvider(providerId);
+  const providerAlias = isCustom ? (customAlias || providerId) : getProviderAlias(providerId);
+  const embeddingModels = isCustom ? [] : getModelsByProviderId(providerId).filter((m) => getModelKind(m) === "embedding");
+
+  const [modelDraft, setSelectedModel] = useState("");
+  const selectedModel = isCustom || embeddingModels.some((model) => model.id === modelDraft)
+    ? modelDraft : (embeddingModels[0]?.id ?? "");
+  const [input, setInput] = useState("The quick brown fox jumps over the lazy dog");
+  const [dimensions, setDimensions] = useState("");
+  const [inputType, setInputType] = useState(DEFAULT_INPUT_TYPE);
+  const supportsInputType = embeddingModels.find((model) => model.id === selectedModel)?.params?.includes("input_type");
+  const [apiKey, setApiKey] = useState("");
+  const [useTunnel, setUseTunnel] = useState(false);
+  const origin = useSyncExternalStore(subscribeOrigin, readOrigin, serverOrigin);
+  const [localEndpoint, setLocalEndpoint] = useState(null);
+  const [result, setResult] = useState(null);
+  const [running, setRunning] = useState(false);
+  const [error, setError] = useState("");
+  const { copied: copiedCurl, copy: copyCurl } = useCopyToClipboard();
+  const { copied: copiedRes, copy: copyRes } = useCopyToClipboard();
+
+  const endpoint = useTunnel ? tunnelEndpoint : (localEndpoint ?? origin);
   const modelFull = selectedModel ? `${providerAlias}/${selectedModel}` : "";
 
   // Build request body — include dimensions only if user provided a positive number
@@ -75,9 +84,10 @@ export function EmbeddingExampleCard({ providerId, customAlias }) {
     return body;
   };
 
+  // Keep secrets out of the preview and clipboard. Only Run uses the entered key.
   const curlSnippet = `curl -X POST ${endpoint}/v1/embeddings \\
   -H "Content-Type: application/json" \\
-  -H "Authorization: Bearer ${apiKey || "YOUR_KEY"}" \\
+  -H "Authorization: Bearer YOUR_KEY" \\
   -d '${JSON.stringify(buildBody())}'`;
 
   const handleRun = async () => {
@@ -121,13 +131,13 @@ export function EmbeddingExampleCard({ providerId, customAlias }) {
 
   return (
     <Card>
-      <h2 className="mb-4 text-lg font-semibold text-dd-text">Example</h2>
-      <div className="flex flex-col gap-3">
+      <h2 className="mb-2 text-base font-semibold text-dd-text">Example</h2>
+      <div className="flex min-w-0 flex-col gap-2">
         <Row label="Model">
           {isCustom ? <Input aria-label="Model" value={selectedModel} onChange={(e) => setSelectedModel(e.target.value)} placeholder="e.g. voyage-3, embed-english-v3.0, text-embedding-3-small" className="font-mono" /> : <Select aria-label="Model" value={selectedModel} onChange={setSelectedModel} options={embeddingModels.map((m) => ({ value: m.id, label: m.name || m.id }))} />}
         </Row>
         <Row label="Endpoint">
-          <div className="flex flex-col gap-2 sm:flex-row">
+          <div className="flex min-w-0 flex-wrap items-center gap-2">
             <div className="min-w-0 flex-1"><Input aria-label="Endpoint" value={endpoint} onChange={(e) => useTunnel ? setTunnelEndpoint(e.target.value) : setLocalEndpoint(e.target.value)} placeholder="http://localhost:3000" className="font-mono" /></div>
             {tunnelEndpoint && <Button size="sm" variant={useTunnel ? "primary" : "secondary"} icon="wifi_tethering" onClick={() => setUseTunnel((value) => !value)}>{useTunnel ? "Tunnel" : "Local"}</Button>}
           </div>
@@ -138,10 +148,10 @@ export function EmbeddingExampleCard({ providerId, customAlias }) {
         <Row label="Dimensions"><Input aria-label="Dimensions" type="number" min="1" value={dimensions} onChange={(e) => setDimensions(e.target.value)} placeholder="optional, e.g. 512" /></Row>
         <div className="mt-1">
           <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2"><span className="text-xs font-semibold uppercase tracking-wider text-dd-muted">Request</span><div className="flex gap-2"><Button size="sm" variant="ghost" icon={copiedCurl ? "check" : "content_copy"} onClick={() => copyCurl(curlSnippet)}>{copiedCurl ? "Copied" : "Copy"}</Button><Button size="sm" variant="primary" icon="play_arrow" loading={running} onClick={handleRun} disabled={!input.trim() || !modelFull}>Run</Button></div></div>
-          <pre tabIndex={0} aria-label="Request example" className="overflow-x-auto whitespace-pre-wrap break-all rounded-dd bg-dd-surface-2 p-3 text-xs text-dd-text" role="region">{curlSnippet}</pre>
+          <pre tabIndex={0} aria-label="Request example" className="max-h-44 overflow-auto whitespace-pre-wrap break-all rounded-dd bg-dd-surface-2 p-3 text-xs text-dd-text" role="region">{curlSnippet}</pre>
         </div>
         {error && <p role="alert" className="break-words text-xs text-dd-danger">{error}</p>}
-        <div><div className="mb-1.5 flex flex-wrap items-center justify-between gap-2"><span className="text-xs font-semibold uppercase tracking-wider text-dd-muted">Response {result && <span className="font-normal normal-case">⚡ {result.latencyMs}ms</span>}</span>{result && <Button size="sm" variant="ghost" icon={copiedRes ? "check" : "content_copy"} onClick={() => copyRes(resultJson)}>{copiedRes ? "Copied" : "Copy"}</Button>}</div><pre tabIndex={0} aria-label="Response output" className="overflow-x-auto whitespace-pre-wrap break-all rounded-dd bg-dd-surface-2 p-3 text-xs text-dd-text" role="region">{formatResultJson(result?.data)}</pre></div>
+        <div><div className="mb-1.5 flex flex-wrap items-center justify-between gap-2"><span className="text-xs font-semibold uppercase tracking-wider text-dd-muted">Response {result && <span className="font-normal normal-case">⚡ {result.latencyMs}ms</span>}</span>{result && <Button size="sm" variant="ghost" icon={copiedRes ? "check" : "content_copy"} onClick={() => copyRes(resultJson)}>{copiedRes ? "Copied" : "Copy"}</Button>}</div><pre tabIndex={0} aria-label="Response output" className="max-h-44 overflow-auto whitespace-pre-wrap break-all rounded-dd bg-dd-surface-2 p-3 text-xs text-dd-text" role="region">{formatResultJson(result?.data)}</pre></div>
       </div>
     </Card>
   );

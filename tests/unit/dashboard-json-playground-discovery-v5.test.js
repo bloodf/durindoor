@@ -72,8 +72,7 @@ function Harness() {
     updates.push([name, value]);
     set(value);
   }));
-  state = { groups, loading, error };
-  usePlaygroundDiscovery(...setters);
+  state = { groups, loading, error, ...usePlaygroundDiscovery(...setters) };
   return null;
 }
 
@@ -191,6 +190,31 @@ describe("provider list read", () => {
 });
 
 describe("per-provider model reads", () => {
+  it("flags failed live discovery even with only static models, then clears on a valid empty read", async () => {
+    const builtin = { id: "builtin", provider: "codex" };
+    serve({
+      "/api/providers": () => json({ connections: [builtin, beta] }),
+      [modelsUrl(builtin)]: () => json({ error: "unavailable" }, 503),
+      [modelsUrl(beta)]: () => json([])
+    });
+    await render();
+    const fallback = modelIds();
+    expect(fallback.length).toBeGreaterThan(0);
+    expect(state.partial).toBe(true);
+    expect(state.error).toBe("");
+    expect(state.setup).toBe("");
+
+    serve({
+      "/api/providers": () => json({ connections: [builtin, beta] }),
+      [modelsUrl(builtin)]: () => json([]),
+      [modelsUrl(beta)]: () => json([])
+    });
+    await act(async () => state.retry());
+    await settle();
+    expect(modelIds()).toEqual(fallback);
+    expect(state.partial).toBe(false);
+  });
+
   it.each([
     ...unreadable,
     ["HTTP error carrying models", () => json({ models: [{ id: "ghost" }] }, 500)],

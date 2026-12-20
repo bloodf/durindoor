@@ -1,17 +1,15 @@
 "use client";
 
-import { useState, useEffect, useRef } from "react";
+import { useState } from "react";
 import { ModelSelectModal, ManualConfigModal } from "@/shared/components";
 import { Card } from "@/shared/ui/components/Card";
 import Button from "@/shared/ui/components/Button";
-import IconButton from "@/shared/ui/components/IconButton";
 import { Badge } from "@/shared/ui/components/Badge";
 import Image from "next/image";
-import BaseUrlSelect from "./BaseUrlSelect";
-import ApiKeySelect from "./ApiKeySelect";
-import { matchKnownEndpoint } from "./cliEndpointMatch";
+import { CliSettingsActions, CliConnectionFields, CliModelField } from "./CliSettingsFields";
+import { ensureV1, matchKnownEndpoint } from "./cliEndpointMatch";
 import { isBrowser } from "../../../../../shared/utils/typeChecks.js";
-import { loadModelAliases } from "@/shared/utils/modelAliases";
+import { previewCliUrl, useCliAliases, useCliStatus, useCliWrite } from "./cliToolState";
 import { get, post, del } from "@/shared/utils/api";
 
 const ENDPOINT = "/api/cli-tools/hermes-settings";
@@ -36,6 +34,16 @@ async function settle(promise) {
   }
 }
 
+// Render parsed HTTP error bodies just like successful reads.
+async function readStatus() {
+  try {
+    const { data } = await settle(get(ENDPOINT, { ...JSON_ANY_STATUS, defaultHeaders: false }));
+    return data;
+  } catch (error) {
+    return { installed: false, error: error.message };
+  }
+}
+
 export default function HermesToolCard({
   tool,
   isExpanded,
@@ -44,6 +52,7 @@ export default function HermesToolCard({
   hasActiveProviders,
   apiKeys,
   activeProviders,
+  keyRequired = false,
   cloudEnabled,
   initialStatus,
   tunnelEnabled,
@@ -51,18 +60,18 @@ export default function HermesToolCard({
   tailscaleEnabled,
   tailscaleUrl
 }) {
-  const [hermesStatus, setHermesStatus] = useState(initialStatus || null);
-  const [checking, setChecking] = useState(false);
-  const [applying, setApplying] = useState(false);
-  const [restoring, setRestoring] = useState(false);
+  const { status: hermesStatus, checking, refresh: checkStatus } =
+    useCliStatus(initialStatus, isExpanded, readStatus);
+  const modelAliases = useCliAliases(isExpanded);
+  const { applying, restoring, begin, finish } = useCliWrite();
   const [message, setMessage] = useState(null);
   const [selectedApiKey, setSelectedApiKey] = useState("");
-  const [selectedModel, setSelectedModel] = useState("");
+  // Only untouched fields follow refreshed settings. Clearing a field is an edit.
+  const [editedModel, setSelectedModel] = useState(null);
+  const selectedModel = editedModel ?? hermesStatus?.settings?.model?.default ?? "";
   const [modalOpen, setModalOpen] = useState(false);
-  const [modelAliases, setModelAliases] = useState({});
   const [showManualConfigModal, setShowManualConfigModal] = useState(false);
   const [customBaseUrl, setCustomBaseUrl] = useState("");
-  const hasInitializedModel = useRef(false);
 
   const getConfigStatus = () => {
     if (!hermesStatus?.installed) return null;
@@ -74,41 +83,6 @@ export default function HermesToolCard({
 
   const configStatus = getConfigStatus();
 
-  useEffect(() => {
-    if (initialStatus) setHermesStatus(initialStatus);
-  }, [initialStatus]);
-
-  useEffect(() => {
-    if (isExpanded && !hermesStatus) {
-      checkStatus();
-      fetchModelAliases();
-    }
-    if (isExpanded) fetchModelAliases();
-  }, [isExpanded]);
-
-  const fetchModelAliases = () => loadModelAliases(setModelAliases);
-
-  useEffect(() => {
-    if (hermesStatus?.installed && !hasInitializedModel.current) {
-      hasInitializedModel.current = true;
-      const cfg = hermesStatus.settings?.model;
-      if (cfg?.default) setSelectedModel(cfg.default);
-    }
-  }, [hermesStatus]);
-
-  const checkStatus = async () => {
-    setChecking(true);
-    try {
-      // Bare one-argument read; a non-OK JSON payload is still shown as the status.
-      const { data } = await settle(get(ENDPOINT, { ...JSON_ANY_STATUS, defaultHeaders: false }));
-      setHermesStatus(data);
-    } catch (error) {
-      setHermesStatus({ installed: false, error: error.message });
-    } finally {
-      setChecking(false);
-    }
-  };
-
   const normalizeLocalhost = (url) => url.replace("://localhost", "://127.0.0.1");
 
   const getLocalBaseUrl = () => {
@@ -118,20 +92,17 @@ export default function HermesToolCard({
     return "http://127.0.0.1:20128";
   };
 
-  const getEffectiveBaseUrl = () => {
-    const url = customBaseUrl || getLocalBaseUrl();
-    return url.endsWith("/v1") ? url : `${url}/v1`;
-  };
+  const effectiveBaseUrl = ensureV1(customBaseUrl || getLocalBaseUrl());
 
   const handleApply = async () => {
-    setApplying(true);
+    if ((keyRequired && !selectedApiKey.trim()) || !begin("apply")) return;
     setMessage(null);
     try {
       const keyToUse = selectedApiKey?.trim() || (
       !cloudEnabled ? "sk_durindoor" : null);
 
       const { ok, data } = await settle(post(ENDPOINT, {
-        baseUrl: getEffectiveBaseUrl(),
+        baseUrl: effectiveBaseUrl,
         apiKey: keyToUse,
         model: selectedModel
       }, JSON_ANY_STATUS));
@@ -144,12 +115,12 @@ export default function HermesToolCard({
     } catch (error) {
       setMessage({ type: "error", text: error.message });
     } finally {
-      setApplying(false);
+      finish();
     }
   };
 
   const handleReset = async () => {
-    setRestoring(true);
+    if (!begin("reset")) return;
     setMessage(null);
     try {
       const { ok, data } = await settle(del(ENDPOINT, { ...JSON_ANY_STATUS, defaultHeaders: false }));
@@ -163,7 +134,7 @@ export default function HermesToolCard({
     } catch (error) {
       setMessage({ type: "error", text: error.message });
     } finally {
-      setRestoring(false);
+      finish();
     }
   };
 
@@ -173,12 +144,8 @@ export default function HermesToolCard({
   };
 
   const getManualConfigs = () => {
-    const keyToUse = selectedApiKey && selectedApiKey.trim() ?
-    selectedApiKey :
-    !cloudEnabled ? "sk_durindoor" : "<API_KEY_FROM_DASHBOARD>";
-
-    const yamlContent = `model:\n  default: "${selectedModel || "provider/model-id"}"\n  provider: "custom"\n  api_key: \${OPENAI_API_KEY}\n  base_url: "${getEffectiveBaseUrl()}"\n`;
-    const envContent = `OPENAI_API_KEY=${keyToUse}\n`;
+    const yamlContent = `model:\n  default: "${selectedModel || "provider/model-id"}"\n  provider: "custom"\n  api_key: \${OPENAI_API_KEY}\n  base_url: "${previewCliUrl(effectiveBaseUrl)}"\n`;
+    const envContent = `OPENAI_API_KEY=<API_KEY_FROM_DASHBOARD>\n`;
 
     return [
     { filename: "~/.hermes/config.yaml", content: yamlContent },
@@ -239,45 +206,22 @@ export default function HermesToolCard({
           {!checking && hermesStatus?.installed &&
         <>
               <div className="flex flex-col gap-2">
-                <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-[8rem_auto_1fr] sm:items-center sm:gap-2">
-                  <span className="text-xs font-semibold text-dd-text sm:text-right sm:text-sm">Select Endpoint</span>
-                  <span aria-hidden="true" className="material-symbols-outlined hidden text-dd-muted text-[14px] sm:inline">arrow_forward</span>
-                  <BaseUrlSelect
-                value={customBaseUrl || getEffectiveBaseUrl()}
-                onChange={setCustomBaseUrl}
-                requiresExternalUrl={tool.requiresExternalUrl}
-                tunnelEnabled={tunnelEnabled}
-                tunnelPublicUrl={tunnelPublicUrl}
-                tailscaleEnabled={tailscaleEnabled}
-                tailscaleUrl={tailscaleUrl} />
-              
-                </div>
+                <CliConnectionFields
+                  endpoint={customBaseUrl || effectiveBaseUrl}
+                  onEndpointChange={setCustomBaseUrl}
+                  current={hermesStatus?.settings?.model?.base_url}
+                  requiresExternalUrl={tool.requiresExternalUrl}
+                  tunnelEnabled={tunnelEnabled} tunnelPublicUrl={tunnelPublicUrl}
+                  tailscaleEnabled={tailscaleEnabled} tailscaleUrl={tailscaleUrl}
+                  apiKey={selectedApiKey} onKeyChange={setSelectedApiKey}
+                  apiKeys={apiKeys} keyRequired={keyRequired} cloudEnabled={cloudEnabled}
+                />
 
-                {hermesStatus?.settings?.model?.base_url &&
-            <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-[8rem_auto_1fr_auto] sm:items-center sm:gap-2">
-                    <span className="text-xs font-semibold text-dd-text sm:text-right sm:text-sm">Current</span>
-                    <span aria-hidden="true" className="material-symbols-outlined hidden text-dd-muted text-[14px] sm:inline">arrow_forward</span>
-                    <span className="min-w-0 truncate rounded-dd bg-dd-surface-2 px-2 py-2 text-xs text-dd-muted sm:py-1.5">
-                      {hermesStatus.settings.model.base_url}
-                    </span>
-                  </div>
-            }
-
-                <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-[8rem_auto_1fr_auto] sm:items-center sm:gap-2">
-                  <span className="text-xs font-semibold text-dd-text sm:text-right sm:text-sm">API Key</span>
-                  <span aria-hidden="true" className="material-symbols-outlined hidden text-dd-muted text-[14px] sm:inline">arrow_forward</span>
-                  <ApiKeySelect value={selectedApiKey} onChange={setSelectedApiKey} apiKeys={apiKeys} cloudEnabled={cloudEnabled} />
-                </div>
-
-                <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-[8rem_auto_1fr_auto] sm:items-center sm:gap-2">
-                  <span className="text-xs font-semibold text-dd-text sm:text-right sm:text-sm">Default Model</span>
-                  <span aria-hidden="true" className="material-symbols-outlined hidden text-dd-muted text-[14px] sm:inline">arrow_forward</span>
-                  <div className="relative w-full min-w-0">
-                    <input type="text" aria-label="Model ID" value={selectedModel} onChange={(e) => setSelectedModel(e.target.value)} placeholder="provider/model-id" className="w-full min-w-0 pl-2 pr-12 py-2 bg-dd-surface rounded-dd border border-dd-border text-xs focus:outline-none focus:ring-1 focus-visible:shadow-dd-focus sm:py-1.5" />
-                    {selectedModel && <IconButton icon="close" label="Clear model" size="sm" onClick={() => setSelectedModel("")} className="absolute right-1 top-1/2 -translate-y-1/2 text-dd-muted hover:text-dd-danger" />}
-                  </div>
-                  <Button onClick={() => setModalOpen(true)} disabled={!hasActiveProviders} className={`w-full sm:w-auto rounded-dd border px-2 py-2 text-xs transition-colors sm:py-1.5 whitespace-nowrap sm:shrink-0 ${hasActiveProviders ? "bg-dd-surface border-dd-border text-dd-text hover:border-dd-accent cursor-pointer" : "opacity-50 cursor-not-allowed border-dd-border"}`}>Select</Button>
-                </div>
+                <CliModelField
+                  label="Default Model" value={selectedModel} onChange={setSelectedModel}
+                  canPick={hasActiveProviders}
+                  onPick={() => setModalOpen(true)}
+                />
               </div>
 
               {message &&
@@ -287,17 +231,12 @@ export default function HermesToolCard({
                 </div>
           }
 
-              <div className="flex flex-col sm:flex-row sm:items-center gap-2">
-                <Button variant="primary" size="sm" onClick={handleApply} disabled={!selectedModel} loading={applying} className="w-full sm:w-auto">
-                  <span aria-hidden="true" className="material-symbols-outlined text-[14px] mr-1">save</span>Apply
-                </Button>
-                <Button variant="secondary" size="sm" onClick={handleReset} disabled={!hermesStatus?.has9Router} loading={restoring} className="w-full sm:w-auto">
-                  <span aria-hidden="true" className="material-symbols-outlined text-[14px] mr-1">restore</span>Reset
-                </Button>
-                <Button variant="ghost" size="sm" onClick={() => setShowManualConfigModal(true)} className="w-full sm:w-auto">
-                  <span aria-hidden="true" className="material-symbols-outlined text-[14px] mr-1">content_copy</span>Manual Config
-                </Button>
-              </div>
+              <CliSettingsActions
+                tool={tool} applying={applying} restoring={restoring}
+                onApply={handleApply} onReset={handleReset} onManual={() => setShowManualConfigModal(true)}
+                applyDisabled={(keyRequired && !selectedApiKey.trim()) || !selectedModel}
+                resetDisabled={!hermesStatus?.has9Router}
+              />
             </>
         }
         </div>

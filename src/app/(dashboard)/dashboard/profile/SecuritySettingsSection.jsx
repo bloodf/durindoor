@@ -14,6 +14,7 @@ import { statusClass } from "./profileHelpers.js";
 
 /** Security tab: login requirement, password change, MFA, and OIDC login. */
 export default function SecuritySettingsSection({ activeTab, settings, setSettings, loading, confirmPassword, authAvailability }) {
+  const [loginSaving, setLoginSaving] = useState(false);
   const [requireLoginError, setRequireLoginError] = useState("");
   const [passwords, setPasswords] = useState({ current: "", new: "", confirm: "" });
   const [passStatus, setPassStatus] = useState({ type: "", message: "" });
@@ -59,6 +60,7 @@ export default function SecuritySettingsSection({ activeTab, settings, setSettin
   };
 
   const updateRequireLogin = async (requireLogin) => {
+    setLoginSaving(true);
     setRequireLoginError("");
     try {
       const res = await requestSettings({
@@ -74,24 +76,48 @@ export default function SecuritySettingsSection({ activeTab, settings, setSettin
       }
     } catch (err) {
       setRequireLoginError("Failed to update require login");
-      console.error("Failed to update require login:", err);
+    } finally {
+      setLoginSaving(false);
     }
   };
 
+  const busy = loading || loginSaving || passLoading;
   return (
-      <section role="tabpanel" aria-label="Security settings" hidden={activeTab !== "security"} className="flex flex-col gap-5">
-
-      <Card padding={false}><CardHeader icon="shield_lock" title="Security" subtitle="Protect access to this dashboard" /><CardContent className="flex flex-col gap-5"><Toggle label="Require login" description="When ON, dashboard requires password. When OFF, access without login." checked={settings.requireLogin === true} onChange={() => updateRequireLogin(!settings.requireLogin)} disabled={loading} />{requireLoginError ? <p role="alert" className="text-xs text-dd-danger">{requireLoginError}</p> : null}{settings.requireLogin === true ? <form onSubmit={handlePasswordChange} className="flex flex-col gap-4 border-t border-dd-border-subtle pt-5"><div className="grid gap-4 md:grid-cols-3"><Input id="profile-current-password" label="Current password" type="password" placeholder="Enter current password" value={passwords.current} onChange={(e) => setPasswords({ ...passwords, current: e.target.value })} required /><Input id="profile-new-password" label="New password" type="password" placeholder="Enter new password" value={passwords.new} onChange={(e) => setPasswords({ ...passwords, new: e.target.value })} required /><Input id="profile-confirm-password" label="Confirm password" type="password" placeholder="Confirm new password" value={passwords.confirm} onChange={(e) => setPasswords({ ...passwords, confirm: e.target.value })} required /></div>{passStatus.message ? <p role="status" className={`text-xs ${statusClass(passStatus)}`}>{passStatus.message}</p> : null}<div><Button type="submit" variant="primary" loading={passLoading}>{settings.hasPassword ? "Update Password" : "Set Password"}</Button></div></form> : null}</CardContent></Card>
+    <section role="tabpanel" aria-label="Security settings" hidden={activeTab !== "security"} className="flex flex-col gap-4">
+      <Card padding={false}>
+        <CardHeader icon="shield_lock" title="Dashboard access" />
+        <CardContent className="space-y-3">
+          <Toggle label="Require login" description="Turning this off allows access without signing in."
+            checked={settings.requireLogin === true} onChange={updateRequireLogin} disabled={busy} />
+          {requireLoginError ? <p role="alert" className="text-xs text-dd-danger">{requireLoginError}</p> : null}
+          {settings.requireLogin === true ? (
+            <form onSubmit={handlePasswordChange} className="space-y-3 border-t border-dd-border-subtle pt-3">
+              <div className="grid gap-3 md:grid-cols-3">
+                <Input id="profile-current-password" label="Current password" type="password" autoComplete="current-password"
+                  placeholder="Enter current password" value={passwords.current} disabled={busy} onChange={(e) => setPasswords({ ...passwords, current: e.target.value })} required />
+                <Input id="profile-new-password" label="New password" type="password" autoComplete="new-password"
+                  placeholder="Enter new password" value={passwords.new} disabled={busy} onChange={(e) => setPasswords({ ...passwords, new: e.target.value })} required />
+                <Input id="profile-confirm-password" label="Confirm password" type="password" autoComplete="new-password"
+                  placeholder="Confirm new password" value={passwords.confirm} disabled={busy} onChange={(e) => setPasswords({ ...passwords, confirm: e.target.value })} required />
+              </div>
+              <div className="flex flex-wrap items-center justify-end gap-2">
+                {passStatus.message ? <p role="status" className={`me-auto text-xs ${statusClass(passStatus)}`}>{passStatus.message}</p> : null}
+                <Button size="sm" type="submit" variant="primary" disabled={busy} loading={passLoading}>
+                  {settings.hasPassword ? "Update Password" : "Set Password"}
+                </Button>
+              </div>
+            </form>
+          ) : null}
+        </CardContent>
+      </Card>
 
       <MfaCard
         mfaEnabled={settings.mfaEnabled === true}
         mfaBackupCodesRemaining={settings.mfaBackupCodesRemaining || 0}
         onChanged={(patch) => setSettings((current) => ({ ...current, ...patch }))}
       />
-
       <PasskeysCard mfaEnabled={settings.mfaEnabled === true} />
-
       <OidcLoginCard settings={settings} setSettings={setSettings} loading={loading} confirmPassword={confirmPassword} authAvailability={authAvailability} />
-      </section>
+    </section>
   );
 }

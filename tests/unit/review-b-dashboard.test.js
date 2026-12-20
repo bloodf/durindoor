@@ -156,8 +156,9 @@ describe("combo strategy writes through the shared settings boundary (#2283)", (
     // The client state is not poisoned with the rejected value either.
     expect(useSettingsStore.getState().settings.comboStrategies).toEqual(CONFIRMED_STRATEGIES);
     expect(useSettingsStore.getState().error).toBe("Strategy write rejected");
-    // The failure is reported to the operator.
-    expect(alertSpy).toHaveBeenCalledWith("Strategy write rejected");
+    // The page and affected card report the failure inline, without a
+    // third, blocking browser alert.
+    expect(alertSpy).not.toHaveBeenCalled();
     const pageAlert = roleAlerts().find((element) => element.tagName === "P");
     expect(pageAlert.textContent).toBe("Strategy write rejected");
     const cardAlert = roleAlerts().find((element) => element.tagName === "DIV");
@@ -177,7 +178,10 @@ describe("combo strategy writes through the shared settings boundary (#2283)", (
     expect(useSettingsStore.getState().settings.comboStrategies).toEqual(CONFIRMED_STRATEGIES);
     // An unreadable body still surfaces a failure instead of a silent save.
     expect(useSettingsStore.getState().error).toBe("Failed to save settings");
-    expect(alertSpy).toHaveBeenCalledWith("Failed to save settings");
+    expect(alertSpy).not.toHaveBeenCalled();
+    const cardAlert = roleAlerts().find((element) => element.tagName === "DIV" && element.textContent.includes("Failed to save settings"));
+    expect(cardAlert).toBeTruthy();
+    expect(within(cardAlert).getByRole("button", { name: "Retry" })).toBeTruthy();
   });
 
   it("persists an accepted combo strategy and reloads it from the server", async () => {

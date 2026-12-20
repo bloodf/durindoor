@@ -88,8 +88,8 @@ it("pins each adapter's default class string", async () => {
   const { default: Legacy } = await import("../../src/shared/components/Button.js");
   const { default: Ui } = await import("../../src/shared/ui/components/Button.jsx");
   const expected = [
-    [Legacy, "inline-flex items-center justify-center gap-2 font-semibold transition-colors duration-150 ease-out cursor-pointer outline-none focus-visible:shadow-dd-focus disabled:opacity-50 disabled:cursor-not-allowed disabled:pointer-events-none active:scale-[0.97] motion-reduce:active:scale-100 bg-dd-accent text-dd-on-accent hover:bg-dd-accent-hover min-h-11 min-w-11 px-4 text-sm rounded-dd"],
-    [Ui, "inline-flex items-center justify-center gap-2 rounded-dd outline-none transition-colors focus-visible:shadow-dd-focus disabled:opacity-50 bg-dd-surface-2 border border-dd-border text-dd-text hover:bg-dd-surface-3 min-h-11 min-w-11 px-3.5 text-[13px] font-medium"],
+    [Legacy, "inline-flex items-center justify-center max-w-full gap-1.5 font-medium [overflow-wrap:anywhere] transition-colors duration-150 ease-out cursor-pointer outline-none focus-visible:shadow-dd-focus disabled:opacity-50 disabled:cursor-not-allowed disabled:pointer-events-none enabled:active:brightness-95 bg-dd-accent text-dd-on-accent hover:bg-dd-accent-hover min-h-11 min-w-11 px-3 text-[13px] rounded-dd"],
+    [Ui, "inline-flex items-center justify-center max-w-full gap-1.5 rounded-dd [overflow-wrap:anywhere] outline-none transition-colors focus-visible:shadow-dd-focus disabled:opacity-50 bg-dd-surface-2 border border-dd-border text-dd-text hover:bg-dd-surface-3 min-h-11 min-w-11 px-3 text-[13px] font-medium"],
   ];
   for (const [Adapter, classes] of expected) {
     const host = document.createElement("div");

@@ -13,7 +13,7 @@ import { statusTone } from "../timelineStatus.js";
  *
  * Lanes are sorted by label. When there are more than MAX_LANES distinct
  * values, the busiest MAX_LANES - 1 keep their own lane and the rest share a
- * trailing "other" lane, so the chart never exceeds MAX_LANES rows.
+ * trailing "other" lane. Overlapping targets stack within each lane.
  */
 
 export const MAX_LANES = 12;
@@ -182,9 +182,20 @@ export default function TimelineSwimlane({ traces, windowStart, windowEnd, laneB
 
   const { lanes, laneFor } = useMemo(() => buildLanes(placed.map((item) => item.trace), laneBy), [placed, laneBy]);
   const { step, ticks } = useMemo(() => buildTicks(windowStart, windowEnd, Math.max(2, Math.floor(plotWidth / 90))), [windowStart, windowEnd, plotWidth]);
-  // Give simultaneous traces independent 44px rows within their lane.
-  // Enlarging overlapping bars in place would select the wrong trace.
-  const laneRows = lanes.map((key) => placed.filter(({ trace }) => laneFor(trace) === key));
+  // Pack independent requests onto the same track. Compare the full click
+  // targets, not just the 2px duration bars, so nearby requests stay distinct.
+  const laneRows = lanes.map(() => []);
+  const layout = placed.map(({ trace, geometry }) => {
+    const laneIndex = lanes.indexOf(laneFor(trace));
+    const rows = laneRows[laneIndex];
+    const targetWidth = Math.max(44, geometry.width);
+    const center = labelWidth + geometry.x + geometry.width / 2;
+    const x = Math.max(labelWidth, Math.min(center - targetWidth / 2, width - targetWidth));
+    let row = rows.findIndex((rightEdge) => rightEdge <= x);
+    if (row === -1) row = rows.length;
+    rows[row] = x + targetWidth;
+    return { trace, geometry, laneIndex, row, x, targetWidth, center };
+  });
   const laneOffsets = [];
   let chartHeight = AXIS_HEIGHT;
   for (const rows of laneRows) {
@@ -214,7 +225,7 @@ export default function TimelineSwimlane({ traces, windowStart, windowEnd, laneB
   const select = (traceId) => onSelect?.(traceId);
 
   return (
-    <div ref={containerRef} className="w-full overflow-x-auto">
+    <div ref={containerRef} className="max-h-[60vh] w-full overflow-auto">
       <svg
         role="group"
         aria-label={`Trace swimlanes by ${laneBy === "connection_id" ? "connection" : "provider"}`}
@@ -238,7 +249,7 @@ export default function TimelineSwimlane({ traces, windowStart, windowEnd, laneB
           {ticks.map((tick) => (
             <g key={tick}>
               <line x1={xFor(tick)} x2={xFor(tick)} y1={AXIS_HEIGHT - 6} y2={height} className="stroke-dd-border" strokeWidth={1} />
-              <text x={xFor(tick)} y={AXIS_HEIGHT - 10} textAnchor="middle" className="fill-dd-muted text-[11px] dd-tnum">
+              <text x={xFor(tick)} y={AXIS_HEIGHT - 10} textAnchor={width - xFor(tick) < 26 ? "end" : "middle"} className="fill-dd-muted text-[11px] dd-tnum">
                 {tickLabel(tick, step < 60_000)}
               </text>
             </g>
@@ -253,30 +264,33 @@ export default function TimelineSwimlane({ traces, windowStart, windowEnd, laneB
             <line x1={xFor(now)} x2={xFor(now)} y1={AXIS_HEIGHT} y2={height} className="stroke-dd-accent" strokeWidth={1} strokeDasharray="4 3" />
           ) : null}
         </g>
-        {placed.map(({ trace, geometry }) => {
-          const laneIndex = lanes.indexOf(laneFor(trace));
+        {layout.map(({ trace, geometry, laneIndex, row, x, targetWidth, center }) => {
+          const y = laneOffsets[laneIndex] + row * LANE_HEIGHT;
           const tone = statusTone(trace.status || "running");
           return (
             <g key={trace.id}>
               <rect
                 data-duration-bar={trace.id}
                 x={labelWidth + geometry.x}
-                y={laneOffsets[laneIndex] + laneRows[laneIndex].findIndex((item) => item.trace.id === trace.id) * LANE_HEIGHT + (LANE_HEIGHT - BAR_HEIGHT) / 2}
+                y={y + (LANE_HEIGHT - BAR_HEIGHT) / 2}
                 width={geometry.width}
                 height={BAR_HEIGHT}
                 rx={3}
                 className={TONE_FILL[tone]}
                 pointerEvents="none"
               />
+              {geometry.width < 6 && (
+                <circle cx={center} cy={y + LANE_HEIGHT / 2} r={4} className={TONE_FILL[tone]} pointerEvents="none" />
+              )}
               <rect
                 role="button"
                 aria-label={traceTooltip(trace)}
                 tabIndex={0}
                 data-trace-id={trace.id}
                 data-lane={lanes[laneIndex]}
-                x={Math.max(labelWidth, Math.min(labelWidth + geometry.x, width - 44))}
-                y={laneOffsets[laneIndex] + laneRows[laneIndex].findIndex((item) => item.trace.id === trace.id) * LANE_HEIGHT}
-                width={Math.max(44, geometry.width)}
+                x={x}
+                y={y}
+                width={targetWidth}
                 height={LANE_HEIGHT}
                 className="cursor-pointer fill-transparent stroke-transparent outline-none [stroke-width:2] hover:stroke-dd-muted focus-visible:stroke-dd-text"
                 onClick={() => select(trace.id)}

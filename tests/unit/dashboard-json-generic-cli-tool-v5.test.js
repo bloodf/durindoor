@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import GenericCliToolCard from "../../src/app/(dashboard)/dashboard/cli-tools/components/GenericCliToolCard.js";
 
 vi.mock("next/image", () => ({ default: () => null }));
-vi.mock("@/shared/components", () => ({ ModelSelectModal: () => null, ManualConfigModal: () => null }));
+vi.mock("@/shared/components", () => ({ ModelSelectModal: () => null, ManualConfigModal: ({ isOpen, configs }) => isOpen ? JSON.stringify(configs) : null }));
 vi.mock("@/app/(dashboard)/dashboard/cli-tools/components/BaseUrlSelect", () => ({ default: () => null }));
 vi.mock("@/app/(dashboard)/dashboard/cli-tools/components/ApiKeySelect", () => ({ default: () => null }));
 
@@ -23,7 +23,6 @@ const postInit = {
 const raw = (text, status = 200) => ({ ok: status >= 200 && status < 300, status, statusText: "", json: async () => JSON.parse(text) });
 const reply = (body, status = 200) => raw(JSON.stringify(body), status);
 const parseError = (text) => { try { JSON.parse(text); } catch (error) { return error.message; } throw new Error("expected invalid JSON"); };
-const nullReadError = (key) => { try { return null[key]; } catch (error) { return error.message; } };
 const deferred = () => { let resolve; const promise = new Promise((res) => { resolve = res; }); return { promise, resolve }; };
 
 let root, container, fetchMock;
@@ -58,6 +57,28 @@ const click = async (label) => { await act(async () => { button(label).click(); 
 const text = () => container.textContent;
 
 describe("generic CLI tool card status read", () => {
+  it("does not write a placeholder key when the gateway requires a key", async () => {
+    await mount({ initialStatus: installed, keyRequired: true });
+    expect(button("Apply").disabled).toBe(true);
+    expect(button("Reset").disabled).toBe(false);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("requires a real model before writing the Pi model list", async () => {
+    await mount({ initialStatus: installed, tool: { id: "pi", name: "Pi" } });
+    expect(button("Apply").disabled).toBe(true);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("rechecks a missing installation without closing the editor", async () => {
+    fetchMock.mockResolvedValueOnce(reply(installed));
+    await mount({ initialStatus: { installed: false } });
+    expect(text()).toContain("CodeWhale not detected locally");
+    await click("Check again");
+    expect(text()).toContain("Connected");
+    expect(fetchMock.mock.calls).toEqual([[URL_]]);
+  });
+
   it("sends a bare GET and clears the loading state once the status arrives", async () => {
     const pending = deferred();
     fetchMock.mockReturnValueOnce(pending.promise);
@@ -84,17 +105,20 @@ describe("generic CLI tool card status read", () => {
     ["empty 205 body", () => Promise.resolve(raw("", 205))],
     ["network failure", () => Promise.reject(new TypeError("offline"))],
     ["aborted request", () => Promise.reject(new DOMException("aborted", "AbortError"))],
-  ])("treats a %s as not detected and stops loading", async (_name, respond) => {
+  ])("offers an installation retry after a %s and stops loading", async (_name, respond) => {
     fetchMock.mockImplementationOnce(respond);
     await mount();
-    expect(text()).toContain("CodeWhale not detected locally");
+    expect(button("Check again")).toBeDefined();
+    expect(button("Manual Config")).toBeDefined();
+    expect(button("Apply")).toBeUndefined();
     expect(text()).not.toContain("Checking CodeWhale...");
   });
 
-  it("keeps a JSON null status empty, and reads again on the next expand", async () => {
+  it("reports a JSON null status and reads again on the next expand", async () => {
     fetchMock.mockResolvedValueOnce(reply(null)).mockResolvedValueOnce(reply(installed));
     await mount();
     expect(text()).not.toContain("not detected locally");
+    expect(text()).toContain("Could not read the local configuration.");
     expect(text()).not.toContain("Checking CodeWhale...");
     expect(button("Apply")).toBeUndefined();
     await mount({ isExpanded: false });
@@ -115,6 +139,7 @@ describe.each([
     expect(fetchMock).not.toHaveBeenCalled();
     await click(label);
     expect(button(label).disabled).toBe(true);
+    expect(button(label === "Apply" ? "Reset" : "Apply").disabled).toBe(true);
     expect(fetchMock.mock.calls).toEqual([[URL_, init]]);
     await act(async () => { pending.resolve(reply({ success: true, message: "server says done" })); });
     expect(text()).toContain("server says done");
@@ -135,8 +160,8 @@ describe.each([
     ["malformed success body", () => Promise.resolve(raw("<html>")), () => parseError("<html>")],
     ["malformed error body", () => Promise.resolve(raw("<html>", 502)), () => parseError("<html>")],
     ["empty 204 body", () => Promise.resolve(raw("", 204)), () => parseError("")],
-    ["JSON null success body", () => Promise.resolve(reply(null)), () => nullReadError("message")],
-    ["JSON null error body", () => Promise.resolve(reply(null, 500)), () => nullReadError("error")],
+    ["JSON null success body", () => Promise.resolve(reply(null)), () => fallbackError],
+    ["JSON null error body", () => Promise.resolve(reply(null, 500)), () => fallbackError],
     ["network failure", () => Promise.reject(new TypeError("offline")), () => "offline"],
   ])("reports a %s without a recheck, and can be retried", async (_name, respond, expected) => {
     fetchMock.mockImplementationOnce(respond);
@@ -152,4 +177,31 @@ describe.each([
     expect(text()).toContain("second try worked");
     expect(text()).not.toContain(expected());
   });
+});
+
+it("ignores stale reads and preserves an explicitly cleared Pi list across refreshed settings", async () => {
+  const tool = { id: "pi", name: "Pi" };
+  const pending = deferred();
+  fetchMock.mockReturnValueOnce(pending.promise);
+  await mount({ tool });
+  const initialStatus = { installed: true, config: { providers: { durindoor: { models: ["p/main"] } } } };
+  await mount({ tool, initialStatus });
+  expect(text()).toContain("p/main");
+  await click("Clear all");
+  await mount({ tool, initialStatus: { ...initialStatus } });
+  await act(async () => pending.resolve(reply({ installed: false })));
+  expect(button("Apply").disabled).toBe(true);
+  expect(text()).not.toContain("p/main");
+  expect(fetchMock).toHaveBeenCalledTimes(1);
+});
+
+it("omits credentials and signed URLs from configured and manual previews", async () => {
+  const baseUrl = "https://user:private-password@example.test/v1?token=private-token";
+  await mount({ baseUrl, initialStatus: { ...installed, config: { ...installed.config, baseUrl } } });
+  await click("Manual Config");
+  expect(text()).toContain("<ENDPOINT_URL>");
+  expect(text()).toContain("<API_KEY_FROM_DASHBOARD>");
+  expect(text()).not.toContain("private-password");
+  expect(text()).not.toContain("private-token");
+  expect(fetchMock).not.toHaveBeenCalled();
 });

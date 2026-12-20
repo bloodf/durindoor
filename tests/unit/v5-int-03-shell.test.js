@@ -9,7 +9,10 @@ vi.mock("@/store/settingsStore", () => ({ default: Object.assign((selector) => s
 vi.mock("@/shared/ui/v5/motion/MotionIcon.jsx", () => ({ default: ({ name }) => React.createElement("span", { "data-motion-icon": name, "aria-hidden": "true" }) }));
 vi.mock("@/shared/components/UpdatePanel", () => ({ default: () => null }));
 import Sidebar from "../../src/shared/components/Sidebar.js";
+import { prepareDashboardSearch } from "../../src/shared/utils/dashboardSearch.js";
 import LanguageSwitcher from "../../src/shared/components/LanguageSwitcher.js";
+import HeaderLanguage from "../../src/shared/components/HeaderLanguage.js";
+import { reloadTranslations } from "../../src/i18n/runtime.js";
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 let root;
@@ -50,6 +53,46 @@ it("keeps language names and failure feedback accessible", async () => {
   expect(french.querySelector('[aria-hidden="true"]')).not.toBeNull();
   await act(async () => french.click());
   expect(document.querySelector('[role="alert"]').textContent).toContain("500");
+});
+
+it("filters native names, English names and region codes locally, then resets on reopen", async () => {
+  const request = vi.fn();
+  vi.stubGlobal("fetch", request);
+  await render(React.createElement(LanguageSwitcher));
+  const trigger = container.querySelector('button[title="Language"]');
+  await act(() => trigger.click());
+  const search = document.querySelector('dialog input[type="search"]');
+  const enter = async (query) => {
+    await act(() => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(search, query);
+      search.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    return [...document.querySelectorAll("dialog button[aria-pressed]")].map((button) => button.title);
+  };
+  expect(await enter("francais")).toEqual(["Français"]);
+  expect(await enter("Portuguese")).toEqual(["Português (Brasil)", "Português (Portugal)"]);
+  expect(await enter("pt-br")).toEqual(["Português (Brasil)"]);
+  expect(await enter("unknown-language")).toEqual([]);
+  expect(document.querySelector("dialog").textContent).toContain("No matching languages");
+  await act(() => document.querySelector("dialog").dispatchEvent(new Event("cancel", { cancelable: true })));
+  await act(() => trigger.click());
+  expect(document.querySelector('dialog input[type="search"]').value).toBe("");
+  expect(request).not.toHaveBeenCalled();
+});
+
+it("keeps the header and a mounted picker synchronized when another control changes locale", async () => {
+  vi.stubGlobal("fetch", vi.fn(async () => ({ ok: true, json: async () => ({}) })));
+  await render(React.createElement(React.Fragment, null,
+    React.createElement(HeaderLanguage), React.createElement(LanguageSwitcher)));
+  try {
+    document.cookie = "locale=pt-BR; path=/";
+    await act(() => reloadTranslations());
+    expect(container.querySelector('[aria-label="Change language"]').textContent).toContain("🇧🇷");
+    expect(container.querySelector('button[title="Language"]:not([aria-label])').textContent).toContain("Português (Brasil)");
+  } finally {
+    document.cookie = "locale=; path=/; max-age=0";
+    await act(() => reloadTranslations());
+  }
 });
 
 it("traps drawer focus and returns it after Escape", async () => {
@@ -100,4 +143,51 @@ it("redirects the dashboard root to usage", async () => {
   const { default: DashboardPage } = await import("../../src/app/(dashboard)/dashboard/page.js");
   DashboardPage();
   expect(redirect).toHaveBeenCalledWith("/dashboard/usage");
+});
+
+it("matches localized names, punctuation and word boundaries without mixing unrelated fields", () => {
+  expect(prepareDashboardSearch("configuracoes")("Configurações")).toBe(true);
+  expect(prepareDashboardSearch("se\u0301curite")("Sécurité")).toBe(true);
+  expect(prepareDashboardSearch("网关")("MCP 网关")).toBe(true);
+  expect(prepareDashboardSearch("ガイド")("カイト")).toBe(false);
+  expect(prepareDashboardSearch("gateway mcp")("MCP", "Gateway")).toBe(true);
+  expect(prepareDashboardSearch("mcpgateway")("MCP", "Gateway")).toBe(false);
+  expect(prepareDashboardSearch(".*")("API Keys")).toBe(true);
+});
+
+it("finds nested destinations locally and never offers disabled or external pages", async () => {
+  await render(React.createElement(Sidebar, { onToggleCollapse: vi.fn() }));
+  await act(async () => {
+    document.dispatchEvent(new KeyboardEvent("keydown", { key: "k", ctrlKey: true, bubbles: true }));
+  });
+  const dialog = document.querySelector("dialog[open]");
+  const input = dialog.querySelector('input[type="search"]');
+  const hrefs = () => [...dialog.querySelectorAll("nav a")].map((item) => item.getAttribute("href"));
+  expect(hrefs()).toContain("/dashboard/settings/database");
+  expect(hrefs()).not.toContain("/dashboard/translator");
+  expect(hrefs().every((href) => href.startsWith("/dashboard/"))).toBe(true);
+  const setValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set;
+  const search = (query) => act(async () => {
+    setValue.call(input, query);
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  await search("APIkeys");
+  expect(hrefs()).toEqual(["/dashboard/keys"]);
+  await search("CHECK IN");
+  expect(hrefs()).toContain("/dashboard/checkin");
+  await search("settings token");
+  expect(hrefs()).toEqual(["/dashboard/token-saver/settings"]);
+  await act(async () => input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })));
+  expect(document.querySelector("dialog[open]")).toBeNull();
+});
+
+it("offers all group destinations on the collapsed rail without changing the saved rail size", async () => {
+  const toggle = vi.fn();
+  await render(React.createElement(Sidebar, { collapsed: true, onToggleCollapse: toggle }));
+  await act(async () => container.querySelector('button[aria-label="MCP Gateway"]').click());
+  const links = [...document.querySelectorAll("dialog[open] nav a")];
+  expect(links.map((link) => link.getAttribute("href"))).toEqual(["/dashboard/mcp-gateway", "/dashboard/mcp-gateway/keys"]);
+  await act(async () => links[1].click());
+  expect(document.querySelector("dialog[open]")).toBeNull();
+  expect(toggle).not.toHaveBeenCalled();
 });

@@ -25,10 +25,19 @@ export const UsageSummary = {
 export const EditLimits = {
   args: { apiKey, onClose: () => {}, onSave: async () => {} },
   play: async ({ canvasElement }) => {
-    const dialog = within(canvasElement.ownerDocument.body);
-    await expect(await dialog.findByRole("dialog", { name: "Limits for Build harness" })).toBeVisible();
-    await expect(dialog.getByRole("spinbutton", { name: "Requests / minute" })).toHaveValue(60);
-    await expect(dialog.getByRole("spinbutton", { name: "Budget (USD)" })).toHaveValue(25);
+    const body = within(canvasElement.ownerDocument.body);
+    const modal = await body.findByRole("dialog", { name: "Limits for Build harness" });
+    await expect(modal).toBeVisible();
+    const section = (title) => {
+      const details = within(modal).getByText(title).closest("details");
+      expect(details).toHaveAttribute("open");
+      return within(details);
+    };
+    await expect(section("Rate").getByRole("spinbutton", { name: "Requests / minute" })).toHaveValue(60);
+    const daily = section("Per day");
+    await expect(daily.getByRole("spinbutton", { name: "Total tokens" })).toHaveValue(100000);
+    await expect(daily.getByRole("spinbutton", { name: "Budget (USD)" })).toHaveValue(null);
+    await expect(section("Per month").getByRole("spinbutton", { name: "Budget (USD)" })).toHaveValue(25);
   },
 };
 

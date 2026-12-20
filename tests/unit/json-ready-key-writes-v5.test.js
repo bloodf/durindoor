@@ -14,7 +14,7 @@ globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 const { copy, limitsModal } = vi.hoisted(() => ({ copy: vi.fn(), limitsModal: { props: null } }));
 const h = (...args) => React.createElement(...args);
 
-vi.mock("@/shared/hooks/useCopyToClipboard", () => ({ useCopyToClipboard: () => ({ copied: null, copy }) }));
+vi.mock("@/shared/hooks/useCopyToClipboard", () => ({ useCopyToClipboard: () => ({ copied: null, copy, cancelCopy: () => {} }) }));
 vi.mock("@/shared/ui/components/Card.jsx", () => ({
   Card: ({ children }) => h("section", null, children),
   CardHeader: ({ title, actions }) => h("header", null, title, actions),
@@ -114,10 +114,10 @@ const click = async (node) => {
 };
 const confirmButton = () => byText("Confirm") || byText("Retry");
 const statuses = (type) => Array.from(container.querySelectorAll(`[data-status="${type}"]`), (node) => node.textContent);
-/** The key status alert renders inside the add-key modal, so open it to read. */
+/** Read the feedback next to the list without opening another dialog. */
 const keyStatus = async () => {
-  await click(byText("Create Key"));
-  const node = container.querySelector('dialog[aria-label="Create API Key"] [data-status]');
+  expect(container.querySelector('dialog[aria-label="Create API Key"]')).toBeNull();
+  const node = container.querySelector('[data-status]');
   return node ? { type: node.dataset.status, message: node.textContent } : null;
 };
 const confirmError = () => container.querySelector('dialog p[role="alert"]')?.textContent;
@@ -289,8 +289,9 @@ describe("key rotate", () => {
     let response;
     await rotate(() => (response = unreadable(204)));
     expect(response.json).toHaveBeenCalledTimes(1);
-    expect(secretDialog().querySelector("input").value).toBe("");
-    expect(await keyStatus()).toEqual({ type: "success", message: "API key rotated" });
+    expect(secretDialog()).toBeNull();
+    expect(await keyStatus()).toEqual({ type: "warning", message: "API key rotated. Use Reveal and copy in the key list to get its new secret." });
+    expect(calls("/api/keys")).toHaveLength(2);
   });
 
   it.each([
@@ -309,10 +310,11 @@ describe("key rotate", () => {
     expect(calls("/api/keys")).toHaveLength(1);
   });
 
-  it("keeps the null-property failure on a JSON null success", async () => {
+  it("refreshes after a JSON null success without inviting another rotation", async () => {
     await rotate(() => reply(null));
-    expect((await keyStatus()).message).toMatch(NULL_ACCESS);
+    expect((await keyStatus()).message).toContain("Reveal and copy");
     expect(secretDialog()).toBeNull();
-    expect(calls("/api/keys")).toHaveLength(1);
+    expect(calls("/api/keys")).toHaveLength(2);
+    expect(calls("/api/keys/k1/rotate", "POST")).toHaveLength(1);
   });
 });

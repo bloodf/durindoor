@@ -2,7 +2,7 @@
 
 import api from "@/shared/utils/api";
 
-import { useState, useEffect } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import PropTypes from "prop-types";
 import Button from "@/shared/ui/components/Button.jsx";
 import Modal from "@/shared/ui/components/Modal.jsx";
@@ -62,21 +62,25 @@ export default function AddCustomModelModal({ isOpen, providerAlias, providerDis
   const [testStatus, setTestStatus] = useState(null); // null | "testing" | "ok" | "error"
   const [testError, setTestError] = useState("");
   const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState("");
+  const savingRef = useRef(false);
+  const activeRequest = useRef(null);
+  const [showCaps, setShowCaps] = useState(false);
   const [showAdvanced, setShowAdvanced] = useState(false);
 
   const reset = (model = null) => {
     setModelId(model ? model.id : "");
     setModelType(model?.kind || model?.type || "llm");
     const existing = model && model.capabilities ? model.capabilities : {};
-    setCaps({ tools: true });
+    const nextCaps = { tools: true };
     const touched = new Set();
     for (const key of BOOLEAN_CAP_KEYS) {
       if (Object.hasOwn(existing, key.key)) {
-        setCaps((prev) => ({ ...prev, [key.key]: existing[key.key] }));
+        nextCaps[key.key] = existing[key.key];
         touched.add(key.key);
       }
     }
-    if (Object.hasOwn(existing, "tools")) touched.add("tools");
+    setCaps(nextCaps);
     setCapsTouched(touched);
     setContextWindow(existing.contextWindow?.toString() ?? "");
     setMaxOutput(existing.maxOutput?.toString() ?? "");
@@ -88,13 +92,19 @@ export default function AddCustomModelModal({ isOpen, providerAlias, providerDis
     setTestStatus(null);
     setTestError("");
     setSaveError("");
+    setShowCaps(touched.size > 0);
     setShowAdvanced(Boolean(existing.thinkingFormat || existing.thinkingRange || existing.contextWindow || existing.maxOutput));
   };
 
-  // Reset state when modal opens
-  useEffect(() => {
-    if (isOpen) { reset(initialModel); }
-  }, [isOpen, initialModel]);
+  // Read the latest snapshot only on entry. Refreshes can recreate the same row.
+  const initialType = initialModel?.kind || initialModel?.type || "llm";
+  const target = isOpen ? JSON.stringify([providerAlias, isEdit, initialModel?.id, initialType]) : null;
+  const [draftTarget, setDraftTarget] = useState(null);
+  if (target !== draftTarget) {
+    setDraftTarget(target);
+    if (isOpen) reset(initialModel);
+  }
+  useLayoutEffect(() => () => { activeRequest.current = null; }, [target]);
 
   // Strip provider's own alias prefix (e.g. "cc/model" -> "model" for cc provider)
   const stripAlias = (id) => {
@@ -109,7 +119,9 @@ export default function AddCustomModelModal({ isOpen, providerAlias, providerDis
 
   const handleTest = async () => {
     const cleanId = stripAlias(modelId.trim());
-    if (!cleanId || saving || testStatus === "testing") return;
+    if (!cleanId || savingRef.current || testStatus === "testing") return;
+    const request = Symbol();
+    activeRequest.current = request;
     setTestStatus("testing");
     setTestError("");
     try {
@@ -118,19 +130,22 @@ export default function AddCustomModelModal({ isOpen, providerAlias, providerDis
         if (error.body) return error.body;
         throw error;
       });
+      if (request !== activeRequest.current) return;
       setTestStatus(probeOutcome(data));
       setTestError(data.error || "");
     } catch (err) {
+      if (request !== activeRequest.current) return;
       setTestStatus("error");
       setTestError(err.message);
     }
   };
 
-  const [saveError, setSaveError] = useState("");
-
   const handleSave = async () => {
     const cleanId = stripAlias(modelId.trim());
-    if (!cleanId || saving || testStatus === "testing") return;
+    if (!cleanId || savingRef.current || testStatus === "testing") return;
+    const request = Symbol();
+    activeRequest.current = request;
+    savingRef.current = true;
     setSaving(true);
     setSaveError("");
     try {
@@ -150,9 +165,11 @@ export default function AddCustomModelModal({ isOpen, providerAlias, providerDis
     } catch (err) {
       // Keep the modal open with the user's inputs; the parent only closes on
       // success. Surface the API's validation message (e.g. invalid maxOutput).
+      if (request !== activeRequest.current) return;
       setSaveError(err?.message || "Failed to save model");
       return;
     } finally {
+      savingRef.current = false;
       setSaving(false);
     }
   };
@@ -162,14 +179,15 @@ export default function AddCustomModelModal({ isOpen, providerAlias, providerDis
   };
 
   return (
-    <Modal surfaceClassName="max-[480px]:max-h-[calc(100dvh-2rem)] max-[480px]:w-full max-[480px]:max-w-none" open={isOpen} onClose={onClose} title={isEdit ? "Edit Custom Model" : "Add Custom Model"}>
-      <div className="flex flex-col gap-4">
-        {!isEdit ? (
-          <div className="flex flex-col gap-1.5">
-            <span className="text-xs font-medium text-dd-muted">Model type</span>
-            <V5NativeSelect aria-label="Model type" value={modelType} disabled={saving || testStatus === "testing"} onChange={(event) => { const id = modelId; reset(); setModelId(id); setModelType(event.target.value); }}><option value="llm">Chat / LLM</option><option value="stt">Speech to text</option></V5NativeSelect>
-          </div>
-        ) : null}
+    <Modal
+      pending={saving}
+      initialFocus="#custom-model-id"
+      footer={<>
+        <Button onClick={onClose} variant="ghost" disabled={saving}>Cancel</Button>
+        <Button variant="primary" onClick={handleSave} loading={saving} disabled={!modelId.trim() || saving || testStatus === "testing"}>{saving ? (isEdit ? "Saving..." : "Adding...") : (isEdit ? "Save" : "Add Model")}</Button>
+      </>}
+      surfaceClassName="max-[480px]:max-h-[calc(100dvh-2rem)] max-[480px]:w-full max-[480px]:max-w-none" open={isOpen} onClose={onClose} title={isEdit ? "Edit Custom Model" : "Add Custom Model"}>
+      <div className="flex flex-col gap-3">
         <div className="flex flex-col gap-1.5">
           <label className="text-xs font-medium text-dd-muted" htmlFor="custom-model-id">Model ID</label>
           <div className="flex gap-2">
@@ -177,12 +195,12 @@ export default function AddCustomModelModal({ isOpen, providerAlias, providerDis
               id="custom-model-id"
               type="text"
               value={modelId}
-              onChange={(e) => { setModelId(e.target.value); setTestStatus(null); setTestError(""); }}
+              onChange={(e) => { activeRequest.current = null; setModelId(e.target.value); setTestStatus(null); setTestError(""); setSaveError(""); }}
               onKeyDown={handleKeyDown}
               placeholder="e.g. claude-opus-4-5"
               className="h-11 min-w-0 flex-1 rounded-dd border border-dd-border bg-dd-surface px-3 text-[13px] text-dd-text outline-none transition-colors placeholder:text-dd-subtle hover:border-dd-border-subtle focus:border-dd-accent focus-visible:shadow-dd-focus disabled:cursor-not-allowed disabled:opacity-60"
               autoFocus
-              disabled={isEdit || saving || testStatus === "testing"}
+              disabled={isEdit || saving}
             />
             {!isEdit ? (
               <Button variant="secondary" icon="science" loading={testStatus === "testing"} onClick={handleTest} disabled={!modelId.trim() || saving || testStatus === "testing"}>
@@ -190,64 +208,71 @@ export default function AddCustomModelModal({ isOpen, providerAlias, providerDis
               </Button>
             ) : null}
           </div>
-          <p className="text-xs text-dd-muted">Sent to provider as: <code className="rounded-dd bg-dd-surface-2 px-1 font-mono text-dd-text">{stripAlias(modelId.trim()) || "model-id"}</code></p>
+          <p className="text-xs text-dd-muted break-all">Sent to provider as: <code className="rounded-dd bg-dd-surface-2 px-1 font-mono text-dd-text">{stripAlias(modelId.trim()) || "model-id"}</code></p>
         </div>
-
-        {modelType === "llm" ? <>
-        <div>
-          <p className="mb-1.5 text-xs font-medium text-dd-muted">Capabilities</p>
-          <div className="flex flex-wrap gap-2">
-            {BOOLEAN_CAP_KEYS.map(({ key, label }) => (
-              <button
-                key={key}
-                type="button"
-                aria-pressed={Boolean(caps[key])}
-                onClick={() => toggleCap(key)}
-                className={`inline-flex min-h-11 items-center gap-1.5 rounded-full border px-2.5 text-xs outline-none transition-colors focus-visible:shadow-dd-focus ${caps[key] ? "border-dd-accent bg-dd-accent-soft text-dd-accent" : "border-dd-border bg-dd-surface-2 text-dd-muted hover:bg-dd-surface-3"}`}
-              >
-                <span aria-hidden="true" className="material-symbols-outlined text-sm">{caps[key] ? "check_box" : "check_box_outline_blank"}</span>
-                {label}
-              </button>
-            ))}
-          </div>
-          <div className="mt-2 flex items-center gap-2 text-xs text-dd-muted">Preview: <CapacityBadges caps={caps} size={14} /></div>
-        </div>
-
-        <button type="button" onClick={() => setShowAdvanced((v) => !v)} className="inline-flex min-h-11 items-center gap-1 text-sm text-dd-muted outline-none hover:text-dd-text focus-visible:shadow-dd-focus">
-          <span aria-hidden="true" className="material-symbols-outlined text-sm">{showAdvanced ? "expand_less" : "expand_more"}</span>
-          Advanced
-        </button>
-
-        {showAdvanced ? (
-          <div className="grid grid-cols-2 gap-3 rounded-dd-lg bg-dd-surface-2 p-3">
-            <label className="flex flex-col gap-1 text-xs font-medium text-dd-muted">Context window
-              <input type="number" min={1} value={contextWindow} onChange={(e) => setContextWindow(e.target.value)} placeholder="tokens" className="min-h-11 w-full rounded-dd border border-dd-border bg-dd-surface px-2 text-[13px] text-dd-text outline-none placeholder:text-dd-subtle focus:border-dd-accent focus-visible:shadow-dd-focus" />
-            </label>
-            <label className="flex flex-col gap-1 text-xs font-medium text-dd-muted">Max output
-              <input type="number" min={1} value={maxOutput} onChange={(e) => setMaxOutput(e.target.value)} placeholder="tokens" className="min-h-11 w-full rounded-dd border border-dd-border bg-dd-surface px-2 text-[13px] text-dd-text outline-none placeholder:text-dd-subtle focus:border-dd-accent focus-visible:shadow-dd-focus" />
-            </label>
-            <div className="col-span-2 flex flex-col gap-1"><span className="text-xs font-medium text-dd-muted">Thinking format</span><V5NativeSelect value={thinkingFormat} onChange={(event) => setThinkingFormat(event.target.value)} aria-label="Thinking format" size="sm">{THINKING_FORMATS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}</V5NativeSelect></div>
-            <label className="col-span-2 flex min-h-11 items-center gap-2 text-xs text-dd-text"><input id="thinkingCanDisable" type="checkbox" checked={thinkingCanDisable} onChange={(e) => { setThinkingCanDisable(e.target.checked); setThinkingCanDisableTouched(true); }} className="size-4 rounded border-dd-border accent-[var(--dd-accent)]" />Thinking can be disabled</label>
-            <label className="flex flex-col gap-1 text-xs font-medium text-dd-muted">Thinking budget min
-              <input type="number" min={0} value={thinkingRangeMin} onChange={(e) => setThinkingRangeMin(e.target.value)} placeholder="tokens" className="min-h-11 w-full rounded-dd border border-dd-border bg-dd-surface px-2 text-[13px] text-dd-text outline-none placeholder:text-dd-subtle focus:border-dd-accent focus-visible:shadow-dd-focus" />
-            </label>
-            <label className="flex flex-col gap-1 text-xs font-medium text-dd-muted">Thinking budget max
-              <input type="number" min={0} value={thinkingRangeMax} onChange={(e) => setThinkingRangeMax(e.target.value)} placeholder="tokens" className="min-h-11 w-full rounded-dd border border-dd-border bg-dd-surface px-2 text-[13px] text-dd-text outline-none placeholder:text-dd-subtle focus:border-dd-accent focus-visible:shadow-dd-focus" />
-            </label>
-          </div>
-        ) : null}
-
-        </> : null}
 
         {testStatus === "ok" ? <div className="flex items-center gap-2 text-sm text-dd-success"><span aria-hidden="true" className="material-symbols-outlined text-base">check_circle</span>Model is reachable</div> : null}
         {testStatus === "skipped" ? <div className="flex items-start gap-2 text-sm text-dd-muted" role="status"><span aria-hidden="true" className="material-symbols-outlined text-base shrink-0">info</span><span>{testError}</span></div> : null}
         {testStatus === "error" ? <div className="flex items-start gap-2 text-sm text-dd-danger" role="alert"><span aria-hidden="true" className="material-symbols-outlined text-base shrink-0">cancel</span><span>{testError || "Model not reachable"}</span></div> : null}
         {saveError ? <div className="flex items-center gap-1.5 text-sm text-dd-danger" role="alert"><span aria-hidden="true" className="material-symbols-outlined text-base shrink-0">cancel</span><span>{saveError}</span></div> : null}
 
-        <div className="flex gap-2 pt-1">
-          <Button onClick={onClose} variant="ghost" className="w-full">Cancel</Button>
-          <Button variant="primary" onClick={handleSave} className="w-full" loading={saving} disabled={!modelId.trim() || saving || testStatus === "testing"}>{saving ? (isEdit ? "Saving..." : "Adding...") : (isEdit ? "Save" : "Add Model")}</Button>
-        </div>
+        {!isEdit ? (
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs font-medium text-dd-muted">Model type</span>
+            <V5NativeSelect aria-label="Model type" size="sm" value={modelType} disabled={saving} onChange={(event) => { const id = modelId; activeRequest.current = null; reset(); setModelId(id); setModelType(event.target.value); }}><option value="llm">Chat / LLM</option><option value="stt">Speech to text</option></V5NativeSelect>
+          </div>
+        ) : null}
+        {modelType === "llm" ? <fieldset disabled={saving} className="min-w-0">
+          <div className="flex flex-wrap items-center gap-2">
+            <button type="button" aria-expanded={showCaps} onClick={() => setShowCaps((v) => !v)} className="flex min-h-11 items-center gap-1 text-sm text-dd-muted outline-none hover:text-dd-text focus-visible:shadow-dd-focus">
+              <span aria-hidden="true" className="material-symbols-outlined text-sm">{showCaps ? "expand_less" : "expand_more"}</span>
+              Capabilities
+            </button>
+            <CapacityBadges caps={caps} className="flex-wrap" size={14} />
+          </div>
+          {showCaps ? (
+            <div className="flex flex-wrap gap-2">
+              {BOOLEAN_CAP_KEYS.map(({ key, label }) => (
+                <button
+                  key={key}
+                  type="button"
+                  aria-pressed={Boolean(caps[key])}
+                  onClick={() => toggleCap(key)}
+                  className={`inline-flex min-h-11 items-center gap-1.5 rounded-full border px-2.5 text-xs outline-none transition-colors focus-visible:shadow-dd-focus ${caps[key] ? "border-dd-accent bg-dd-accent-soft text-dd-accent" : "border-dd-border bg-dd-surface-2 text-dd-muted hover:bg-dd-surface-3"}`}
+                >
+                  <span aria-hidden="true" className="material-symbols-outlined text-sm">{caps[key] ? "check_box" : "check_box_outline_blank"}</span>
+                  {label}
+                </button>
+              ))}
+            </div>
+          ) : null}
+
+          <button type="button" aria-expanded={showAdvanced} onClick={() => setShowAdvanced((v) => !v)} className="inline-flex min-h-11 items-center gap-1 text-sm text-dd-muted outline-none hover:text-dd-text focus-visible:shadow-dd-focus">
+            <span aria-hidden="true" className="material-symbols-outlined text-sm">{showAdvanced ? "expand_less" : "expand_more"}</span>
+            Advanced
+          </button>
+
+          {showAdvanced ? (
+            <div className="grid grid-cols-2 gap-3 rounded-dd-lg bg-dd-surface-2 p-3">
+              <label className="flex flex-col gap-1 text-xs font-medium text-dd-muted">Context window
+                <input type="number" min={1} value={contextWindow} onChange={(e) => setContextWindow(e.target.value)} placeholder="tokens" className="min-h-11 w-full rounded-dd border border-dd-border bg-dd-surface px-2 text-[13px] text-dd-text outline-none placeholder:text-dd-subtle focus:border-dd-accent focus-visible:shadow-dd-focus" />
+              </label>
+              <label className="flex flex-col gap-1 text-xs font-medium text-dd-muted">Max output
+                <input type="number" min={1} value={maxOutput} onChange={(e) => setMaxOutput(e.target.value)} placeholder="tokens" className="min-h-11 w-full rounded-dd border border-dd-border bg-dd-surface px-2 text-[13px] text-dd-text outline-none placeholder:text-dd-subtle focus:border-dd-accent focus-visible:shadow-dd-focus" />
+              </label>
+              <div className="col-span-2 flex flex-col gap-1"><span className="text-xs font-medium text-dd-muted">Thinking format</span><V5NativeSelect value={thinkingFormat} onChange={(event) => setThinkingFormat(event.target.value)} aria-label="Thinking format" size="sm">{THINKING_FORMATS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}</V5NativeSelect></div>
+              <label className="col-span-2 flex min-h-11 items-center gap-2 text-xs text-dd-text"><input id="thinkingCanDisable" type="checkbox" checked={thinkingCanDisable} onChange={(e) => { setThinkingCanDisable(e.target.checked); setThinkingCanDisableTouched(true); }} className="size-4 rounded border-dd-border accent-[var(--dd-accent)]" />Thinking can be disabled</label>
+              <label className="flex flex-col gap-1 text-xs font-medium text-dd-muted">Thinking budget min
+                <input type="number" min={0} value={thinkingRangeMin} onChange={(e) => setThinkingRangeMin(e.target.value)} placeholder="tokens" className="min-h-11 w-full rounded-dd border border-dd-border bg-dd-surface px-2 text-[13px] text-dd-text outline-none placeholder:text-dd-subtle focus:border-dd-accent focus-visible:shadow-dd-focus" />
+              </label>
+              <label className="flex flex-col gap-1 text-xs font-medium text-dd-muted">Thinking budget max
+                <input type="number" min={0} value={thinkingRangeMax} onChange={(e) => setThinkingRangeMax(e.target.value)} placeholder="tokens" className="min-h-11 w-full rounded-dd border border-dd-border bg-dd-surface px-2 text-[13px] text-dd-text outline-none placeholder:text-dd-subtle focus:border-dd-accent focus-visible:shadow-dd-focus" />
+              </label>
+            </div>
+          ) : null}
+
+        </fieldset> : null}
+
       </div>
     </Modal>
   );

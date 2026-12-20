@@ -11,8 +11,9 @@ import { within } from "@testing-library/dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { TUNNEL_PING_INTERVAL_MS } from "../../src/app/(dashboard)/dashboard/endpoint/endpointConstants.js";
 
+const fetchSettings = vi.hoisted(() => vi.fn(async () => ({ requireApiKey: true, requireLogin: true, hasPassword: true })));
 vi.mock("@/store/settingsStore", () => ({
-  default: { getState: () => ({ fetchSettings: async () => ({ requireApiKey: true, requireLogin: true, hasPassword: true }) }) },
+  default: { getState: () => ({ fetchSettings }) },
 }));
 vi.mock("../../src/app/(dashboard)/dashboard/endpoint/components/MonitoringStrip", () => ({ default: () => null }));
 
@@ -95,7 +96,7 @@ const resync = () => act(async () => { document.dispatchEvent(new Event("visibil
 const DISABLE_FAILURES = (fallback) => [
   ["a refused write's own error", () => body(500, { error: "still active" }), "still active"],
   ["the fixed label when the refusal has no error", () => body(500, {}), fallback],
-  ["a null refusal body as the old read error", () => body(500, null), "Cannot read properties of null (reading 'error')"],
+  ["a null refusal body as a failed disable", () => body(500, null), fallback],
   ["the parse error of a malformed refusal", () => unreadable(502), "Unexpected token <"],
   ["the parse error of a 204", () => empty(204), "Unexpected end of JSON input"],
   ["a network failure", offline, "offline"],
@@ -122,8 +123,8 @@ describe("Cloudflare tunnel enable", () => {
   it.each([
     ["a rejected write's own error", () => body(500, { error: "cloudflared refused" }), "cloudflared refused"],
     ["the fixed label when the rejection has no error", () => body(500, {}), "Failed to enable tunnel"],
-    ["a null rejection body as the old read error", () => body(500, null), "Cannot read properties of null (reading 'error')"],
-    ["a null success body as the old read error", () => body(200, null), "Cannot read properties of null (reading 'tunnelUrl')"],
+    ["a null rejection body as a failed activation", () => body(500, null), "Failed to enable tunnel"],
+    ["a null success body as a missing endpoint", () => body(200, null), "No tunnel URL returned"],
     ["the parse error of a malformed rejection", () => unreadable(502), "Unexpected token <"],
     ["the parse error of a malformed success", () => unreadable(200), "Unexpected token <"],
     ["the parse error of a 204", () => empty(204), "Unexpected end of JSON input"],
@@ -173,7 +174,8 @@ describe("Tailscale connect", () => {
   it.each([
     ["a rejected write's own error", () => body(500, { error: "funnel refused", success: true }), "funnel refused"],
     ["the fixed label when the rejection has no error", () => body(500, {}), "Failed to connect"],
-    ["a null rejection body as the old read error", () => body(500, null), "Cannot read properties of null (reading 'needsLogin')"],
+    ["a null rejection body as a failed connection", () => body(500, null), "Failed to connect"],
+    ["an incomplete connection", () => body(200, { success: true }), "No Tailscale URL returned"],
     ["the parse error of a malformed rejection", () => unreadable(502), "Unexpected token <"],
     ["the parse error of a 204", () => empty(204), "Unexpected end of JSON input"],
     ["a network failure", offline, "offline"],
@@ -275,6 +277,7 @@ describe("Cloudflare tunnel disable", () => {
     // The confirmation stays open and usable again: the finally block reset the loading flag.
     expect(confirmAction()).toBeTruthy();
     expect(confirmAction().disabled).toBe(false);
+    expect(document.body.querySelector("dialog").textContent).toContain(message);
 
     // The status sync reports the endpoint gone, so the row surfaces the stored message.
     await resync();
@@ -314,9 +317,130 @@ describe("Tailscale disable", () => {
     // The confirmation stays open and usable again: the finally block reset the loading flag.
     expect(confirmAction()).toBeTruthy();
     expect(confirmAction().disabled).toBe(false);
+    expect(document.body.querySelector("dialog").textContent).toContain(message);
 
     // The status sync reports the endpoint gone, so the row surfaces the stored message.
     await resync();
     expect(within(row("Tailscale")).getByText(message)).toBeTruthy();
   });
+});
+
+describe("endpoint setup cancellation", () => {
+  it("confirms a stop, disables Cloudflare and ignores a late enable result", async () => {
+    let finish;
+    script[ENABLE] = [new Promise((done) => { finish = done; })];
+    script[DISABLE] = [body(200, { success: true })];
+    await startTunnel();
+    await click(disableAction("Stop creating tunnel"));
+    expect(requests(DISABLE)).toHaveLength(0);
+    await click(confirmAction());
+    expect(requests(DISABLE)).toEqual([[DISABLE, { method: "POST" }]]);
+    const reads = requests(STATUS).length;
+    await act(async () => finish(body(200, { tunnelUrl: CF })));
+    await advance(2 * TUNNEL_PING_INTERVAL_MS);
+    expect(requests(STATUS)).toHaveLength(reads);
+    expect(requests(`${CF}/api/health`)).toHaveLength(0);
+    expect(host.textContent).not.toContain(`${CF}/v1`);
+    expect(rowButton("Tunnel", "Enable")).toBeTruthy();
+  });
+
+  it.each([
+    { needsLogin: true, authUrl: "https://login.example" },
+    { funnelNotEnabled: true, enableUrl: "https://funnel.example" },
+  ])("stops retrying Funnel setup after a confirmed disable (%o)", async (pending) => {
+    script[CHECK] = [installed(), body(200, { loggedIn: true })];
+    script[TS_ENABLE] = [body(200, pending), body(200, { success: true, tunnelUrl: TS })];
+    script[TS_DISABLE] = [body(200, { success: true })];
+    await openTailscale();
+    await click(disableAction("Stop Tailscale setup"));
+    expect(requests(TS_DISABLE)).toHaveLength(0);
+    await click(confirmAction());
+    expect(requests(TS_DISABLE)).toEqual([[TS_DISABLE, { method: "POST" }]]);
+    await advance(2 * TS_POLL_MS);
+    expect(requests(CHECK)).toHaveLength(1);
+    expect(requests(TS_ENABLE)).toHaveLength(1);
+    expect(rowButton("Tailscale", "Enable")).toBeTruthy();
+  });
+
+  it("keeps the last confirmed endpoint after an incomplete status read", async () => {
+    await enableTunnel();
+    script[STATUS] = [body(200, { tunnel: {} })];
+    await resync();
+    expect(host.textContent).toContain(`${CF}/v1`);
+  });
+
+  it("ignores a late active status from before disable", async () => {
+    await enableTunnel();
+    let finish;
+    script[STATUS] = [new Promise((done) => { finish = done; })];
+    script[DISABLE] = [body(200, { success: true })];
+    await resync();
+    await click(disableAction("Disable Cloudflare tunnel"));
+    await click(confirmAction());
+    await act(async () => finish(body(200, { tunnel: { enabled: true, tunnelUrl: CF }, tailscale: { enabled: false } })));
+    expect(rowButton("Tunnel", "Enable")).toBeTruthy();
+    expect(disableAction("Disable Cloudflare tunnel")).toBeNull();
+  });
+});
+
+it("keeps long external URLs selectable and copies each complete value beside a nonshrinking label", async () => {
+  const path = "a".repeat(180);
+  script[STATUS] = [body(200, {
+    tunnel: { enabled: false, externalTunnel: { tunnelUrl: `${CF}/${path}` } },
+    tailscale: { enabled: false, systemTailscale: { tunnelUrl: `${TS}/${path}` } },
+  })];
+  fetchSettings.mockResolvedValueOnce({ requireLogin: true, hasPassword: true, requireApiKey: false });
+  await act(async () => root.render(React.createElement(EndpointPageClient, { key: "external" })));
+  expect(host.textContent).toContain("your endpoint is publicly accessible without authentication.");
+  const write = vi.spyOn(navigator.clipboard, "writeText").mockResolvedValue();
+  try {
+    for (const [label, base] of [["tunnel", CF], ["Tailscale", TS]]) {
+      const field = within(host).getByLabelText(`External ${label} URL`);
+      const indicator = within(field.parentElement).getByText("External");
+      expect(indicator.classList.contains("shrink-0")).toBe(true);
+      expect(indicator.classList.contains("whitespace-nowrap")).toBe(true);
+      expect(field.classList.contains("flex-1")).toBe(true);
+      expect(field.parentElement.parentElement.classList.contains("flex-wrap")).toBe(true);
+      expect(field.readOnly).toBe(true);
+      field.focus();
+      const url = `${base}/${path}/v1`;
+      expect(field.value.slice(field.selectionStart, field.selectionEnd)).toBe(url);
+      await click(within(host).getByRole("button", { name: `Copy external ${label} URL` }));
+      expect(write).toHaveBeenLastCalledWith(url);
+    }
+  } finally {
+    write.mockRestore();
+  }
+});
+
+it("opens on fresh settings without writing the optional API key preference", async () => {
+  expect(host.textContent).toContain("Requests need a valid API key.");
+  fetchSettings.mockResolvedValueOnce({ requireLogin: true, hasPassword: false });
+  await act(async () => root.render(React.createElement(EndpointPageClient, { key: "first-run" })));
+  expect(host.textContent).toContain("Connection URLs");
+  expect(host.textContent).toContain("Requests can omit the API key.");
+  expect(host.textContent).not.toContain("Requests need a valid API key.");
+  expect(within(host).getByRole("switch", { name: "Require API key" }).getAttribute("aria-checked")).toBe("false");
+  expect(calls.every(([url]) => url === STATUS)).toBe(true);
+});
+
+it.each([null, {}, { requireLogin: true, requireApiKey: "false" }, { requireLogin: true, requireApiKey: null }])(
+  "keeps controls unavailable for malformed settings %j",
+  async (settings) => {
+    fetchSettings.mockResolvedValueOnce(settings);
+    await act(async () => root.render(React.createElement(EndpointPageClient, { key: "invalid" })));
+    expect(within(host).getByRole("alert").textContent).toContain("Endpoint configuration is incomplete");
+    expect(host.textContent).not.toContain("Connection URLs");
+    expect(calls.every(([url]) => url === STATUS)).toBe(true);
+  },
+);
+
+it("keeps controls unavailable after incomplete startup data until retry confirms settings", async () => {
+  script[STATUS] = [body(200, {})];
+  await act(async () => root.render(React.createElement(EndpointPageClient, { key: "restart" })));
+  expect(within(host).getByRole("alert").textContent).toContain("Endpoint configuration is incomplete");
+  expect(host.textContent).not.toContain("Connection URLs");
+  await click(within(host).getByRole("button", { name: "Retry" }));
+  expect(host.textContent).toContain("Connection URLs");
+  expect(requests(ENABLE)).toHaveLength(0);
 });

@@ -13,7 +13,12 @@ globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 const { copy } = vi.hoisted(() => ({ copy: vi.fn() }));
 const h = (...args) => React.createElement(...args);
 
-vi.mock("@/shared/hooks/useCopyToClipboard", () => ({ useCopyToClipboard: () => ({ copied: null, copy }) }));
+// The double stays the default; reveal-ordering tests below switch to the real hook.
+const { realClipboard } = vi.hoisted(() => ({ realClipboard: { on: false } }));
+vi.mock("@/shared/hooks/useCopyToClipboard", async (importOriginal) => {
+  const actual = await importOriginal();
+  return { ...actual, useCopyToClipboard: (...args) => (realClipboard.on ? actual.useCopyToClipboard(...args) : { copied: null, copy, beginCopy: () => ({ isCurrent: () => true, copy }), cancelCopy: () => {} }) };
+});
 vi.mock("@/shared/ui/components/Card.jsx", () => ({
   Card: ({ children }) => h("section", null, children),
   CardHeader: ({ title, actions }) => h("header", null, title, actions),
@@ -177,8 +182,7 @@ describe("API Keys page reveal", () => {
     routes[`GET ${url}`] = answer;
     await render();
     await click(byLabel("Reveal and copy ci-deploy"));
-    // The page renders reveal feedback in the create dialog's status slot.
-    await click(byText("Create Key"));
+    expect(container.querySelector('dialog[aria-label="Create API Key"]')).toBeNull();
   };
 
   it("copies the revealed secret with a one-argument read", async () => {
@@ -235,6 +239,8 @@ describe("API Keys page key update", () => {
     ["a JSON null rejection", () => reply(null, 400), "Failed to update API key", true],
     ["an unreadable rejection", () => unreadable(400), "Failed to update API key", false],
     ["an unreadable success", () => unreadable(), "Failed to update API key", true],
+    ["a missing updated key", () => reply({}), "Failed to update API key", true],
+    ["a different updated key", () => reply({ key: { id: "other" } }), "Failed to update API key", true],
     ["an empty 204", () => unreadable(204), "Failed to update API key", true],
     ["a network failure", offline, "Failed to update API key", true],
   ])("stays open on %s, then saves on retry", async (_name, answer, message, logged) => {
@@ -310,5 +316,361 @@ describe("API Keys page status-only writes", () => {
 
     expect(response.json).not.toHaveBeenCalled();
     expect(byLabel("Edit ci-deploy")).toBeUndefined();
+  });
+});
+
+describe("key editor submission", () => {
+  const input = async (label, value) => {
+    const field = container.querySelector(`input[aria-label="${label}"]`);
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(field, value);
+      field.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+  };
+  const start = async () => {
+    await render();
+    await click(byText("Create Key"));
+    await input("Key Name", "New client");
+  };
+
+  it("preserves the draft and explains an invalid daily limit without issuing a key", async () => {
+    await start();
+    await input("Daily token limit", "3.5");
+    await click(byText("Create"));
+    expect(calls("/api/keys", "POST")).toHaveLength(0);
+    expect(alerts()).toContain("Daily limit must be a non-negative whole number");
+    expect(container.querySelector('input[aria-label="Key Name"]').value).toBe("New client");
+    await input("Daily token limit", "3");
+    expect(alerts()).toEqual([]);
+  });
+
+  it("blocks duplicate submissions and opens just the secret dialog before a slow list refresh", async () => {
+    let finish;
+    let refresh;
+    routes["POST /api/keys"] = () => new Promise((resolve) => { finish = resolve; });
+    await start();
+    routes["GET /api/keys"] = () => new Promise((resolve) => { refresh = resolve; });
+    const create = byText("Create");
+    await act(async () => { create.click(); create.click(); });
+    expect(calls("/api/keys", "POST")).toHaveLength(1);
+    expect(create.disabled).toBe(true);
+    await act(async () => finish(reply({ key: "sk-new" })));
+    expect(container.querySelectorAll("dialog")).toHaveLength(1);
+    expect(container.querySelector('dialog[aria-label="API Key Created"] input').value).toBe("sk-new");
+    await act(async () => refresh(reply({ keys: [key] })));
+    await click(byText("Done"));
+    expect(container.innerHTML).not.toContain("sk-new");
+  });
+
+  it("handles a confirmed creation with a lost body without inviting another write", async () => {
+    routes["POST /api/keys"] = () => unreadable();
+    await start();
+    await click(byText("Create"));
+    expect(calls("/api/keys", "POST")).toHaveLength(1);
+    expect(calls("/api/keys")).toHaveLength(2);
+    expect(container.querySelector("dialog")).toBeNull();
+    expect(container.querySelector('[data-status="warning"]').textContent).toContain("Reveal and copy");
+  });
+
+  it("allows just one edit save while a key write is pending", async () => {
+    let finish;
+    routes["PUT /api/keys/k1"] = () => new Promise((resolve) => { finish = resolve; });
+    await render();
+    await click(byLabel("Edit ci-deploy"));
+    const save = byText("Save");
+    await act(async () => { save.click(); save.click(); });
+    expect(calls("/api/keys/k1", "PUT")).toHaveLength(1);
+    expect(save.disabled).toBe(true);
+    await act(async () => finish(reply({ key })));
+    expect(container.querySelector("dialog")).toBeNull();
+  });
+});
+
+describe("API Keys page reveal ordering with the real clipboard hook", () => {
+  const other = { ...key, id: "k2", name: "ci-staging" };
+  let writeText;
+  const deferred = () => {
+    const d = {};
+    d.promise = new Promise((resolve, reject) => { d.resolve = resolve; d.reject = reject; });
+    return d;
+  };
+  /** Hold the reveal read of one fictional key until the test answers it. */
+  const hold = (id) => {
+    const d = deferred();
+    routes[`GET /api/keys/${id}/reveal`] = () => d.promise;
+    return d;
+  };
+  const answer = async (d, outcome) => {
+    await act(async () => { if (outcome instanceof Error) d.reject(outcome); else d.resolve(outcome); });
+    await flush();
+  };
+  const reveal = (name) => click(byLabel(`Reveal and copy ${name}`));
+  const input = async (label, value) => {
+    const field = container.querySelector(`input[aria-label="${label}"]`);
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(field, value);
+      field.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+  };
+  const outcomes = [
+    ["a secret", () => reply({ key: "sk-fake-stale" })],
+    ["a rejection", () => reply({ error: "Reveal is disabled" }, 403)],
+    ["a network failure", () => new TypeError("offline")],
+  ];
+
+  beforeEach(() => {
+    realClipboard.on = true;
+    writeText = vi.fn(async () => {});
+    vi.stubGlobal("navigator", { clipboard: { writeText } });
+    routes["GET /api/keys"] = () => reply({ keys: [key, other], groups, providerConnections: [] });
+  });
+  afterEach(() => { realClipboard.on = false; });
+
+  it("copies a current reveal and reports a current failure", async () => {
+    const first = hold("k1");
+    await render();
+    await reveal("ci-deploy");
+    await answer(first, reply({ key: "sk-fake-current" }));
+    expect(writeText.mock.calls).toEqual([["sk-fake-current"]]);
+    expect(alerts()).toEqual([]);
+
+    const second = hold("k2");
+    await reveal("ci-staging");
+    await answer(second, reply({ error: "Reveal is disabled" }, 403));
+    expect(alerts()).toEqual(["Reveal is disabled"]);
+    expect(writeText).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(outcomes)("ignores an older reveal answered after a newer one: %s", async (_name, outcome) => {
+    const older = hold("k1");
+    const newer = hold("k2");
+    await render();
+    await reveal("ci-deploy");
+    await reveal("ci-staging");
+    await answer(newer, reply({ key: "sk-fake-newer" }));
+    expect(writeText.mock.calls).toEqual([["sk-fake-newer"]]);
+    await answer(older, outcome());
+    expect(writeText.mock.calls).toEqual([["sk-fake-newer"]]);
+    expect(alerts()).toEqual([]);
+  });
+
+  it("ignores an older reveal answered first while a newer click on another row is still pending", async () => {
+    const older = hold("k1");
+    const newer = hold("k2");
+    await render();
+    await reveal("ci-deploy");
+    await reveal("ci-staging");
+    await answer(older, reply({ key: "sk-fake-older" }));
+    expect(writeText).not.toHaveBeenCalled();
+    await answer(newer, reply({ key: "sk-fake-newer" }));
+    expect(writeText.mock.calls).toEqual([["sk-fake-newer"]]);
+  });
+
+  it.each(outcomes)("ignores an answer that arrives after the page unmounted: %s", async (_name, outcome) => {
+    const pending = hold("k1");
+    await render();
+    await reveal("ci-deploy");
+    await act(async () => root.unmount());
+    await answer(pending, outcome());
+    expect(writeText).not.toHaveBeenCalled();
+  });
+
+  it.each(outcomes)("ignores an answer that arrives after the secret modal copied another value: %s", async (_name, outcome) => {
+    const pending = hold("k1");
+    routes["POST /api/keys"] = () => reply({ key: "sk-fake-created" });
+    await render();
+    await reveal("ci-deploy");
+    await click(byText("Create Key"));
+    await input("Key Name", "New client");
+    await click(byText("Create"));
+    expect(container.querySelector('dialog[aria-label="API Key Created"]')).not.toBeNull();
+    await click(byText("Copy"));
+    expect(writeText.mock.calls).toEqual([["sk-fake-created"]]);
+    await answer(pending, outcome());
+    expect(writeText.mock.calls).toEqual([["sk-fake-created"]]);
+    expect(alerts()).toEqual([]);
+  });
+
+  it.each(outcomes)("ignores an answer that arrives after its own key was revoked: %s", async (_name, outcome) => {
+    const pending = hold("k1");
+    routes["DELETE /api/keys/k1"] = () => reply({});
+    await render();
+    await reveal("ci-deploy");
+    await click(byLabel("Delete ci-deploy"));
+    await click(byText("Confirm"));
+    expect(byLabel("Edit ci-deploy")).toBeUndefined();
+    await answer(pending, outcome());
+    expect(writeText).not.toHaveBeenCalled();
+    expect(alerts()).toEqual([]);
+  });
+
+  it.each(outcomes)("ignores an answer that arrives after its own key was rotated: %s", async (_name, outcome) => {
+    const pending = hold("k1");
+    routes["POST /api/keys/k1/rotate"] = () => reply({ key: "sk-fake-rotated" });
+    await render();
+    await reveal("ci-deploy");
+    await click(byLabel("Rotate API key ci-deploy"));
+    await click(byText("Confirm"));
+    expect(container.querySelector('dialog[aria-label="API Key Rotated"]')).not.toBeNull();
+    await answer(pending, outcome());
+    expect(writeText).not.toHaveBeenCalled();
+    expect(alerts()).toEqual([]);
+  });
+
+  it("keeps a reveal valid when another key is rotated, or when its own rotation was refused", async () => {
+    const pending = hold("k2");
+    routes["POST /api/keys/k1/rotate"] = () => reply({ key: "sk-fake-rotated" });
+    await render();
+    await reveal("ci-staging");
+    await click(byLabel("Rotate API key ci-deploy"));
+    await click(byText("Confirm"));
+    await answer(pending, reply({ key: "sk-fake-staging" }));
+    expect(writeText.mock.calls).toEqual([["sk-fake-staging"]]);
+
+    const refused = hold("k1");
+    routes["POST /api/keys/k1/rotate"] = () => reply({ error: "Rotation failed" }, 500);
+    await reveal("ci-deploy");
+    await click(byLabel("Rotate API key ci-deploy"));
+    await click(byText("Confirm"));
+    await answer(refused, reply({ key: "sk-fake-still-valid" }));
+    expect(writeText.mock.calls).toEqual([["sk-fake-staging"], ["sk-fake-still-valid"]]);
+  });
+
+  const succeeded = () => byLabel("Reveal and copy ci-deploy").className.includes("text-dd-success");
+
+  it("residual: a repeated reveal clears the earlier success check while its error is shown", async () => {
+    const first = hold("k1");
+    await render();
+    await reveal("ci-deploy");
+    await answer(first, reply({ key: "sk-fake-first" }));
+    expect(writeText.mock.calls).toEqual([["sk-fake-first"]]);
+    expect(succeeded()).toBe(true);
+
+    const repeated = hold("k1");
+    await reveal("ci-deploy");
+    expect(succeeded()).toBe(false);
+    await answer(repeated, reply({ error: "Reveal is disabled" }, 403));
+    expect(alerts()).toEqual(["Reveal is disabled"]);
+    expect(succeeded()).toBe(false);
+    expect(writeText).toHaveBeenCalledTimes(1);
+  });
+
+  it("residual: an older native write landing after a failed repeated reveal does not bring the check back", async () => {
+    const first = hold("k1");
+    let landed;
+    writeText.mockImplementationOnce(() => new Promise((resolve) => { landed = resolve; }));
+    await render();
+    await reveal("ci-deploy");
+    await answer(first, reply({ key: "sk-fake-first" }));
+    expect(succeeded()).toBe(false);
+
+    const repeated = hold("k1");
+    await reveal("ci-deploy");
+    await answer(repeated, reply({ error: "Reveal is disabled" }, 403));
+    expect(alerts()).toEqual(["Reveal is disabled"]);
+    await act(async () => { landed(); });
+    await flush();
+    expect(succeeded()).toBe(false);
+    expect(alerts()).toEqual(["Reveal is disabled"]);
+    expect(writeText).toHaveBeenCalledTimes(1);
+  });
+
+  describe("late fallback after the reveal was already answered", () => {
+    /** Document command recorder; `restore` puts the original back. */
+    const stubExecCommand = () => {
+      const previous = document.execCommand;
+      const writes = [];
+      document.execCommand = vi.fn(() => { writes.push(document.querySelector("textarea").value); return true; });
+      return { writes, restore: () => { document.execCommand = previous; } };
+    };
+    /** Leave the next native write waiting for the browser's decision. */
+    const holdNative = () => {
+      const w = {};
+      writeText.mockImplementationOnce(() => new Promise((resolve, reject) => { w.resolve = resolve; w.reject = reject; }));
+      return w;
+    };
+    const decide = async (w, settle) => { await act(async () => { settle(w); }); await flush(); };
+    const deny = (w) => w.reject(new Error("denied"));
+    /** Reveal `name`, answer its read and stop with the native write pending. */
+    const revealUntilNativePending = async (id, name, secret) => {
+      const read = hold(id);
+      const w = holdNative();
+      await reveal(name);
+      await answer(read, reply({ key: secret }));
+      return w;
+    };
+    let exec;
+    beforeEach(() => { exec = stubExecCommand(); });
+    afterEach(() => { exec.restore(); });
+
+    it("late fallback: does not write after its own key was revoked", async () => {
+      routes["DELETE /api/keys/k1"] = () => reply({});
+      await render();
+      const w = await revealUntilNativePending("k1", "ci-deploy", "sk-fake-revoked");
+      expect(writeText.mock.calls).toEqual([["sk-fake-revoked"]]);
+      await click(byLabel("Delete ci-deploy"));
+      await click(byText("Confirm"));
+      expect(byLabel("Edit ci-deploy")).toBeUndefined();
+      await decide(w, deny);
+      expect(exec.writes).toEqual([]);
+      expect(document.querySelector("textarea")).toBeNull();
+      expect(alerts()).toEqual([]);
+    });
+
+    it("late fallback: does not write after its own key was rotated", async () => {
+      routes["POST /api/keys/k1/rotate"] = () => reply({ key: "sk-fake-rotated" });
+      await render();
+      const w = await revealUntilNativePending("k1", "ci-deploy", "sk-fake-replaced");
+      await click(byLabel("Rotate API key ci-deploy"));
+      await click(byText("Confirm"));
+      expect(container.querySelector('dialog[aria-label="API Key Rotated"]')).not.toBeNull();
+      await decide(w, deny);
+      expect(exec.writes).toEqual([]);
+      expect(document.querySelector("textarea")).toBeNull();
+      expect(alerts()).toEqual([]);
+    });
+
+    it("late fallback: does not write when another reveal starts first", async () => {
+      await render();
+      const w = await revealUntilNativePending("k1", "ci-deploy", "sk-fake-older");
+      const newer = hold("k2");
+      await reveal("ci-staging");
+      await decide(w, deny);
+      expect(exec.writes).toEqual([]);
+      await answer(newer, reply({ key: "sk-fake-newer" }));
+      expect(writeText.mock.calls).toEqual([["sk-fake-older"], ["sk-fake-newer"]]);
+      expect(exec.writes).toEqual([]);
+      expect(alerts()).toEqual([]);
+    });
+
+    it("late fallback: keeps the current copy when another key is rotated or its own rotation is refused", async () => {
+      routes["POST /api/keys/k2/rotate"] = () => reply({ key: "sk-fake-rotated" });
+      await render();
+      const first = await revealUntilNativePending("k1", "ci-deploy", "sk-fake-current");
+      await click(byLabel("Rotate API key ci-staging"));
+      await click(byText("Confirm"));
+      await decide(first, deny);
+      expect(exec.writes).toEqual(["sk-fake-current"]);
+
+      routes["POST /api/keys/k1/rotate"] = () => reply({ error: "Rotation failed" }, 500);
+      const second = await revealUntilNativePending("k1", "ci-deploy", "sk-fake-still-valid");
+      await click(byLabel("Rotate API key ci-deploy"));
+      await click(byText("Confirm"));
+      await decide(second, deny);
+      expect(exec.writes).toEqual(["sk-fake-current", "sk-fake-still-valid"]);
+      expect(document.querySelector("textarea")).toBeNull();
+    });
+
+    it("late fallback: leaves a native write that already landed alone after its key was revoked", async () => {
+      routes["DELETE /api/keys/k1"] = () => reply({});
+      await render();
+      const w = await revealUntilNativePending("k1", "ci-deploy", "sk-fake-landed");
+      await click(byLabel("Delete ci-deploy"));
+      await click(byText("Confirm"));
+      await decide(w, (native) => native.resolve());
+      expect(writeText.mock.calls).toEqual([["sk-fake-landed"]]);
+      expect(exec.writes).toEqual([]);
+      expect(alerts()).toEqual([]);
+    });
   });
 });

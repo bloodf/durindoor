@@ -78,6 +78,21 @@ describe("save", () => {
     await setValue(url, "http://beta.example:8080");
   };
 
+  it("shows repeated create rejections once in the dialog and clears them on cancel", async () => {
+    const page = await mount(() => asJson({ error: "Proxy endpoint rejected" }, 400));
+    await openCreate();
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      await click(exact("Save", dialog()));
+      const alerts = dialog().querySelectorAll('[role="alert"]');
+      expect(alerts).toHaveLength(1);
+      expect(alerts[0].textContent).toContain("Proxy endpoint rejected");
+    }
+    expect(page.writes()).toHaveLength(2);
+    await click(exact("Cancel", dialog()));
+    expect(dialog()).toBeNull();
+    expect(toasts()).toEqual([]);
+  });
+
   it("keeps the form open across rejections, then succeeds on an empty OK body", async () => {
     const answers = [
       () => asJson({ error: "Proxy endpoint rejected" }, 400),
@@ -92,13 +107,17 @@ describe("save", () => {
     const save = () => click(exact("Save", dialog()));
 
     await save();
-    expect(toasts()).toEqual([["error", "Proxy endpoint rejected"]]);
-    await clearToasts();
+    expect(dialog().querySelector('[role="alert"]').textContent).toContain("Proxy endpoint rejected");
+    expect(toasts()).toEqual([]);
     await save();
-    expect(toasts()).toEqual([["error", "Failed to save proxy pool"]]);
-    await clearToasts();
-    // Malformed body, JSON null body and transport failure only log.
-    for (let attempt = 0; attempt < 3; attempt += 1) await save();
+    expect(dialog().querySelector('[role="alert"]').textContent).toContain("Failed to save proxy pool");
+    expect(toasts()).toEqual([]);
+    // Malformed, null and transport failures keep a retry path inside the dialog.
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      await save();
+      expect(dialog().querySelector('[role="alert"]').textContent).toContain("try again");
+      expect(dialog().querySelector("input").value).toBe("Beta");
+    }
     expect(toasts()).toEqual([]);
     expect(logs.mock.calls.filter(([label]) => label === "Error saving proxy pool:")).toHaveLength(3);
     expect(page.reloads()).toBe(0);
@@ -113,6 +132,35 @@ describe("save", () => {
       headers: JSON_HEADERS,
       body: JSON.stringify({ name: "Beta", proxyUrl: "http://beta.example:8080", noProxy: "", isActive: true, strictProxy: false }),
     }]);
+  });
+
+  it("discards a rejected edit and its error before opening a fresh create draft", async () => {
+    await mount(() => asJson({ error: "Name already taken" }, 409));
+    await click(labelled("Edit Alpha"));
+    await setValue(dialog().querySelector("input"), "Duplicate");
+    await click(exact("Save", dialog()));
+    expect(dialog().querySelector('[role="alert"]').textContent).toContain("Name already taken");
+    await click(exact("Cancel", dialog()));
+    await click(exact("Add proxy pool"));
+    expect(dialog().querySelector('[role="alert"]')).toBeNull();
+    expect([...dialog().querySelectorAll("input")].slice(0, 3).map((input) => input.value)).toEqual(["", "", ""]);
+    expect(exact("Save", dialog()).disabled).toBe(true);
+  });
+
+  it.each([201, 409])("isolates a replacement edit from a late create response (%i)", async (status) => {
+    let finish;
+    await mount(() => new Promise((resolve) => { finish = resolve; }));
+    await openCreate();
+    await click(exact("Save", dialog()));
+    expect(dialog().querySelector("input").disabled).toBe(true);
+    await click(labelled("Edit Alpha"));
+    await setValue(dialog().querySelector("input"), "New draft");
+    await act(async () => finish(asJson({ error: "Old rejection" }, status)));
+    await flush();
+    expect(dialog().querySelector("input").value).toBe("New draft");
+    expect(dialog().querySelector('[role="alert"]')).toBeNull();
+    expect(exact("Save", dialog()).disabled).toBe(false);
+    expect(toasts()).toEqual([]);
   });
 
   it("updates an existing pool with PUT", async () => {
@@ -218,7 +266,7 @@ describe("bulk operations", () => {
     expect(dialog()).toBeNull();
   });
 
-  it("marks unreadable health results dead and disables every one of them", async () => {
+  it("offers to disable failed checks and reports rejected writes after confirmation", async () => {
     const targets = ["a", "b", "c", "d", "e", "f"].map((id) => makePool(id, `Pool ${id}`));
     const tests = {
       a: () => asJson({ ok: true }),
@@ -241,7 +289,7 @@ describe("bulk operations", () => {
     await click(exact("Disable dead proxies"));
     expect(updates).toBe(5);
     expect(page.writes().at(-1)[1]).toEqual({ method: "PUT", headers: JSON_HEADERS, body: JSON.stringify({ isActive: false }) });
-    expect(toasts()).toEqual([["success", "Disabled 5 dead proxies"]]);
+    expect(toasts()).toEqual([["error", "Disabled 0 of 5 dead proxies, 5 failed"]]);
   });
 });
 
@@ -358,7 +406,8 @@ describe("status-only actions settle at response headers", () => {
     await mount(() => rejection);
     await click(labelled("Edit Alpha"));
     await click(exact("Save", dialog()));
-    expect(toasts()).toEqual([["error", "Proxy endpoint rejected"]]);
+    expect(dialog().querySelector('[role="alert"]').textContent).toContain("Proxy endpoint rejected");
+    expect(toasts()).toEqual([]);
     expect(rejection.bodyUsed).toBe(true);
   });
 
@@ -433,7 +482,7 @@ describe("status-only actions settle at response headers", () => {
     await click(exact("Disable dead proxies"));
     expect(updates).toBe(2);
     expect(page.writes().at(-1)[1]).toEqual({ method: "PUT", headers: JSON_HEADERS, body: JSON.stringify({ isActive: false }) });
-    expect(toasts()).toEqual([["success", "Disabled 2 dead proxies"]]);
+    expect(toasts()).toEqual([["error", "Disabled 1 of 2 dead proxies, 1 failed"]]);
     expect(unread()).toBe(true);
   });
 

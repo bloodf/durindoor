@@ -1,9 +1,10 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import PropTypes from "prop-types";
 import AzureDeploymentPoolFields, { azureDeploymentDraft, azureDeploymentPayload, validAzureDeployment } from "@/shared/components/AzureDeploymentPoolFields";
 import api from "@/shared/utils/api";
+import Disclosure from "@/shared/ui/components/Disclosure.jsx";
 import Button from "@/shared/ui/components/Button.jsx";
 import { Badge } from "@/shared/ui/components/Badge.jsx";
 import Input from "@/shared/ui/components/Input.jsx";
@@ -21,7 +22,6 @@ import { LAYA_DEFAULT_HOST } from "open-sse/config/laya.js";
 import {
   allocateBulkConnectionName,
   bulkUsedNameSet,
-  buildAddApiKeyModalReset,
   createAddApiKeyModalInitialState } from
 "./apiKeyConnectionName";
 
@@ -57,7 +57,14 @@ function ChatgptWebCookieSteps() {
   );
 }
 
-export default function AddApiKeyModal({ isOpen, provider, providerName, isCompatible, isAnthropic, credentialOptional = false, authType, authHint, authSnippet, website, webLogin, proxyPools, existingConnectionNames, error, onSave, onBulkDone, onClose }) {
+/** Closing the modal drops every credential, test result and bulk draft.
+ * Refreshing available connection names must leave the open form intact. */
+export default function AddApiKeyModal(props) {
+  if (!props.isOpen || !props.provider) return null;
+  return <AddApiKeyDialog key={`${props.provider}:${props.authType || "apikey"}`} {...props} />;
+}
+
+function AddApiKeyDialog({ isOpen, provider, providerName, isCompatible, isAnthropic, credentialOptional = false, authType, authHint, authSnippet, website, webLogin, proxyPools, existingConnectionNames, error, onSave, onBulkDone, onClose }) {
   const NONE_PROXY_POOL_VALUE = "__none__";
   const isOllamaLocal = provider === "ollama-local";
   const isLocalWhisper = provider === "local-whisper";
@@ -107,7 +114,7 @@ export default function AddApiKeyModal({ isOpen, provider, providerName, isCompa
   const [azureData, setAzureData] = useState(azureDeploymentDraft(initialState.azureData));
   const [accountIdData, setAccountIdData] = useState(initialState.accountIdData);
   const [clientId, setClientId] = useState("");
-const [jamaiProjectId, setJamaiProjectId] = useState("");
+  const [jamaiProjectId, setJamaiProjectId] = useState("");
   // Optional TokenRouter Management Key: a quota-read credential, stored encrypted
   // as its own top-level field and never inside providerSpecificData.
   const [managementApiKey, setManagementApiKey] = useState("");
@@ -118,9 +125,6 @@ const [jamaiProjectId, setJamaiProjectId] = useState("");
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState(null);
   const [showWebLogin, setShowWebLogin] = useState(false);
-  useEffect(() => {
-    if (!isOpen) setShowWebLogin(false);
-  }, [isOpen]);
   const bulkPlaceholder = requiresAccountId ?
   `name1|sk-key1|acc123456\nname2|sk-key2|def789012` :
   BULK_PLACEHOLDER;
@@ -128,30 +132,6 @@ const [jamaiProjectId, setJamaiProjectId] = useState("");
   const [mode, setMode] = useState("single"); // "single" | "bulk"
   const [bulkText, setBulkText] = useState("");
   const [bulkResult, setBulkResult] = useState(null); // { success, failed }
-
-  // #6499 — on closed→open, pre-fill a unique default name and reset all
-  // credential/provider-specific fields so stale secrets cannot create a
-  // duplicate connection. Background refetches while the modal is open do not
-  // trigger this reset, so typed inputs are preserved. The API still enforces
-  // create-only (409); this is UX.
-  const wasOpenRef = useRef(false);
-  useEffect(() => {
-    const wasOpen = wasOpenRef.current;
-    wasOpenRef.current = isOpen;
-    const reset = buildAddApiKeyModalReset(wasOpen, isOpen, existingConnectionNames, defaultRegion);
-    if (!reset) return;
-    setSaveError(null);
-    setFormData(reset.formData);
-    setAzureData(azureDeploymentDraft(reset.azureData));
-    setAccountIdData(reset.accountIdData);
-    setClientId("");
-    setJamaiProjectId("");
-    setManagementApiKey("");
-    setAdobeMode("client_secret");
-    setAdobeExpiresAt("");
-    setAwsData(reset.awsData);
-    setRegion(reset.region);
-  }, [isOpen, existingConnectionNames, defaultRegion]);
 
   const buildProviderSpecificData = () => {
     if (provider === "jamaibase") return { projectId: jamaiProjectId.trim() };
@@ -209,18 +189,29 @@ const [jamaiProjectId, setJamaiProjectId] = useState("");
   !!formData.apiKey ||
   !!(apiKeyOptionalWith && buildProviderSpecificData()?.[apiKeyOptionalWith]);
 
+  // A pending check belongs to the credential, host and authentication mode
+  // that started it. Never attach an old result to an edited or reopened form.
+  const validationRevision = useRef(0);
+  const invalidateValidation = () => {
+    validationRevision.current += 1;
+    setValidationResult(null);
+    setValidating(false);
+  };
+
   const handleValidate = async () => {
     if (isAzure && !validAzureDeployment(azureData)) return;
     if (requiresAccountId && !accountIdData.accountId.trim()) return;
     if (requiresClientId && !clientId.trim()) return;
+    const revision = ++validationRevision.current;
     setValidating(true);
+    setValidationResult(null);
     try {
       const data = await api.post("/api/providers/validate", { provider, ...credentialPayload(), sessionToken, providerSpecificData: buildProviderSpecificData() });
-      setValidationResult(providerValidationOutcome(data));
+      if (validationRevision.current === revision) setValidationResult(providerValidationOutcome(data));
     } catch {
-      setValidationResult("failed");
+      if (validationRevision.current === revision) setValidationResult("failed");
     } finally {
-      setValidating(false);
+      if (validationRevision.current === revision) setValidating(false);
     }
   };
 
@@ -243,7 +234,7 @@ const [jamaiProjectId, setJamaiProjectId] = useState("");
   };
 
   const handleSubmit = async () => {
-    if (!provider || saving) return;
+    if (!provider || saving || validating) return;
     if (isAzure && (!azureData.azureEndpoint.trim() || !validAzureDeployment(azureData) || !azureData.organization.trim())) return;
     setSaveError(null);
     if (isCerebrium && (!formData.ollamaHostUrl.trim() || !formData.apiKey.trim())) return;
@@ -251,7 +242,7 @@ const [jamaiProjectId, setJamaiProjectId] = useState("");
     // Self-hosted providers are keyless and auto-named, so neither an API key
     // nor a typed name can be required — the submit would be unreachable.
     if (!hasConfigurableHost && !apiKeySatisfied()) return;
-    if (!hasConfigurableHost && !formData.name) return;
+    if (!hasConfigurableHost && !formData.name.trim()) return;
     if (isCompatible && !formData.defaultModel.trim()) return;
     if (requiresAccountId && !accountIdData.accountId.trim()) return;
     if (requiresClientId && !clientId.trim()) return;
@@ -347,8 +338,8 @@ const [jamaiProjectId, setJamaiProjectId] = useState("");
     }
 
     let success = 0;
-    let failed = 0;
-    for (const entry of plan) {
+    const failedLines = [];
+    for (const [index, entry] of plan.entries()) {
       try {
         await api.post("/api/providers", {
             provider,
@@ -363,30 +354,31 @@ const [jamaiProjectId, setJamaiProjectId] = useState("");
         });
         success++;
       } catch {
-        failed++;
+        failedLines.push(lines[index]);
       }
     }
+    // A second submission should retry only failed entries. Re-sending
+    // successful rows allocates new names and creates duplicate credentials.
+    setBulkText(failedLines.join("\n"));
     setSaving(false);
-    setBulkResult({ success, failed });
+    setBulkResult({ success, failed: failedLines.length });
     if (success > 0 && onBulkDone) onBulkDone();
   };
-
-  if (!provider) return null;
 
   return (
     <>
     <Modal surfaceClassName="max-[480px]:max-h-[calc(100dvh-2rem)] max-[480px]:w-full max-[480px]:max-w-none" open={isOpen && !showWebLogin} title={`Add ${providerName || provider} ${isDevinAgentic ? "Connection" : credentialLabel}`} onClose={onClose} pending={saving}>
-      <div className="flex flex-col gap-4">
-        {saveError ? <p role="alert">{saveError}</p> : null}
+      <fieldset disabled={saving} onChangeCapture={invalidateValidation} className="flex min-w-0 flex-col gap-3">
+        {saveError ? <p role="alert" className="text-sm text-dd-danger">{saveError}</p> : null}
         {webLogin ? (
-          <section className="flex flex-col gap-2 rounded-dd-lg border border-dd-border p-3">
-            <Button variant="secondary" className="min-h-11" onClick={() => setShowWebLogin(true)}>Sign in in-page</Button>
+          <section className="flex flex-wrap items-center gap-2">
+            <Button variant="secondary" size="sm" onClick={() => setShowWebLogin(true)}>Sign in in-page</Button>
             <p className="text-xs text-dd-muted">Or paste your cookie manually below.</p>
           </section>
         ) : null}
-        {!isOpenCodeServer && !isDevinAgentic && <div className="flex gap-2">
-          <Button size="sm" variant={mode === "single" ? "primary" : "ghost"} onClick={() => {setMode("single");setBulkResult(null);}}>Single</Button>
-          <Button size="sm" variant={mode === "bulk" ? "primary" : "ghost"} onClick={() => {setMode("bulk");setBulkResult(null);}}>Bulk Add</Button>
+        {!isOpenCodeServer && !isDevinAgentic && <div className="flex w-fit gap-1 rounded-dd bg-dd-surface-2 p-1">
+          <Button size="sm" aria-pressed={mode === "single"} variant={mode === "single" ? "secondary" : "ghost"} onClick={() => {invalidateValidation();setMode("single");setBulkResult(null);}}>Single</Button>
+          <Button size="sm" aria-pressed={mode === "bulk"} variant={mode === "bulk" ? "secondary" : "ghost"} onClick={() => {invalidateValidation();setMode("bulk");setBulkResult(null);}}>Bulk Add</Button>
         </div>}
 
         {mode === "bulk" && !isOpenCodeServer && !isDevinAgentic &&
@@ -411,19 +403,21 @@ const [jamaiProjectId, setJamaiProjectId] = useState("");
               className="min-h-[140px] font-mono"
               placeholder={bulkPlaceholder}
               value={bulkText}
-              onChange={(e) => setBulkText(e.target.value)}
+              onChange={(e) => { setBulkText(e.target.value); setBulkResult(null); }}
             />
           
-            {bulkResult &&
-          <div className={`text-sm font-medium ${bulkResult.failed > 0 ? "text-dd-warning" : "text-dd-success"}`}>
-                ✓ {bulkResult.success} added{bulkResult.failed > 0 ? `, ✗ ${bulkResult.failed} failed` : ""}
-              </div>
-          }
-            <div className="flex gap-2">
-              <Button variant="primary" onClick={handleBulkSubmit} className="w-full" disabled={saving || !bulkText.trim() || (isCompatible && !formData.defaultModel.trim())}>
+            {bulkResult && (
+              <p role={bulkResult.failed ? "alert" : "status"} className={`text-xs ${bulkResult.failed > 0 ? "text-dd-warning" : "text-dd-success"}`}>
+                {bulkResult.preflightError ? "Could not check existing connection names. No keys were added. Try again." :
+                  bulkResult.planError ? "Check the credential format on each line. No keys were added." :
+                  `${bulkResult.success} added${bulkResult.failed ? `, ${bulkResult.failed} failed. Only failed lines remain for retry.` : ""}`}
+              </p>
+            )}
+            <div className="flex flex-wrap justify-end gap-2">
+              <Button size="sm" onClick={onClose} variant="ghost" disabled={saving}>Cancel</Button>
+              <Button size="sm" variant="primary" onClick={handleBulkSubmit} disabled={saving || !bulkText.trim() || (isCompatible && !formData.defaultModel.trim())}>
                 {saving ? "Adding..." : "Add All Keys"}
               </Button>
-              <Button onClick={onClose} variant="ghost" className="w-full" disabled={saving}>Cancel</Button>
             </div>
           </div>
         }
@@ -435,39 +429,14 @@ const [jamaiProjectId, setJamaiProjectId] = useState("");
             onChange={(e) => setFormData({ ...formData, name: e.target.value })}
             placeholder={isDevinAgentic ? "Local Devin" : isOllamaLocal ? "Ollama Local" : "Production Key"} />
           
-        {hasConfigurableHost &&
-          <div className="flex gap-2">
-            <Input
-              label={hostFieldLabel}
-              value={formData.ollamaHostUrl}
-              onChange={(e) => setFormData({ ...formData, ollamaHostUrl: e.target.value })}
-              placeholder={hostFieldPlaceholder}
-              className="flex-1" />
-            
-            <div className="pt-6">
-              <Button onClick={handleValidate} disabled={validating || saving} variant="secondary">
-                {validating ? "Checking..." : "Check"}
-              </Button>
-            </div>
-          </div>
-          }
-        {!isOllamaLocal && !isDevinAgentic &&
-          <div className="flex gap-2">
-            <Input
-              label={credentialLabel}
-              type="password"
-              value={formData.apiKey}
-              onChange={(e) => setFormData({ ...formData, apiKey: e.target.value })}
-              placeholder={credentialPlaceholder}
-              className="flex-1" />
-            
-            <div className="pt-6">
-              <Button onClick={handleValidate} disabled={!apiKeySatisfied() || requiresAccountId && !accountIdData.accountId.trim() || requiresClientId && !clientId.trim() || validating || saving} variant="secondary">
-                {validating ? "Checking..." : "Check"}
-              </Button>
-            </div>
-          </div>
-          }
+        {hasConfigurableHost && (
+          <Input label={hostFieldLabel} value={formData.ollamaHostUrl}
+            onChange={(e) => setFormData({ ...formData, ollamaHostUrl: e.target.value })} placeholder={hostFieldPlaceholder} />
+        )}
+        {!isOllamaLocal && !isDevinAgentic && (
+          <Input label={credentialLabel} type="password" autoComplete="off" value={formData.apiKey}
+            onChange={(e) => setFormData({ ...formData, apiKey: e.target.value })} placeholder={credentialPlaceholder} />
+        )}
         {provider === "bailian-coding-plan" &&
           <Input
             label="Qwen/Alibaba Console Cookie"
@@ -491,24 +460,30 @@ const [jamaiProjectId, setJamaiProjectId] = useState("");
             placeholder="TokenRouter Management Key"
             hint="Optional. Reads per-key quotas and the USD wallet on the usage page. Stored encrypted and separate from the API key; leave blank to add it later." /> :
         null}
-        {isCookie && authHint ? (
-          <p className="text-xs text-dd-muted">
-            {authHint}
-            {website ? <> {" "}<a href={website} target="_blank" rel="noopener noreferrer" className="text-dd-accent underline">Open {website.replace(/^https?:\/\//, "")}</a></> : null}
-          </p>
-        ) : null}
-        {provider === "chatgpt-web" ? <ChatgptWebCookieSteps /> : null}
-        {isCookie && authSnippet ? (
-          <div className="flex items-start gap-2">
-            <code className="flex-1 text-xs break-all rounded bg-dd-surface-2 p-2" data-testid="auth-snippet">{authSnippet}</code>
-            <Button variant="secondary" size="sm" onClick={() => copy(authSnippet, "auth-snippet")}>
-              {copied === "auth-snippet" ? "Copied!" : "Copy"}
-            </Button>
-          </div>
-        ) : null}
+        {((isCookie && (authHint || authSnippet)) || provider === "chatgpt-web") && (
+          <Disclosure icon="help" title="How to find your cookie" className="border-y border-dd-border-subtle">
+            <div className="flex min-w-0 flex-col gap-2">
+              {isCookie && authHint ? (
+                <p className="text-xs text-dd-muted">
+                  {authHint}
+                  {website ? <> {" "}<a href={website} target="_blank" rel="noopener noreferrer" className="text-dd-accent underline">Open {website.replace(/^https?:\/\//, "")}</a></> : null}
+                </p>
+              ) : null}
+              {provider === "chatgpt-web" ? <ChatgptWebCookieSteps /> : null}
+              {isCookie && authSnippet ? (
+                <div className="flex items-start gap-2">
+                  <code className="flex-1 text-xs break-all rounded bg-dd-surface-2 p-2" data-testid="auth-snippet">{authSnippet}</code>
+                  <Button variant="secondary" size="sm" onClick={() => copy(authSnippet, "auth-snippet")}>
+                    {copied === "auth-snippet" ? "Copied!" : "Copy"}
+                  </Button>
+                </div>
+              ) : null}
+            </div>
+          </Disclosure>
+        )}
         {providerRegions ? (
           <Field label="Region">
-            <V5NativeSelect aria-label="Region" value={region} onChange={(event) => setRegion(event.target.value)}>{providerRegions.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}</V5NativeSelect>
+            <V5NativeSelect aria-label="Region" value={region} onChange={(event) => { invalidateValidation(); setRegion(event.target.value); }}>{providerRegions.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}</V5NativeSelect>
           </Field>
         ) : null}
         {isCompatible &&
@@ -539,8 +514,8 @@ const [jamaiProjectId, setJamaiProjectId] = useState("");
           </p>
           }
         {requiresAccountId &&
-          <div className="bg-dd-surface-2/50 p-4 rounded-lg border border-dd-accent/20">
-            <h3 className="font-semibold mb-3 text-sm">{accountIdProviderLabel}</h3>
+          <div className="rounded-dd bg-dd-surface-2 p-3">
+            <h3 className="font-semibold mb-2 text-sm">{accountIdProviderLabel}</h3>
             <Input
               label="Account ID"
               value={accountIdData.accountId}
@@ -556,8 +531,8 @@ const [jamaiProjectId, setJamaiProjectId] = useState("");
           </div>
           }
         {requiresClientId &&
-          <div className="bg-dd-surface-2/50 p-4 rounded-lg border border-dd-accent/20">
-            <h3 className="font-semibold mb-3 text-sm">Adobe Developer Console</h3>
+          <div className="rounded-dd bg-dd-surface-2 p-3">
+            <h3 className="font-semibold mb-2 text-sm">Adobe Developer Console</h3>
             <div className="flex gap-2 mb-3" role="radiogroup" aria-label="Adobe credential mode">
               {[["client_secret", "Client secret"], ["access_token", "Access token"]].map(([value, label]) =>
               <Button
@@ -572,7 +547,7 @@ const [jamaiProjectId, setJamaiProjectId] = useState("");
                   setAdobeMode(value);
                   setFormData({ ...formData, apiKey: "" });
                   setAdobeExpiresAt("");
-                  setValidationResult(null);
+                  invalidateValidation();
                 }}>
                 {label}
               </Button>
@@ -599,8 +574,8 @@ const [jamaiProjectId, setJamaiProjectId] = useState("");
           </div>
           }
         {usesAwsCredentialForm &&
-          <div className="bg-dd-surface-2/50 p-4 rounded-lg border border-dd-accent/20">
-            <h3 className="font-semibold mb-3 text-sm">AWS Credentials</h3>
+          <div className="rounded-dd bg-dd-surface-2 p-3">
+            <h3 className="font-semibold mb-2 text-sm">AWS Credentials</h3>
             <Input
               label="AWS Profile (SSO, recommended)"
               value={awsData.profile}
@@ -635,32 +610,20 @@ const [jamaiProjectId, setJamaiProjectId] = useState("");
             </p>
           </div>
           }
-        {isAzure && <AzureDeploymentPoolFields value={azureData} onChange={(value) => { setAzureData(value); setValidationResult(null); }} disabled={saving} />}
+        {isAzure && <AzureDeploymentPoolFields value={azureData} onChange={(value) => { setAzureData(value); invalidateValidation(); }} disabled={saving} />}
 
-        <Input
-            label="Priority"
-            type="number"
-            value={formData.priority}
-            onChange={(e) => setFormData({ ...formData, priority: Number.parseInt(e.target.value) || 1 })} />
-          
-
-        {!isOpenCodeServer && !isDevinAgentic && <>
-        <Field label="Proxy Pool">
-          <V5NativeSelect aria-label="Proxy Pool" value={formData.proxyPoolId} onChange={(event) => setFormData({ ...formData, proxyPoolId: event.target.value })}><option value={NONE_PROXY_POOL_VALUE}>None</option>{(proxyPools || []).map((pool) => <option key={pool.id} value={pool.id}>{pool.name}</option>)}</V5NativeSelect>
-        </Field>
-          
-
-        {(proxyPools || []).length === 0 &&
-          <p className="text-xs text-dd-muted">
-            No active proxy pools available. Create one in Proxy Pools page first.
-          </p>
-          }
-
-        <p className="text-xs text-dd-muted">
-          Legacy manual proxy fields are still accepted by API for backward compatibility.
-        </p>
-
-        </>}
+        <Disclosure icon="tune" title="Routing options" className="border-y border-dd-border-subtle"
+          summary={`Priority ${formData.priority}${formData.proxyPoolId !== NONE_PROXY_POOL_VALUE ? " · Proxy assigned" : ""}`}>
+          <div className="grid min-w-0 gap-2 sm:grid-cols-2">
+            <Input label="Priority" type="number" value={formData.priority}
+              onChange={(e) => setFormData({ ...formData, priority: Number.parseInt(e.target.value) || 1 })} />
+            {!isOpenCodeServer && !isDevinAgentic && (
+              <Field label="Proxy Pool" hint={!proxyPools?.length ? "No active pools. Configure one in Proxy Pools." : undefined}>
+                <V5NativeSelect aria-label="Proxy Pool" value={formData.proxyPoolId} onChange={(event) => setFormData({ ...formData, proxyPoolId: event.target.value })}><option value={NONE_PROXY_POOL_VALUE}>None</option>{(proxyPools || []).map((pool) => <option key={pool.id} value={pool.id}>{pool.name}</option>)}</V5NativeSelect>
+              </Field>
+            )}
+          </div>
+        </Disclosure>
 
         {provider === "commandcode" ? (
           <div>
@@ -668,16 +631,22 @@ const [jamaiProjectId, setJamaiProjectId] = useState("");
             {cliImportError ? <p role="alert" className="text-xs text-dd-danger">{cliImportError}</p> : null}
           </div>
         ) : null}
-        <div className="flex gap-2">
-          <Button variant="primary" onClick={handleSubmit} className="w-full" loading={saving} disabled={saving || isCerebrium && (!formData.ollamaHostUrl.trim() || !formData.apiKey.trim()) || isOpenCodeServer && (!formData.ollamaHostUrl.trim() || !apiKeySatisfied()) || !hasConfigurableHost && (!formData.name || !apiKeySatisfied()) || isCompatible && !formData.defaultModel.trim() || isAzure && (!azureData.azureEndpoint.trim() || !validAzureDeployment(azureData) || !azureData.organization.trim()) || requiresAccountId && !accountIdData.accountId || requiresClientId && !clientId.trim()}>
+        <div className="flex flex-wrap items-center justify-end gap-2">
+          {!isDevinAgentic && (
+            <Button size="sm" className="me-auto" onClick={handleValidate} variant="secondary"
+              disabled={validating || saving || (!hasConfigurableHost && !apiKeySatisfied()) ||
+                (requiresAccountId && !accountIdData.accountId.trim()) || (requiresClientId && !clientId.trim()) ||
+                (isAzure && !validAzureDeployment(azureData))}>
+              {validating ? "Checking..." : "Check"}
+            </Button>
+          )}
+          <Button size="sm" onClick={onClose} variant="ghost" disabled={saving}>Cancel</Button>
+          <Button size="sm" variant="primary" onClick={handleSubmit} loading={saving} disabled={saving || validating || isCerebrium && (!formData.ollamaHostUrl.trim() || !formData.apiKey.trim()) || isOpenCodeServer && (!formData.ollamaHostUrl.trim() || !apiKeySatisfied()) || !hasConfigurableHost && (!formData.name.trim() || !apiKeySatisfied()) || isCompatible && !formData.defaultModel.trim() || isAzure && (!azureData.azureEndpoint.trim() || !validAzureDeployment(azureData) || !azureData.organization.trim()) || requiresAccountId && !accountIdData.accountId.trim() || requiresClientId && !clientId.trim()}>
             {saving ? "Saving..." : "Save"}
-          </Button>
-          <Button onClick={onClose} variant="ghost" className="w-full" disabled={saving}>
-            Cancel
           </Button>
         </div>
         </>}
-      </div>
+      </fieldset>
     </Modal>
     <WebLoginModal
       isOpen={isOpen && showWebLogin}

@@ -246,3 +246,63 @@ describe("timeline dashboard JSON flow", () => {
     expect(container.textContent).toContain("Timeline capture is off");
   });
 });
+
+it("does not show old results under new filters and can refresh without a route change", async () => {
+  await mount();
+  expect(container.textContent).toContain("gpt-5-a");
+  currentSearchParams = new URLSearchParams("view=table&provider=other");
+  routes["/api/timeline"] = () => raw("null");
+  await act(async () => root.render(React.createElement(TimelinePage)));
+  await flush();
+  expect(alertText()).toContain("missing traces");
+  expect(container.textContent).not.toContain("gpt-5-a");
+  routes["/api/timeline"] = () => json(pageBody([trace("a/b ?", "new-filter-result")]));
+  await act(async () => [...container.querySelectorAll("button")].find((node) => node.textContent.includes("Refresh")).click());
+  await flush();
+  expect(alertText()).toBe("");
+  expect(container.querySelector('a[href="/dashboard/timeline/a%2Fb%20%3F"]')).not.toBeNull();
+  expect(container.textContent).toContain("new-filter-result");
+  expect(replace).not.toHaveBeenCalled();
+});
+
+it("opens date-filtered links in the table and clears active filters without losing the view", async () => {
+  currentSearchParams = new URLSearchParams("startDate=2026-09-01&provider=codex&page=2");
+  await mount();
+  expect(timelineCalls()[0][0]).toContain("startDate=2026-09-01");
+  await act(async () => [...container.querySelectorAll("button")].find((node) => node.textContent.includes("Clear filters")).click());
+  expect(replace).toHaveBeenCalledWith("/dashboard/timeline?view=table");
+});
+
+it("keeps the table refresh available while the independent capture flag is pending", async () => {
+  let finish;
+  routes["/api/settings"] = () => new Promise((resolve) => { finish = resolve; });
+  await mount();
+  const refresh = [...container.querySelectorAll("button")].find((node) => node.textContent.includes("Refresh"));
+  expect(refresh.disabled).toBe(false);
+  expect(container.textContent).toContain("gpt-5-a");
+  await act(async () => finish(json({ enableProxyTimeline: true })));
+});
+
+it("reports the state of the current stream after a change of filter or pause", async () => {
+  const sources = [];
+  vi.stubGlobal("EventSource", class {
+    constructor() { sources.push(this); }
+    close = vi.fn();
+  });
+  await mount();
+  const toggle = () => container.querySelector('[aria-label="Live timeline updates"]');
+  await act(async () => toggle().click());
+  expect(container.textContent).toContain("Connecting to updates");
+  await act(async () => sources[0].onopen());
+  expect(container.textContent).toContain("Listening for updates");
+  currentSearchParams = new URLSearchParams("view=table&provider=fixture");
+  await act(async () => root.render(React.createElement(TimelinePage)));
+  expect(sources[0].close).toHaveBeenCalledOnce();
+  expect(sources[0].onopen).toBeNull();
+  expect(container.textContent).toContain("Connecting to updates");
+  await act(async () => sources[1].onerror());
+  expect(container.textContent).toContain("Reconnecting to updates");
+  await act(async () => toggle().click());
+  expect(sources[1].close).toHaveBeenCalledOnce();
+  expect(container.textContent).toContain("Live updates paused");
+});

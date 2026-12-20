@@ -327,7 +327,19 @@ describe("PassthroughModelsSection and CompatibleModelsSection row truncation", 
     expect(testButton.parentElement.classList.contains("shrink-0")).toBe(true);
     expect(removeButton.classList.contains("shrink-0")).toBe(true);
 
-    const row = removeButton.parentElement;
+    const actions = removeButton.parentElement;
+    expect(copyButton.parentElement).toBe(actions);
+    expect(testButton.parentElement).toBe(actions);
+    expect(actions.classList.contains("flex")).toBe(true);
+    for (const button of [copyButton, testButton, removeButton]) {
+      expect(button.classList.contains("size-dd-control-sm")).toBe(true);
+      expect(button.className).not.toMatch(/(?:^|\s)-m\w*-/);
+    }
+
+    const row = actions.parentElement;
+    expect(row.classList.contains("flex-wrap")).toBe(true);
+    expect(chipRow.parentElement.parentElement).toBe(row);
+    expect(chipRow.parentElement.classList.contains("basis-36")).toBe(true);
     const checkboxLabel = within(host).getByLabelText("Select openai/gpt-4o").closest("label");
     expect(checkboxLabel.classList.contains("shrink-0")).toBe(true);
     const leadingIcon = [...row.children].find((child) => child.tagName === "SPAN");
@@ -335,6 +347,7 @@ describe("PassthroughModelsSection and CompatibleModelsSection row truncation", 
   });
 
   it("applies min-w-0, truncate, title, and shrink-0 controls on CompatibleModelsSection rows", async () => {
+    const onCopy = vi.fn();
     await mount(
       React.createElement(CompatibleModelsSection, {
         providerStorageAlias: "openrouter",
@@ -342,7 +355,7 @@ describe("PassthroughModelsSection and CompatibleModelsSection row truncation", 
         modelAliases: {},
         customModels: [{ id: "openai/gpt-4o", providerAlias: "openrouter", type: "llm" }],
         copied: "",
-        onCopy: noop,
+        onCopy,
         onDeleteAlias: noop,
         onAddCustomModel: noop,
         onDeleteCustomModel: noop,
@@ -371,7 +384,10 @@ describe("PassthroughModelsSection and CompatibleModelsSection row truncation", 
     expect(editButton.classList.contains("shrink-0")).toBe(true);
     expect(removeButton.classList.contains("shrink-0")).toBe(true);
 
-    const row = removeButton.parentElement;
+    fireEvent.click(copyButton);
+    expect(onCopy).toHaveBeenCalledWith("openrouter/openai/gpt-4o", "model-openai/gpt-4o");
+
+    const row = removeButton.parentElement.parentElement;
     const checkboxLabel = within(host).getByLabelText("Select openai/gpt-4o").closest("label");
     expect(checkboxLabel.classList.contains("shrink-0")).toBe(true);
     const leadingIcon = [...row.children].find((child) => child.tagName === "SPAN");

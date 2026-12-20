@@ -1,4 +1,5 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import Select from "./Select.jsx";
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 
 const PRESETS = [
   { value: "1d", label: "1D" },
@@ -68,7 +69,7 @@ export function rangeLabel(value) {
  * remains free to continue through page controls.
  * `presets` may supply caller-owned period IDs without changing query semantics.
  */
-export default function RangeSelector({ value, onChange, presets = PRESETS, size = "md", className }) {
+export default function RangeSelector({ value, onChange, presets = PRESETS, size = "md", className, responsive = false, "aria-label": label = "Preset" }) {
   const rootRef = useRef(null);
   const customButtonRef = useRef(null);
   const fromInputRef = useRef(null);
@@ -81,11 +82,11 @@ export default function RangeSelector({ value, onChange, presets = PRESETS, size
   const error = rangeError(from, to);
   const canApply = Boolean(from && to && !error);
 
-  const restoreTriggerFocus = () => customButtonRef.current?.focus();
-  const closeCustom = () => {
+  const restoreTriggerFocus = useCallback(() => customButtonRef.current?.focus(), []);
+  const closeCustom = useCallback(() => {
     setOpen(false);
     restoreTriggerFocus();
-  };
+  }, [restoreTriggerFocus]);
 
   useLayoutEffect(() => {
     if (!open) return undefined;
@@ -110,7 +111,7 @@ export default function RangeSelector({ value, onChange, presets = PRESETS, size
       window.removeEventListener("resize", positionPopover);
       window.removeEventListener("scroll", positionPopover, true);
     };
-  }, [open]);
+  }, [open, error]);
 
   useEffect(() => {
     if (!open) return undefined;
@@ -133,7 +134,7 @@ export default function RangeSelector({ value, onChange, presets = PRESETS, size
       document.removeEventListener("pointerdown", handlePointerDown);
       document.removeEventListener("keydown", handleKeyDown);
     };
-  }, [open]);
+  }, [open, closeCustom, restoreTriggerFocus]);
 
   const choosePreset = (preset) => {
     setOpen(false);
@@ -141,8 +142,8 @@ export default function RangeSelector({ value, onChange, presets = PRESETS, size
   };
   const openCustom = () => {
     if (open) return closeCustom();
-    setFrom(value?.preset === "custom" ? value.from ?? "" : "");
-    setTo(value?.preset === "custom" ? value.to ?? "" : "");
+    setFrom(value?.from ?? "");
+    setTo(value?.to ?? "");
     setOpen(true);
   };
   const applyCustom = () => {
@@ -151,31 +152,45 @@ export default function RangeSelector({ value, onChange, presets = PRESETS, size
     closeCustom();
   };
 
-  const segmentSize = size === "sm" ? "min-h-11 min-w-11 px-2 text-xs" : "min-h-11 min-w-11 px-3 text-[13px]";
-  const customSize = size === "sm" ? "min-h-11 min-w-11 gap-1 px-2 text-xs" : "min-h-11 min-w-11 gap-1.5 px-3 text-[13px]";
-  const controlClassName = "inline-flex cursor-pointer items-center justify-center rounded-dd font-medium outline-none transition-colors focus-visible:shadow-dd-focus";
-
+  const segmentSize = size === "sm"
+    ? "min-h-dd-segment-sm min-w-dd-segment-sm px-2 text-xs"
+    : "min-h-dd-segment min-w-dd-segment px-3 text-[13px]";
+  const controlClassName = `shrink-0 cursor-pointer items-center justify-center rounded-[5px] font-medium whitespace-nowrap outline-none transition-colors focus-visible:shadow-dd-focus ${segmentSize}`;
+  const isCustom = value?.preset === "custom";
   return (
-    <div ref={rootRef} className={className ? `relative inline-flex max-w-full ${className}` : "relative inline-flex max-w-full"}>
-      <div role="group" aria-label="Date range" className="inline-flex max-w-full items-center gap-0.5 overflow-x-auto rounded-dd border border-dd-border bg-dd-surface-2 p-0.5">
+    <div ref={rootRef} className={`relative inline-flex min-w-0 max-w-full ${className ?? ""}`}>
+      <div role="group" aria-label="Date range" className={`inline-flex min-w-0 max-w-full items-center gap-0.5 overflow-x-auto rounded-dd border border-dd-border bg-dd-surface-2 p-0.5 ${responsive ? "max-xl:gap-1 max-xl:border-0 max-xl:bg-transparent max-xl:p-0" : ""}`}>
+        {responsive ? (
+          <Select fullWidth={false} className="w-[6.5rem] shrink-0 xl:hidden" size={size} aria-label={label}
+            options={presets} value={value?.preset} placeholder="Preset" onChange={choosePreset} />
+        ) : null}
         {presets.map((preset) => {
           const selected = value?.preset === preset.value;
-          return <button key={preset.value} type="button" aria-pressed={selected} onClick={() => choosePreset(preset.value)} className={`${controlClassName} ${segmentSize} ${selected ? "bg-dd-surface text-dd-text shadow-sm" : "text-dd-muted hover:text-dd-text"}`}>{preset.label}</button>;
+          return (
+            <button key={preset.value} type="button" aria-pressed={selected}
+              onClick={() => choosePreset(preset.value)}
+              className={`${controlClassName} ${responsive ? "hidden xl:inline-flex" : "inline-flex"} ${selected ? "bg-dd-surface text-dd-text shadow-sm" : "text-dd-muted hover:text-dd-text"}`}>
+              {preset.label}
+            </button>
+          );
         })}
-        <button ref={customButtonRef} type="button" aria-haspopup="dialog" aria-expanded={open} aria-pressed={value?.preset === "custom"} onClick={openCustom} className={`${controlClassName} ${customSize} ${value?.preset === "custom" ? "bg-dd-accent-soft text-dd-text" : "text-dd-muted hover:text-dd-text"}`}>
+        <button ref={customButtonRef} type="button" aria-haspopup="dialog" aria-expanded={open}
+          aria-pressed={isCustom} onClick={openCustom}
+          title={isCustom ? `${value.from} – ${value.to}` : "Choose dates"}
+          className={`inline-flex min-w-0 gap-1 ${controlClassName} ${responsive ? "max-xl:min-h-dd-control-sm max-xl:shrink" : ""} ${isCustom ? "bg-dd-accent-soft text-dd-text" : "text-dd-muted hover:text-dd-text"}`}>
           <span aria-hidden="true" className="material-symbols-outlined text-[18px] leading-none">date_range</span>
-          Custom
+          <span className="truncate">{isCustom ? rangeLabel(value) : "Custom"}</span>
         </button>
       </div>
-      {open ? <div ref={dialogRef} role="dialog" aria-label="Custom date range" aria-describedby={error ? errorId : undefined} style={popoverStyle ?? undefined} className="fixed z-50 w-80 max-w-[calc(100vw-2rem)] rounded-dd border border-dd-border bg-dd-surface p-3 shadow-dd-elevated">
+      {open ? <div ref={dialogRef} role="dialog" aria-label="Custom date range" aria-describedby={error ? errorId : undefined} style={popoverStyle ?? undefined} className="fixed z-50 max-h-[calc(100dvh-2rem)] w-80 max-w-[calc(100vw-2rem)] overflow-auto rounded-dd border border-dd-border bg-dd-surface p-3 shadow-dd-elevated">
         <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-          <label className="flex flex-col gap-1 text-xs font-medium text-dd-muted">From<input ref={fromInputRef} type="date" value={from} max={to || undefined} aria-invalid={Boolean(error)} aria-describedby={error ? errorId : undefined} onChange={(event) => setFrom(event.target.value)} className="min-h-11 min-w-0 rounded-dd border border-dd-border bg-dd-surface px-2 text-xs text-dd-text outline-none focus-visible:shadow-dd-focus" /></label>
-          <label className="flex flex-col gap-1 text-xs font-medium text-dd-muted">To<input type="date" value={to} min={from || undefined} aria-invalid={Boolean(error)} aria-describedby={error ? errorId : undefined} onChange={(event) => setTo(event.target.value)} className="min-h-11 min-w-0 rounded-dd border border-dd-border bg-dd-surface px-2 text-xs text-dd-text outline-none focus-visible:shadow-dd-focus" /></label>
+          <label className="flex flex-col gap-1 text-xs font-medium text-dd-muted">From<input ref={fromInputRef} type="date" value={from} max={to || undefined} aria-invalid={Boolean(error)} aria-describedby={error ? errorId : undefined} onChange={(event) => setFrom(event.target.value)} className="min-h-dd-control min-w-0 rounded-dd border border-dd-border bg-dd-surface px-2 text-xs text-dd-text outline-none focus-visible:shadow-dd-focus" /></label>
+          <label className="flex flex-col gap-1 text-xs font-medium text-dd-muted">To<input type="date" value={to} min={from || undefined} aria-invalid={Boolean(error)} aria-describedby={error ? errorId : undefined} onChange={(event) => setTo(event.target.value)} className="min-h-dd-control min-w-0 rounded-dd border border-dd-border bg-dd-surface px-2 text-xs text-dd-text outline-none focus-visible:shadow-dd-focus" /></label>
         </div>
         {error ? <p id={errorId} role="alert" className="mt-2 text-xs text-dd-danger">{error}</p> : null}
         <div className="mt-3 flex flex-wrap justify-end gap-2">
-          <button type="button" onClick={closeCustom} className="min-h-11 min-w-11 rounded-dd px-3 text-xs font-medium text-dd-muted outline-none hover:bg-dd-surface-2 hover:text-dd-text focus-visible:shadow-dd-focus">Cancel</button>
-          <button type="button" disabled={!canApply} onClick={applyCustom} className="min-h-11 min-w-11 rounded-dd bg-dd-accent px-3 text-xs font-medium text-dd-on-accent outline-none hover:bg-dd-accent-hover focus-visible:shadow-dd-focus disabled:cursor-not-allowed disabled:opacity-50">Apply</button>
+          <button type="button" onClick={closeCustom} className="min-h-dd-control-sm min-w-dd-control-sm rounded-dd px-3 text-xs font-medium text-dd-muted outline-none hover:bg-dd-surface-2 hover:text-dd-text focus-visible:shadow-dd-focus">Cancel</button>
+          <button type="button" disabled={!canApply} onClick={applyCustom} className="min-h-dd-control-sm min-w-dd-control-sm rounded-dd bg-dd-accent px-3 text-xs font-medium text-dd-on-accent outline-none hover:bg-dd-accent-hover focus-visible:shadow-dd-focus disabled:cursor-not-allowed disabled:opacity-50">Apply</button>
         </div>
       </div> : null}
     </div>

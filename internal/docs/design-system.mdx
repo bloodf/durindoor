@@ -41,11 +41,11 @@ A surface may hold a lower rung as an inset. Do not invert that order. `shadow-d
 
 A frame (`Card`, `Modal`, `Drawer`, an expanded `DataTable` row) is the only box for its contents. No card in a card. Structure inside a frame comes from spacing, type, and hairline dividers. Embed a table with `framed={false}`.
 
-Dashboard content gutters are `p-4 sm:p-6 xl:p-8` around a `max-w-7xl` column. Pages should not add a second outer gutter.
+Dashboard content uses `p-3.5 sm:p-5 xl:p-6` around a `max-w-7xl` column. The shell supplies the gutter and page title. Playground uses the whole available height.
 
 ## Controls
 
-Interactive controls share one height: 44px (`min-h-11`). `size="sm"` / `"md"` changes padding and font size, not height. Do not hand-roll `h-7` through `h-10` next to these controls. The rows-per-page `<select>` inside `Pagination` is the intentional exception.
+Touch-first devices and small windows use a minimum of 44px (`min-h-11`) for buttons and fields. At 48rem and above with a fine pointer, small, medium and large controls use 32, 36 and 40px. Choose `size="sm"` for toolbar and row actions and `size="md"` for forms. Use `min-h-dd-control-sm`, `min-h-dd-control` or `min-h-dd-control-lg` for custom controls to follow the same scale. The outer frame and padding of segmented controls count toward their height.
 
 Focus is `outline-none focus-visible:shadow-dd-focus`. The ring tracks the accent family. Inputs also use `focus:border-dd-accent`.
 
@@ -55,15 +55,17 @@ Inter is the UI font. Body text in primitives is 13px. `.dd-tnum` turns on tabul
 
 ## Authoring
 
-- One component per file under `src/shared/ui/components/`, PascalCase. `Card.jsx` is the exception that also exports `CardHeader`, `CardContent`, `CardFooter`.
+- Use PascalCase files under `src/shared/ui/components/`. Keep related parts together. `Card.jsx` exports its header, content and footer. `StatCard.jsx` also exports `StatGroup` to present six readings in one panel.
 - Most primitives `export default function`. `Badge`, `Card`, `Chip`, and `StatusDot` are named exports only. `ProviderLogo` exports both. Read the file before importing.
 - Story next door: `Toggle.stories.jsx`, CSF3 only. Titles under `Durin DS/<Group>/<Component>`. `tags: ["autodocs"]` is opt-in; copy a neighbor.
 - Tailwind v4 scans source text. Do not interpolate class names. Branch on tone or size with maps of full literal strings (`TONE_CLASSES`, `SIZES`), then join at render.
-- There are 27 primitives today. Import from the file, not from a barrel, except `src/shared/ui/shell`.
+- Import primitives from the component file. The shell also supports imports from `src/shared/ui/shell`.
 
-`/login` draws the Doors of Durin backdrop from `src/shared/ui/login/durinDoorBackdrop.js`. Palette comes from `--dd-bg`, `--dd-surface-2`, and `--dd-accent` at runtime. `startDurinDoorBackdrop` never throws; `prefers-reduced-motion: reduce` paints one static frame.
+Use `Disclosure` for optional instructions, long examples and secondary form fields. Its summary should show the current selection or override. Fields remain mounted when collapsed and the section opens on an invalid input. Keep warnings, unsaved changes, failures and primary actions visible. Use short tooltips on compact actions.
 
-`Modal` and `Drawer` currently lack focus trap, focus return, inert background, and nesting support. Do not adopt them on a new page until that lands.
+`/login` uses `src/shared/ui/v5/login/GateScene.jsx`. The narrow layout omits the WebGL scene. The renderer pauses in hidden tabs and has a static CSS fallback.
+
+`Modal` and `Drawer` use native dialogs. Keep menu portals inside the active dialog and supply its title and close behavior.
 
 ## Upstream-tracking UI
 

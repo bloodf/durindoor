@@ -1,7 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { getPxpipeStatusTone, getPxpipeStatusView, fetchPxpipeStatus } from "../../src/app/(dashboard)/dashboard/pxpipe/pxpipeStatus.js";
+import { getPxpipeStatusTone, getPxpipeStatusView, fetchPxpipeStatus, formatPxpipeUptime } from "../../src/app/(dashboard)/dashboard/pxpipe/pxpipeStatus.js";
 
 describe("PXPIPE status view", () => {
+  it("uses whole elapsed units without rounding into the next minute", () => {
+    expect([undefined, null, "60000", Infinity, -1, 0, 59_999, 60_000, 3_599_999, 3_660_000].map(formatPxpipeUptime))
+      .toEqual(["—", "—", "—", "—", "—", "0s", "59s", "1m", "59m", "1h01m"]);
+  });
+
   it("keeps an API failure distinct from a missing dependency", () => {
     expect(getPxpipeStatusView(
       { error: "Local only: CLI token required", loading: false },

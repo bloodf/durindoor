@@ -1,19 +1,18 @@
 "use client";
 
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import Modal from "@/shared/ui/components/Modal.jsx";
-import ComboPromptFields, { customPromptSaveFields } from "./ComboPromptFields";
+import { customPromptSaveFields } from "./ComboPromptFields";
+import ComboOptions, { invalidComboLimits } from "./ComboOptions";
 import Input from "@/shared/ui/components/Input.jsx";
 import Button from "@/shared/ui/components/Button.jsx";
 import IconButton from "@/shared/ui/components/IconButton.jsx";
-import Checkbox from "@/shared/ui/components/Checkbox.jsx";
 import ModelSelectModal from "./ModelSelectModal";
 import { get, post } from "@/shared/utils/api";
 import { readModelAliases } from "@/shared/utils/modelAliases";
 import "@/shared/ui/v5/combos/combos.css";
 
 const VALID_NAME_REGEX = /^[a-zA-Z0-9_.\-]+$/;
-const CAPABILITY_KEYS = ["vision", "pdf", "audioInput", "videoInput", "imageOutput", "audioOutput", "videoOutput", "search", "tools", "reasoning"];
 
 export const STALE_STEP_LABEL = "Not in live catalog";
 
@@ -46,8 +45,6 @@ function ModelItem({ index, model, isFirst, isLast, onEdit, onMoveUp, onMoveDown
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(model);
 
-  useEffect(() => setDraft(model), [model]);
-
   const commit = () => {
     const trimmed = draft.trim();
     if (trimmed && trimmed !== model) onEdit(trimmed);
@@ -57,6 +54,8 @@ function ModelItem({ index, model, isFirst, isLast, onEdit, onMoveUp, onMoveDown
   const handleKeyDown = (event) => {
     if (event.key === "Enter") commit();
     if (event.key === "Escape") {
+      event.preventDefault();
+      event.stopPropagation();
       setDraft(model);
       setEditing(false);
     }
@@ -84,7 +83,14 @@ function ModelItem({ index, model, isFirst, isLast, onEdit, onMoveUp, onMoveDown
 
 // Reusable Combo create/edit modal. forcePrefix auto-prepends to name.
 // Supports pointer reordering; move buttons retain keyboard access and the same save payload.
-export default function ComboFormModal({ isOpen, combo, onClose, onSave, activeProviders, kindFilter = null, forcePrefix = "", title }) {
+export default function ComboFormModal({ isOpen, combo, ...props }) {
+  // A new editing session owns its drafts. Re-fetching the catalog or
+  // recreating a prop object in the parent must not reset an in-progress edit.
+  if (!isOpen) return null;
+  return <ComboFormSession key={JSON.stringify([combo?.id ?? combo?.name, props.forcePrefix, props.kindFilter])} combo={combo} {...props} />;
+}
+
+function ComboFormSession({ combo, onClose, onSave, activeProviders, kindFilter = null, forcePrefix = "", title }) {
   const initialName = combo?.name
     ? (forcePrefix && combo.name.startsWith(forcePrefix) ? combo.name.slice(forcePrefix.length) : combo.name)
     : "";
@@ -100,31 +106,28 @@ export default function ComboFormModal({ isOpen, combo, onClose, onSave, activeP
   const [nameError, setNameError] = useState("");
   const [modelAliases, setModelAliases] = useState({});
   const [staleModels, setStaleModels] = useState([]);
-  const [prunedSteps, setPrunedSteps] = useState([]);
+  const [prunedSteps, setPrunedSteps] = useState(combo?.prunedSteps || []);
   const [restoring, setRestoring] = useState(false);
+  const [restoreError, setRestoreError] = useState("");
+  const [modelError, setModelError] = useState("");
+  const working = useRef(false);
+  const metadataVersion = useRef(0);
   const comboNameId = useId();
 
   useEffect(() => {
-    if (!isOpen) return;
-    const nextName = combo?.name ? (forcePrefix && combo.name.startsWith(forcePrefix) ? combo.name.slice(forcePrefix.length) : combo.name) : "";
-    setName(nextName);
-    setModels(combo?.models || []);
-    setCapabilities(combo?.capabilities || {});
-    setCustomPrompt(storedCustomPrompt ?? "");
-    setSaveError("");
-    setNameError("");
-    setStaleModels([]);
-    setPrunedSteps(combo?.prunedSteps || []);
+    let active = true;
+    const version = metadataVersion.current;
     if (combo?.id) {
       // Best-effort badges: HTTP errors reject on status alone, and every failed read stays silent.
       get(`/api/combos/${encodeURIComponent(combo.id)}/stale-steps`, { cache: "no-store", defaultHeaders: false, skipErrorBody: true }).then((data) => {
-        if (!data) return;
+        if (!active || version !== metadataVersion.current || !data) return;
         setStaleModels((data.staleSteps || []).map((step) => step.model));
         setPrunedSteps(data.prunedSteps || []);
       }).catch(() => {});
     }
-    readModelAliases({ skipErrorBody: true }).then(setModelAliases).catch(() => {});
-  }, [isOpen, combo, forcePrefix, storedCustomPrompt]);
+    readModelAliases({ skipErrorBody: true }).then((aliases) => { if (active) setModelAliases(aliases); }).catch(() => {});
+    return () => { active = false; };
+  }, [combo?.id]);
 
   const validateName = (value) => {
     if (!value.trim()) { setNameError("Name is required"); return false; }
@@ -139,10 +142,25 @@ export default function ComboFormModal({ isOpen, combo, onClose, onSave, activeP
     if (value) validateName(value); else setNameError("");
   };
   const handleAddModel = (model) => {
-    if (!models.includes(model.value)) setModels([...models, model.value]);
+    setModels((current) => current.includes(model.value) ? current : [...current, model.value]);
+    setModelError("");
   };
-  const handleDeselectModel = (model) => setModels(models.filter((item) => item !== model.value));
-  const handleRemoveModel = (index) => setModels(models.filter((_, itemIndex) => itemIndex !== index));
+  const handleDeselectModel = (model) => {
+    setModels((current) => current.filter((item) => item !== model.value));
+    setModelError("");
+  };
+  const handleRemoveModel = (index) => {
+    setModels((current) => current.filter((_, itemIndex) => itemIndex !== index));
+    setModelError("");
+  };
+  const handleEditModel = (index, value) => {
+    if (models.some((item, i) => item === value && i !== index)) {
+      setModelError("A combo cannot contain the same model twice");
+      return;
+    }
+    setModels((current) => current.map((item, i) => i === index ? value : item));
+    setModelError("");
+  };
   const handleMoveUp = (index) => {
     if (index === 0) return;
     const next = [...models]; [next[index - 1], next[index]] = [next[index], next[index - 1]]; setModels(next);
@@ -159,22 +177,34 @@ export default function ComboFormModal({ isOpen, combo, onClose, onSave, activeP
     setModels(next);
   };
   const handleRestore = async (model) => {
-    if (!combo?.id) return;
+    if (!combo?.id || working.current) return;
+    working.current = true;
+    setRestoreError("");
     setRestoring(true);
     try {
       // HTTP, network and unreadable-body failures all leave the lists untouched.
       const data = await post(`/api/combos/${encodeURIComponent(combo.id)}/restore`, model ? { models: [model] } : {});
-      if (data?.combo) {
-        setModels(data.combo.models || []);
-        setPrunedSteps(data.combo.prunedSteps || []);
-      }
+      if (!Array.isArray(data?.combo?.models) || !data.combo.models.includes(model)) throw new Error("Restore failed");
+      metadataVersion.current += 1;
+      // Restoring a single step must not discard unsaved edits or re-add
+      // members which were deliberately removed from this draft.
+      setModels((current) => {
+        if (current.includes(model)) return current;
+        const next = [...current];
+        next.splice(data.combo.models.indexOf(model), 0, model);
+        return next;
+      });
+      setPrunedSteps(data.combo.prunedSteps || []);
     } catch {
-      // The pruned list stays; the operator can retry.
+      setRestoreError("Could not restore this model. Try again.");
+    } finally {
+      setRestoring(false);
+      working.current = false;
     }
-    setRestoring(false);
   };
   const handleSave = async () => {
-    if (saving || !validateName(name)) return;
+    if (working.current || !validateName(name) || invalidComboLimits(capabilities)) return;
+    working.current = true;
     setSaveError("");
     setSaving(true);
     try {
@@ -183,6 +213,7 @@ export default function ComboFormModal({ isOpen, combo, onClose, onSave, activeP
     } catch {
       setSaveError("Failed to save combo. Try again.");
     } finally {
+      working.current = false;
       setSaving(false);
     }
   };
@@ -190,13 +221,15 @@ export default function ComboFormModal({ isOpen, combo, onClose, onSave, activeP
 
   return (
     <>
-      <Modal open={isOpen} onClose={onClose} title={title || (isEdit ? "Edit Combo" : "Create Combo")} size="md" surfaceClassName="v5-combo-form" footer={
+      <Modal open onClose={onClose} pending={saving || restoring} title={title || (isEdit ? "Edit Combo" : "Create Combo")} size="md" surfaceClassName="v5-combo-form" footer={
         <>
-          <Button onClick={onClose} variant="ghost" disabled={saving}>Cancel</Button>
-          <Button onClick={handleSave} variant="primary" loading={saving} disabled={!name.trim() || !!nameError}>{isEdit ? "Save" : "Create"}</Button>
+          {saveError && <p role="alert" className="me-auto text-xs text-dd-danger">{saveError}</p>}
+          {invalidComboLimits(capabilities) && <p role="alert" className="me-auto text-xs text-dd-danger">Check capability limits.</p>}
+          <Button onClick={onClose} variant="ghost" disabled={saving || restoring}>Cancel</Button>
+          <Button onClick={handleSave} variant="primary" loading={saving} disabled={!name.trim() || !!nameError || restoring || invalidComboLimits(capabilities)}>{isEdit ? "Save" : "Create"}</Button>
         </>
       }>
-        <div className="flex flex-col gap-5">
+        <fieldset disabled={saving || restoring} className="flex min-w-0 flex-col gap-3">
           {forcePrefix ? (
             <div className="flex flex-col gap-1.5">
               <label htmlFor={comboNameId} className="text-xs font-medium text-dd-muted">Combo name</label>
@@ -208,19 +241,36 @@ export default function ComboFormModal({ isOpen, combo, onClose, onSave, activeP
             </div>
           ) : <Input label="Combo name" value={name} onChange={handleNameChange} placeholder="my-combo" error={nameError} hint="Only letters, numbers, -, _ and . allowed." />}
 
-          {saveError ? <p role="alert" className="text-xs text-dd-danger">{saveError}</p> : null}
-          <ComboPromptFields value={customPrompt} onChange={setCustomPrompt} disabled={saving} />
-
-          <section aria-labelledby="combo-models-heading" className="flex flex-col gap-2">
-            <div className="flex items-center justify-between gap-3"><h3 id="combo-models-heading" className="text-sm font-semibold text-dd-text">Models</h3><span className="text-xs text-dd-muted dd-tnum">{models.length} selected</span></div>
-            {models.length === 0 ? <div className="rounded-dd-lg border border-dashed border-dd-border bg-dd-surface-2 px-4 py-6 text-center"><span aria-hidden="true" className="material-symbols-outlined text-[24px] leading-none text-dd-muted">layers</span><p className="mt-2 text-xs text-dd-muted">No models added yet</p></div> : <ol className="flex max-h-[350px] min-w-0 flex-col gap-1 overflow-y-auto">{models.map((model, index) => <ModelItem key={`${model}-${index}`} stale={staleModels.includes(model)} onDropModel={moveModel} index={index} model={model} isFirst={index === 0} isLast={index === models.length - 1} onEdit={(value) => setModels(models.map((item, itemIndex) => itemIndex === index ? value : item))} onMoveUp={() => handleMoveUp(index)} onMoveDown={() => handleMoveDown(index)} onRemove={() => handleRemoveModel(index)} />)}</ol>}
-            <Button variant="secondary" icon="add" onClick={() => setShowModelSelect(true)} className="w-full">Add model</Button>
+          <section aria-labelledby="combo-models-heading" className="flex min-w-0 flex-col gap-1">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 id="combo-models-heading" className="text-[13px] font-medium text-dd-text">Models <span className="text-xs text-dd-muted dd-tnum">({models.length})</span></h3>
+              <Button variant="secondary" size="sm" icon="add" onClick={() => setShowModelSelect(true)}>Add model</Button>
+            </div>
+            {models.length === 0 ? <p className="text-xs text-dd-muted">No models added yet</p> : (
+              <ol className="flex max-h-[38vh] min-w-0 flex-col gap-1 overflow-y-auto">
+                {models.map((model, index) => (
+                  <ModelItem
+                    key={`${model}-${index}`}
+                    stale={staleModels.includes(model)}
+                    onDropModel={moveModel}
+                    index={index}
+                    model={model}
+                    isFirst={index === 0}
+                    isLast={index === models.length - 1}
+                    onEdit={(value) => handleEditModel(index, value)}
+                    onMoveUp={() => handleMoveUp(index)}
+                    onMoveDown={() => handleMoveDown(index)}
+                    onRemove={() => handleRemoveModel(index)}
+                  />
+                ))}
+              </ol>
+            )}
+            {modelError && <p role="alert" className="text-xs text-dd-danger">{modelError}</p>}
           </section>
-
-          {isEdit ? <PrunedStepsList steps={prunedSteps} onRestore={handleRestore} busy={restoring} /> : null}
-
-          <fieldset className="v5-combo-ceiling"><legend className="px-1 text-sm font-semibold text-dd-text">Capability ceiling</legend><p className="mb-3 text-xs text-dd-muted">Optional. Disable derived features or lower derived limits; blank fields preserve member-derived capabilities.</p><div className="grid grid-cols-1 gap-2 sm:grid-cols-2">{CAPABILITY_KEYS.map((key) => <Checkbox key={key} checked={capabilities[key] === false} onChange={(checked) => setCapabilities((current) => { const next = { ...current }; if (checked) next[key] = false; else delete next[key]; return next; })} label={`Disable ${key}`} />)}</div><div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2"><Input label="Context window" type="number" min="1" value={capabilities.contextWindow ?? ""} onChange={(event) => setCapabilities((current) => ({ ...current, contextWindow: event.target.value === "" ? undefined : Number(event.target.value) }))} /><Input label="Max output" type="number" min="1" value={capabilities.maxOutput ?? ""} onChange={(event) => setCapabilities((current) => ({ ...current, maxOutput: event.target.value === "" ? undefined : Number(event.target.value) }))} /></div></fieldset>
-        </div>
+          {isEdit && <PrunedStepsList steps={prunedSteps} onRestore={handleRestore} busy={restoring} />}
+          {restoreError && <p role="status" className="text-xs text-dd-danger">{restoreError}</p>}
+          <ComboOptions prompt={customPrompt} setPrompt={setCustomPrompt} capabilities={capabilities} setCapabilities={setCapabilities} disabled={saving || restoring} />
+        </fieldset>
       </Modal>
       <ModelSelectModal isOpen={showModelSelect} onClose={() => setShowModelSelect(false)} onSelect={handleAddModel} onDeselect={handleDeselectModel} activeProviders={activeProviders} modelAliases={modelAliases} title="Add Model to Combo" kindFilter={kindFilter} addedModelValues={models} closeOnSelect={false} comboContext={{ id: combo?.id, names: [combo?.name, name.trim() && forcePrefix + name.trim()] }} />
     </>

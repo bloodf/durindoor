@@ -11,7 +11,7 @@ import { useRef } from "react";
  * segments stay quiet (`dd-muted` → `dd-text` on hover). No gold here —
  * `dd-accent` is reserved for primary actions, links and focus rings.
  *
- * The md size totals 36px tall (28px segment + 2×2px padding + 2×1px
+ * The md size totals 36px tall (30px segment + 2×2px padding + 2×1px
  * border), matching the md button height so both align in toolbars.
  *
  * Class names are complete literals in source: Tailwind v4 scans file text
@@ -19,8 +19,8 @@ import { useRef } from "react";
  */
 
 const SEGMENT_SIZE = {
-  md: "min-h-11 min-w-11 gap-1.5 px-3 text-[13px]",
-  sm: "min-h-11 min-w-11 gap-1 px-2.5 text-xs",
+  md: "min-h-dd-segment min-w-dd-segment gap-1.5 px-3 text-[13px]",
+  sm: "min-h-dd-segment-sm min-w-dd-segment-sm gap-1 px-2.5 text-xs",
 };
 
 const NAV_KEYS = ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Home", "End"];
@@ -31,6 +31,7 @@ export default function SegmentedControl({
   onChange,
   size = "md",
   disabled = false,
+  className = "",
   ...rest
 }) {
   const containerRef = useRef(null);
@@ -85,7 +86,7 @@ export default function SegmentedControl({
       role="radiogroup"
       aria-disabled={disabled || undefined}
       onKeyDown={handleKeyDown}
-      className="inline-flex items-center gap-0.5 rounded-dd border border-dd-border bg-dd-surface-2 p-0.5"
+      className={`inline-flex min-w-0 max-w-full items-center gap-0.5 overflow-x-auto rounded-dd border border-dd-border bg-dd-surface-2 p-0.5 ${className}`}
     >
       {options.map((option, index) => {
         const selected = option.value === value;
@@ -97,7 +98,7 @@ export default function SegmentedControl({
           (selected || (selectedIndex === -1 && index === firstEnabledIndex));
 
         const segmentClassName = [
-          "inline-flex items-center justify-center rounded-[6px] font-medium outline-none transition-colors focus-visible:shadow-dd-focus",
+          "inline-flex shrink-0 items-center justify-center whitespace-nowrap rounded-[5px] font-medium outline-none transition-colors focus-visible:shadow-dd-focus",
           SEGMENT_SIZE[size] ?? SEGMENT_SIZE.md,
           selected
             ? "bg-dd-surface text-dd-text shadow-sm"

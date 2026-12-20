@@ -3,6 +3,29 @@ import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from
 import { createPortal } from "react-dom";
 import { isBrowser } from "../../utils/typeChecks.js";
 
+/** Keep the full trigger width near the right edge. A scrolled trigger may
+ * have moved partly outside a narrow dialog since the list was opened. */
+function selectPosition(rect, viewportWidth, viewportHeight, placement) {
+  const marginX = viewportWidth > 16 ? 8 : 0;
+  const marginY = viewportHeight > 16 ? 8 : 0;
+  const width = Math.min(rect.width, viewportWidth - 2 * marginX);
+  const left = Math.max(marginX, Math.min(rect.left, viewportWidth - marginX - width));
+  const edge = viewportHeight - marginY;
+  const top = rect.bottom + 4;
+  const bottom = viewportHeight - rect.top + 4;
+  const above = edge - bottom;
+  const below = edge - top;
+  const openAbove = placement === "top" ? above >= 120 || above >= below : below < 120 && above > below;
+  const offset = Math.max(marginY, Math.min(openAbove ? bottom : top, edge - 44));
+  return {
+    left,
+    top: openAbove ? undefined : offset,
+    bottom: openAbove ? offset : undefined,
+    width,
+    maxHeight: Math.min(256, edge - offset),
+  };
+}
+
 /**
  * Durin DS — Select.
  *
@@ -52,17 +75,7 @@ export default function Select({
   const updatePosition = useCallback(() => {
     const rect = triggerRef.current?.getBoundingClientRect();
     if (!rect) return;
-    const viewportHeight = window.innerHeight;
-    const below = viewportHeight - rect.bottom - 8;
-    const above = rect.top - 8;
-    const openAbove = placement === "top" ? above >= 120 || above > below : below < 120 && above > below;
-    setPosition({
-      left: Math.max(8, rect.left),
-      top: openAbove ? undefined : rect.bottom + 4,
-      bottom: openAbove ? viewportHeight - rect.top + 4 : undefined,
-      width: Math.min(rect.width, window.innerWidth - Math.max(8, rect.left) - 8),
-      maxHeight: Math.max(44, Math.min(256, openAbove ? above : below)),
-    });
+    setPosition(selectPosition(rect, window.innerWidth, window.innerHeight, placement));
   }, [placement]);
 
   const close = (restoreFocus = false) => {
@@ -173,9 +186,9 @@ export default function Select({
   };
 
   const triggerClassName = [
-    "flex min-h-11 w-full items-center justify-between gap-2 border border-dd-border bg-dd-surface px-3 text-left text-dd-text rounded-dd outline-none transition-colors",
-    size === "sm" ? "text-xs" : "text-[13px]",
-    "hover:border-dd-border-subtle focus-visible:border-dd-accent focus-visible:shadow-dd-focus",
+    "flex w-full min-w-0 items-center justify-between gap-2 border border-dd-border bg-dd-surface px-3 text-left text-dd-text rounded-dd outline-none transition-colors",
+    size === "sm" ? "min-h-11 dd-control-sm text-xs" : "min-h-11 text-[13px]",
+    "hover:border-dd-subtle focus-visible:border-dd-accent focus-visible:shadow-dd-focus",
     "aria-invalid:border-dd-danger aria-invalid:hover:border-dd-danger",
     "disabled:cursor-not-allowed disabled:opacity-60",
   ].join(" ");
@@ -191,7 +204,7 @@ export default function Select({
       style={position}
     >
       {options.length === 0 ? (
-        <li className="flex min-h-11 items-center px-3 py-3 text-[13px] text-dd-subtle" role="option" aria-disabled="true">No options</li>
+        <li className="flex min-h-11 items-center px-3 py-3 text-[13px] text-dd-subtle" role="option" aria-disabled="true" aria-selected="false">No options</li>
       ) : options.map((option, index) => {
         const isSelected = option.value === value;
         const isActive = index === activeIndex;
@@ -206,7 +219,7 @@ export default function Select({
             onMouseDown={(event) => event.preventDefault()}
             onClick={() => choose(option)}
             className={[
-              "flex min-h-11 w-full items-center gap-2 px-3 py-2 text-left text-[13px] outline-none",
+              "flex min-h-dd-control-sm w-full items-center gap-2 px-3 py-1.5 text-left text-[13px] outline-none",
               option.disabled ? "cursor-not-allowed opacity-50" : "cursor-pointer hover:bg-dd-surface-2",
               isSelected ? "bg-dd-accent-soft text-dd-accent" : "text-dd-text",
               isActive ? "ring-2 ring-inset ring-dd-accent" : "",

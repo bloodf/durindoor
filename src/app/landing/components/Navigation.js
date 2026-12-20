@@ -1,44 +1,63 @@
 "use client";
 
-import { useState } from "react";
-import { useRouter } from "next/navigation";
-import Button from "@/shared/ui/components/Button.jsx";
+import { useRef, useState } from "react";
 import IconButton from "@/shared/ui/components/IconButton.jsx";
+import { Brand, DashboardLink, DOCS, LINK, REPO } from "./Brand";
+
+const LINKS = [
+  ["Setup", "#setup"],
+  ["How it works", "#how-it-works"],
+  ["Features", "#features"],
+  ["Docs", DOCS],
+  ["GitHub", REPO],
+];
 
 export default function Navigation() {
-  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const router = useRouter();
-  const closeMenu = () => setMobileMenuOpen(false);
+  const [open, setOpen] = useState(false);
+  const toggle = useRef(null);
+  const close = () => setOpen(false);
 
   return (
-    <nav className="fixed top-0 z-50 w-full border-b border-dd-border bg-dd-bg" aria-label="Main navigation">
-      <div className="mx-auto flex h-16 max-w-7xl items-center justify-between px-4 sm:px-6">
-        <button type="button" className="flex min-h-11 items-center gap-3 rounded-dd outline-none focus-visible:shadow-dd-focus" onClick={() => router.push("/")} aria-label="Navigate to home">
-          <span className="flex size-9 items-center justify-center rounded-dd bg-dd-accent text-dd-on-accent"><span className="material-symbols-outlined text-[20px]" aria-hidden="true">hub</span></span>
-          <span className="text-xl font-semibold tracking-tight text-dd-text">DurinDoor</span>
-        </button>
-        <div className="hidden items-center gap-7 md:flex">
-          <a className="inline-flex min-h-11 items-center rounded-dd px-2 text-[13px] font-medium text-dd-muted outline-none transition-colors hover:text-dd-text focus-visible:shadow-dd-focus" href="#features">Features</a>
-          <a className="inline-flex min-h-11 items-center rounded-dd px-2 text-[13px] font-medium text-dd-muted outline-none transition-colors hover:text-dd-text focus-visible:shadow-dd-focus" href="#how-it-works">How it works</a>
-          <a className="inline-flex min-h-11 items-center rounded-dd px-2 text-[13px] font-medium text-dd-muted outline-none transition-colors hover:text-dd-text focus-visible:shadow-dd-focus" href="https://github.com/bloodf/durindoor#readme" target="_blank" rel="noopener noreferrer">Docs</a>
-          <a className="inline-flex min-h-11 items-center gap-1 rounded-dd px-2 text-[13px] font-medium text-dd-muted outline-none transition-colors hover:text-dd-text focus-visible:shadow-dd-focus" href="https://github.com/bloodf/durindoor" target="_blank" rel="noopener noreferrer">GitHub <span className="material-symbols-outlined text-[16px]" aria-hidden="true">open_in_new</span></a>
+    <nav
+      aria-label="Main navigation"
+      className="sticky top-0 z-50 border-b border-dd-border bg-dd-bg"
+      onBlur={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget)) close();
+      }}
+      onKeyDown={(event) => {
+        if (open && event.key === "Escape") {
+          close();
+          toggle.current.focus();
+        }
+      }}
+    >
+      <div className="relative mx-auto flex max-w-6xl items-center justify-between gap-1 px-3 py-2 sm:px-6">
+        <a href="#top" onClick={close} className="flex min-h-11 items-center gap-2 rounded-dd text-lg font-semibold tracking-tight focus-visible:shadow-dd-focus" aria-label="DurinDoor home">
+          <Brand />
+          <span className="text-base md:text-lg">DurinDoor</span>
+        </a>
+        <div className="ms-auto flex items-center gap-1 md:order-last md:ms-0">
+          <div className="hidden md:flex">
+            <DashboardLink />
+          </div>
+          <IconButton
+            ref={toggle}
+            icon={open ? "close" : "menu"}
+            label={open ? "Close navigation menu" : "Open navigation menu"}
+            aria-expanded={open}
+            aria-controls="landing-links"
+            className="min-h-11 min-w-11 md:hidden"
+            onClick={() => setOpen(!open)}
+          />
         </div>
-        <div className="flex items-center gap-1">
-          <Button variant="primary" className="hidden sm:inline-flex" onClick={() => router.push("/dashboard")}>Get started</Button>
-          <IconButton icon={mobileMenuOpen ? "close" : "menu"} label={mobileMenuOpen ? "Close navigation menu" : "Open navigation menu"} className="md:hidden" onClick={() => setMobileMenuOpen((open) => !open)} />
+        <div id="landing-links" className={`${open ? "flex" : "hidden"} absolute inset-x-0 top-full max-h-[70dvh] flex-col overflow-y-auto border-b border-dd-border bg-dd-bg px-4 md:static md:flex md:flex-row md:gap-5 md:overflow-visible md:border-0 md:px-0`}>
+          {LINKS.map(([label, href]) => (
+            <a key={href} href={href} onClick={close} className={LINK}>
+              {label}
+            </a>
+          ))}
         </div>
       </div>
-      {mobileMenuOpen ? (
-        <div className="border-t border-dd-border bg-dd-surface px-4 py-4 md:hidden">
-          <div className="mx-auto flex max-w-7xl flex-col gap-2">
-            <a className="rounded-dd px-3 py-3 text-[13px] font-medium text-dd-text outline-none hover:bg-dd-surface-2 focus-visible:shadow-dd-focus" href="#features" onClick={closeMenu}>Features</a>
-            <a className="rounded-dd px-3 py-3 text-[13px] font-medium text-dd-text outline-none hover:bg-dd-surface-2 focus-visible:shadow-dd-focus" href="#how-it-works" onClick={closeMenu}>How it works</a>
-            <a className="rounded-dd px-3 py-3 text-[13px] font-medium text-dd-text outline-none hover:bg-dd-surface-2 focus-visible:shadow-dd-focus" href="https://github.com/bloodf/durindoor#readme" target="_blank" rel="noopener noreferrer">Docs</a>
-            <a className="rounded-dd px-3 py-3 text-[13px] font-medium text-dd-text outline-none hover:bg-dd-surface-2 focus-visible:shadow-dd-focus" href="https://github.com/bloodf/durindoor" target="_blank" rel="noopener noreferrer">GitHub</a>
-            <Button variant="primary" className="mt-2 w-full" onClick={() => router.push("/dashboard")}>Get started</Button>
-          </div>
-        </div>
-      ) : null}
     </nav>
   );
 }

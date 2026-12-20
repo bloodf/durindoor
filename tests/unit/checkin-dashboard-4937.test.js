@@ -70,14 +70,27 @@ it("loads inert settings using only dashboard GETs, labels controls, and filters
   expect(requests.map(row => [row.method, row.url])).toEqual([["GET", "/api/checkin"], ["GET", "/api/providers"]]);
   expect(calls("POST")).toEqual([]);
   expect(label("Enable check-in opt-in").checked).toBe(false);
-  expect(button("Probe saved accounts").disabled).toBe(true);
-  expect(button("Claim saved accounts").disabled).toBe(true);
+  expect(queryByRole(document.body, "button", { name: "Probe saved accounts" })).toBeNull();
+  expect(queryByRole(document.body, "button", { name: "Claim saved accounts" })).toBeNull();
+  expect(button("Reload saved settings").title).toBe("Reload saved settings");
   for (const name of ["Qoder personal (qoder)", "CodeBuddy CN (codebuddy-cn)", "CodeBuddy international (codebuddy-intl)", "Qoder CN (qoder-cn)", "MiniMax CN (minimax-code)"]) expect(label(name)).toBeTruthy();
   for (const name of ["MiniMax global (minimax-code)", "MiniMax session off (minimax-code)", "MiniMax API key (minimax)", "Inactive Qoder (qoder)", "OpenAI (openai)"]) expect(queryByLabelText(document.body, name)).toBeNull();
   await selectProvider("qoder-cn");
   expect(label("Qoder CN (qoder-cn)")).toBeTruthy();
   expect(queryByLabelText(document.body, "Qoder personal (qoder)")).toBeNull();
   expect(calls("POST")).toEqual([]);
+});
+
+it("shows only relevant controls and clears a vanished provider filter on reload", async () => {
+  await mount();
+  expect(queryByLabelText(document.body, "IANA timezone")).toBeNull();
+  expect(host.querySelector("details").open).toBe(false);
+  await selectProvider("qoder-cn");
+  connections = [connections[0]];
+  await click(button("Reload saved settings"));
+  expect(queryByLabelText(document.body, "Filter accounts by provider")).toBeNull();
+  expect(label("Qoder personal (qoder)").checked).toBe(false);
+  expect(requests.every(row => row.method === "GET")).toBe(true);
 });
 
 it("requires a selection, saves the exact config, reloads, and never acts on a toggle or save", async () => {
@@ -99,11 +112,17 @@ it("requires a selection, saves the exact config, reloads, and never acts on a t
   await click(button("Probe saved accounts"));
   expect(calls("POST")).toEqual([]);
   await click(button("Reload saved settings"));
+  expect(label("CodeBuddy CN (codebuddy-cn)").checked).toBe(true);
+  expect(button("Probe saved accounts").disabled).toBe(true);
+  expect(button("Claim saved accounts").disabled).toBe(true);
+  await click(button("Discard changes"));
   expect(label("CodeBuddy CN (codebuddy-cn)").checked).toBe(false);
   expect(label("Qoder personal (qoder)").checked).toBe(true);
+  expect(calls("PATCH")).toHaveLength(1);
+  expect(calls("POST")).toEqual([]);
   await click(label("Enable check-in opt-in")); await save();
   expect(calls("PATCH")[1].body).toEqual({ enabled: false, selections: [{ provider: "qoder", accountId: "qoder-one" }] });
-  expect(button("Probe saved accounts").disabled).toBe(true);
+  expect(queryByRole(document.body, "button", { name: "Probe saved accounts" })).toBeNull();
 });
 
 it("validates MiniMax CN timezone inline, focuses it, and omits an empty optional timezone", async () => {
@@ -179,7 +198,7 @@ it.each([401, 503, "network", "malformed"])("handles load failure %s without an 
   failures["GET /api/checkin"] = status; await mount();
   expect(getByRole(document.body, "alert")).toBeTruthy();
   expect(button("Save settings").disabled).toBe(true);
-  expect(button("Probe saved accounts").disabled).toBe(true);
+  expect(queryByRole(document.body, "button", { name: "Probe saved accounts" })).toBeNull();
   expect(document.body.textContent).not.toContain("private server detail");
   expect(document.body.textContent).not.toContain("Lifecycle: stopped.");
   delete failures["GET /api/checkin"]; await click(button("Reload saved settings"));
@@ -192,9 +211,20 @@ it.each([400, 401, 503, "network", "malformed"])("retains draft and requires rel
   failures["PATCH /api/checkin"] = status; await save();
   expect(getByRole(document.body, "alert")).toBeTruthy();
   expect(label("Qoder personal (qoder)").checked).toBe(true);
-  expect(button("Probe saved accounts").disabled).toBe(true);
+  expect(queryByRole(document.body, "button", { name: "Probe saved accounts" })).toBeNull();
   expect(document.body.textContent).not.toContain("Settings saved and reloaded");
   expect(document.body.textContent).not.toContain("private server detail");
+  expect(calls("POST")).toEqual([]);
+  expect(button("Discard changes").disabled).toBe(true);
+  delete failures["PATCH /api/checkin"];
+  await click(button("Reload saved settings"));
+  expect(label("Qoder personal (qoder)").checked).toBe(true);
+  expect(label("Enable check-in opt-in").checked).toBe(true);
+  expect(document.body.textContent).toContain("Your unsaved changes are still here");
+  await click(button("Discard changes"));
+  expect(label("Qoder personal (qoder)").checked).toBe(false);
+  expect(label("Enable check-in opt-in").checked).toBe(false);
+  expect(calls("PATCH")).toHaveLength(1);
   expect(calls("POST")).toEqual([]);
 });
 
@@ -202,8 +232,91 @@ it("does not report a save as confirmed when its reload fails", async () => {
   await mount(); failures["GET /api/checkin"] = 503; await save();
   expect(calls("PATCH")).toHaveLength(1);
   expect(document.body.textContent).not.toContain("Settings saved and reloaded");
-  expect(button("Probe saved accounts").disabled).toBe(true);
+  expect(queryByRole(document.body, "button", { name: "Probe saved accounts" })).toBeNull();
   expect(getByRole(document.body, "alert").textContent).toContain("Check-in unavailable");
+});
+
+it("keeps the submitted timezone when another editor changes settings before confirmation", async () => {
+  config = { ...enabled(), timezoneId: "UTC" };
+  await mount();
+  await change("IANA timezone", "Europe/Lisbon");
+  deferred = { key: "GET /api/checkin" };
+  await save();
+  expect(calls("PATCH")[0].body.timezoneId).toBe("Europe/Lisbon");
+  config = { ...enabled(), timezoneId: "Asia/Tokyo" };
+  await act(async () => deferred.resolve(response({ config, lifecycle: "stopped" })));
+  expect(label("IANA timezone").value).toBe("Europe/Lisbon");
+  expect(getByRole(document.body, "alert").textContent).toContain("Your draft");
+  expect(document.body.textContent).not.toContain("Settings saved and reloaded");
+  expect(button("Probe saved accounts").disabled).toBe(true);
+  expect(button("Claim saved accounts").disabled).toBe(true);
+  await click(button("Discard changes"));
+  expect(label("IANA timezone").value).toBe("Asia/Tokyo");
+  expect(queryByRole(document.body, "alert")).toBeNull();
+  expect(button("Probe saved accounts").disabled).toBe(false);
+  expect(calls("PATCH")).toHaveLength(1);
+  expect(calls("POST")).toEqual([]);
+});
+
+it.each(["PATCH", "GET"])("ignores a late save %s after a remounted route confirms its own write", async method => {
+  config = { ...enabled(), timezoneId: "UTC" };
+  await mount();
+  await change("IANA timezone", "Europe/Paris");
+  deferred = { key: `${method} /api/checkin` };
+  await save();
+  const stale = deferred.resolve;
+  const first = calls("PATCH")[0].body;
+  const signal = requests.filter(row => row.url === "/api/checkin").at(-1).options.signal;
+  expect(button("Save settings").disabled).toBe(true);
+  await act(async () => root.unmount());
+  expect(signal.aborted).toBe(true);
+
+  deferred = null;
+  root = createRoot(host);
+  await mount();
+  await change("IANA timezone", "Asia/Seoul");
+  await save();
+  expect(calls("PATCH").map(row => row.body.timezoneId)).toEqual(["Europe/Paris", "Asia/Seoul"]);
+  expect(document.body.textContent).toContain("Settings saved and reloaded");
+  const confirmedCount = requests.length;
+
+  // The transport delivers the old response despite abort, after the second save.
+  await act(async () => stale(response({ config: first, lifecycle: "stopped" })));
+  expect(label("IANA timezone").value).toBe("Asia/Seoul");
+  expect(document.body.textContent).toContain("Settings saved and reloaded");
+  expect(queryByRole(document.body, "alert")).toBeNull();
+  expect(button("Claim saved accounts").disabled).toBe(false);
+  expect(calls("POST")).toEqual([]);
+  expect(requests.slice(confirmedCount).map(row => `${row.method} ${row.url}`)).toEqual([]);
+});
+
+it("rejects a valid acknowledgement for a different selection and never replays the save", async () => {
+  await mount();
+  await click(label("Qoder personal (qoder)"));
+  deferred = { key: "PATCH /api/checkin" };
+  await save();
+  await act(async () => deferred.resolve(response({ config: disabled() })));
+  expect(getByRole(document.body, "alert").textContent).toContain("Could not confirm");
+  expect(label("Qoder personal (qoder)").checked).toBe(true);
+  expect(button("Save settings").disabled).toBe(true);
+  expect(calls("PATCH")).toHaveLength(1);
+  expect(calls("POST")).toEqual([]);
+});
+
+it("reconciles an accepted write with a later reload without a second write", async () => {
+  await mount();
+  await click(label("Qoder personal (qoder)"));
+  await click(label("Enable check-in opt-in"));
+  failures["GET /api/checkin"] = 503;
+  await save();
+  expect(button("Save settings").disabled).toBe(true);
+  delete failures["GET /api/checkin"];
+  config = { selections: [{ accountId: "qoder-one", provider: "qoder" }], enabled: true };
+  await click(button("Reload saved settings"));
+  expect(button("Probe saved accounts").disabled).toBe(false);
+  expect(queryByRole(document.body, "button", { name: "Discard changes" })).toBeNull();
+  expect(calls("PATCH")).toHaveLength(1);
+  expect(calls("POST")).toEqual([]);
 });
 
 it.each([401, 409, 503, "network", "malformed"])("handles action failure %s without claiming success or replaying", async status => {
@@ -253,7 +366,7 @@ it("keeps initial loading inert and rejects an incomplete account response", asy
   deferred = { key: "GET /api/checkin" }; await mount();
   expect(document.body.textContent).toContain("Loading…");
   expect(button("Save settings").disabled).toBe(true);
-  expect(button("Probe saved accounts").disabled).toBe(true);
+  expect(queryByRole(document.body, "button", { name: "Probe saved accounts" })).toBeNull();
   await act(async () => deferred.resolve(response({ config: disabled(), lifecycle: "stopped" })));
   deferred = null;
   failures["GET /api/providers"] = "malformed";
@@ -314,7 +427,7 @@ it("exercises the default-off demo through the actual UI with no upstream calls"
     await mount();
     expect(label("Enable check-in opt-in").checked).toBe(false);
     expect(calls("POST")).toEqual([]);
-    expect(button("Probe saved accounts").disabled).toBe(true);
+    expect(queryByRole(document.body, "button", { name: "Probe saved accounts" })).toBeNull();
     await click(label("Demo check-in account (qoder)"));
     await click(label("Enable check-in opt-in"));
     await save();

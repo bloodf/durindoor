@@ -122,6 +122,27 @@ describe("ComboFormModal stale-steps read", () => {
 describe("ComboFormModal restore", () => {
   beforeEach(() => { staleReplies.push(reply(STALE)); });
 
+  it("inserts a restored model without re-adding one removed from the draft", async () => {
+    restoreReplies.push(reply(RESTORED));
+    await mount();
+    await act(async () => ui().getByRole("button", { name: "Remove openai/a" }).click());
+    await click("openai/gone");
+    expect(models()).toEqual(["openai/b", "openai/gone"]);
+  });
+
+  it("ignores a stale-steps read that finishes after a successful restore", async () => {
+    const pending = deferred();
+    staleReplies[0] = pending.promise;
+    restoreReplies.push(reply({ combo: { models: ["openai/stored", ...COMBO.models], prunedSteps: [] } }));
+    await mount();
+    await click("openai/stored");
+    await act(async () => pending.resolve(reply(STALE)));
+    await settle();
+    expect(models()).toEqual(["openai/stored", ...COMBO.models]);
+    expect(pruned()).toEqual([]);
+    expect(badges()).toEqual([]);
+  });
+
   it("posts the named model as JSON, stays busy until the reply, then applies the combo", async () => {
     const pending = deferred();
     restoreReplies.push(pending.promise);

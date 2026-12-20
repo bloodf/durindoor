@@ -5,6 +5,7 @@ import { requestSettings } from "@/store/settingsStore";
 import { useState } from "react";
 import Button from "@/shared/ui/components/Button.jsx";
 import { Card, CardContent, CardFooter, CardHeader } from "@/shared/ui/components/Card.jsx";
+import ConfirmDialog from "@/shared/ui/components/ConfirmDialog.jsx";
 import Field from "@/shared/ui/components/Field.jsx";
 import Input from "@/shared/ui/components/Input.jsx";
 import Select from "@/shared/ui/components/Select.jsx";
@@ -23,9 +24,15 @@ export default function SystemSettingsSection({
   const [toolSourcesSaving, setToolSourcesSaving] = useState(false);
   const [toolSourcesError, setToolSourcesError] = useState("");
   const [observabilityError, setObservabilityError] = useState("");
+  const [observabilitySaving, setObservabilitySaving] = useState(false);
+  const [timelineSaving, setTimelineSaving] = useState(false);
+  const [timelineError, setTimelineError] = useState("");
+  const [retentionSaving, setRetentionSaving] = useState(false);
+  const [retentionError, setRetentionError] = useState("");
+  const [cleanupDays, setCleanupDays] = useState(null);
   const [retentionRunning, setRetentionRunning] = useState(false);
   const [retentionCustomMode, setRetentionCustomMode] = useState(false);
-  const [retentionCustomInput, setRetentionCustomInput] = useState("");
+  const [retentionCustomInput, setRetentionCustomInput] = useState(null);
 
   const updateLogToolSources = async (enabled) => {
     setToolSourcesSaving(true);
@@ -47,6 +54,7 @@ export default function SystemSettingsSection({
   };
 
   const updateObservabilityEnabled = async (enabled) => {
+    setObservabilitySaving(true);
     setObservabilityError("");
     try {
       const res = await requestSettings({
@@ -62,72 +70,77 @@ export default function SystemSettingsSection({
       }
     } catch (err) {
       setObservabilityError("Failed to update observability");
-      console.error("Failed to update enableObservability:", err);
+    } finally {
+      setObservabilitySaving(false);
     }
   };
 
-  const updateProxyTimelineEnabled = async (enabled) => {
-    try {
-      const res = await requestSettings({
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ enableProxyTimeline: enabled }),
-      });
-      if (res.ok) setSettings((prev) => ({ ...prev, enableProxyTimeline: enabled }));
-    } catch (err) {
-      console.error("Failed to update enableProxyTimeline:", err);
-    }
-  };
-
-  const updateDataRetention = async (patch) => {
+  const updateTimeline = async (patch) => {
+    setTimelineSaving(true);
+    setTimelineError("");
     try {
       const res = await requestSettings({
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(patch),
       });
-      if (res.ok) setSettings((prev) => ({ ...prev, ...patch }));
-      else setRetentionStatus("Could not save the retention setting.");
-    } catch (err) {
-      console.error("Failed to update data retention settings:", err);
-      setRetentionStatus("Could not save the retention setting.");
+      if (!res.ok) throw new Error();
+      setSettings((prev) => ({ ...prev, ...patch }));
+    } catch {
+      setTimelineError("Could not save the timeline setting. Try again.");
+    } finally {
+      setTimelineSaving(false);
     }
   };
 
-  const commitCustomRetentionDays = () => {
-    const days = Number.parseInt(retentionCustomInput, 10);
-    if (!Number.isInteger(days) || days < 1 || days > 3650) {
-      setRetentionStatus("Enter a whole number of days between 1 and 3650.");
+  const updateDataRetention = async (patch) => {
+    setRetentionError("");
+    setRetentionSaving(true);
+    try {
+      const res = await requestSettings({
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(patch),
+      });
+      if (!res.ok) throw new Error();
+      if (patch.dataRetentionDays != null) setRetentionCustomInput(null);
+      setSettings((prev) => ({ ...prev, ...patch }));
+    } catch {
+      setRetentionError("Could not save the retention setting. Try again.");
+    } finally {
+      setRetentionSaving(false);
+    }
+  };
+
+  // Never truncate a fractional day or clean against a window that is still saving.
+  const commitCustomRetentionDays = (event) => {
+    const value = event.currentTarget.value;
+    const days = Number(value);
+    if (!/^\d+$/.test(value) || !Number.isInteger(days) || days < 1 || days > 3650) {
+      setRetentionError("Enter a whole number of days between 1 and 3650.");
+      return;
+    }
+    if (days === dataRetentionDays) {
+      setRetentionCustomInput(null);
+      setRetentionError("");
       return;
     }
     void updateDataRetention({ dataRetentionDays: days });
   };
 
   const runRetentionNow = async () => {
+    if (!cleanupDays || retentionRunning) return;
     setRetentionRunning(true);
     setRetentionStatus("Cleaning old data…");
     try {
-      const data = await api.post("/api/data-retention", {});
+      // POST exactly the window shown in the confirmation, even if another tab has changed it.
+      const data = await api.post("/api/data-retention", { days: cleanupDays });
       setRetentionStatus(describeRetentionRun(data));
     } catch (err) {
-      console.error("Failed to run data retention:", err);
       setRetentionStatus(err?.body?.error || "Cleanup failed.");
     } finally {
       setRetentionRunning(false);
-    }
-  };
-
-  const updateProxyTimelineRetention = async (value) => {
-    const days = Number(value);
-    try {
-      const res = await requestSettings({
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ proxyTimelineRetentionDays: days }),
-      });
-      if (res.ok) setSettings((prev) => ({ ...prev, proxyTimelineRetentionDays: days }));
-    } catch (err) {
-      console.error("Failed to update proxyTimelineRetentionDays:", err);
+      setCleanupDays(null);
     }
   };
 
@@ -144,6 +157,9 @@ export default function SystemSettingsSection({
     ? "custom"
     : dataRetentionDays;
 
+  const retentionLocked = loading || retentionSaving || retentionRunning;
+  const retentionDraft = retentionPreset === "custom" && retentionCustomInput != null && retentionCustomInput !== String(dataRetentionDays);
+
   const handleLogout = async () => {
     try {
       await api.post("/api/auth/logout");
@@ -154,41 +170,93 @@ export default function SystemSettingsSection({
   };
 
   return (
-      <section role="tabpanel" aria-label="System and data settings" hidden={activeTab !== "system"} className="flex flex-col gap-5">
-      <Card padding={false}><CardHeader icon="storage" title="Data & Backups" subtitle="Local database, transfer, and backups" /><CardContent className="flex flex-col gap-5">
-        <div className="flex flex-col gap-3 border-b border-dd-border-subtle pb-5 sm:flex-row sm:items-center sm:justify-between"><div><p className="text-[13px] font-medium text-dd-text">Database location</p><p className="break-all font-mono text-xs text-dd-muted">~/.9router/db/data.sqlite (DurinDoor data directory)</p></div><div className="flex flex-wrap gap-2"><Button variant="secondary" icon="download" onClick={() => setDbAuth({ open: true, mode: "export", password: "" })} loading={dbLoading}>Download Backup</Button><Button variant="secondary" icon="upload" onClick={() => importFileRef.current?.click()} disabled={dbLoading}>Import Backup</Button><input ref={importFileRef} tabIndex={-1} aria-label="Import database backup" type="file" accept="application/json,.json" className="sr-only" onChange={handleImportDatabase} /></div></div>
-        {dbStatus.message ? <p role="status" className={`text-xs ${statusClass(dbStatus)}`}>{dbStatus.message}</p> : null}<SelectiveTransferPanel />
-      </CardContent></Card>
-
-      <Card padding={false}><CardHeader icon="monitoring" title="Observability" subtitle="Local request diagnostics and retention" /><CardContent className="flex flex-col gap-5"><Toggle label="Enable Observability" description="Record request details for inspection in logs view." checked={observabilityEnabled} onChange={updateObservabilityEnabled} disabled={loading} />{observabilityError ? <p role="alert" className="text-xs text-dd-danger">{observabilityError}</p> : null}<Toggle label="Log tool sources" description="Log tool names and source counts for authenticated requests when LOG_LEVEL=DEBUG. Tool names may disclose identifiers." checked={settings.logToolSources === true} onChange={updateLogToolSources} disabled={loading || toolSourcesSaving} />{toolSourcesError ? <p role="alert" className="text-xs text-dd-danger">{toolSourcesError}</p> : null}<Toggle label="Proxy timeline" description="Capture redacted hops in a sidecar database. Secrets stay redacted." checked={proxyTimelineEnabled} onChange={updateProxyTimelineEnabled} disabled={loading} /><Field label="Timeline retention" hint="Days to keep sidecar traces."><Select aria-label="Timeline retention" options={[{value:1,label:"1 day"},{value:3,label:"3 days"},{value:7,label:"7 days"}]} value={proxyTimelineRetentionDays} disabled={loading || !proxyTimelineEnabled} onChange={updateProxyTimelineRetention} /></Field>
-        <div className="flex flex-col gap-4 border-t border-dd-border-subtle pt-5">
-          <Toggle label="Auto-clean old data" description="Every hour, delete usage history, request details, timeline traces and quota snapshots older than the window below." checked={dataRetentionEnabled} onChange={(value) => updateDataRetention({ dataRetentionEnabled: value === true })} disabled={loading} />
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-start">
-            <Field label="Keep data for" hint="Older records are removed automatically while auto-clean is on.">
-              <Select
-                aria-label="Data retention window"
-                options={[...DATA_RETENTION_PRESETS.map((days) => ({ value: days, label: `${days} days` })), { value: "custom", label: "Custom" }]}
-                value={retentionPreset}
-                disabled={loading}
-                onChange={(value) => {
-                  if (value === "custom") { setRetentionCustomMode(true); setRetentionCustomInput(String(dataRetentionDays)); return; }
-                  setRetentionCustomMode(false);
-                  void updateDataRetention({ dataRetentionDays: Number(value) });
-                }}
-              />
-            </Field>
-            {retentionPreset === "custom" ? (
-              <Field label="Days" hint="1 to 3650.">
-                <Input type="number" min="1" max="3650" inputMode="numeric" aria-label="Custom retention days" className="w-28" value={retentionCustomInput} onChange={(event) => setRetentionCustomInput(event.target.value)} onBlur={commitCustomRetentionDays} onKeyDown={(event) => { if (event.key === "Enter") commitCustomRetentionDays(); }} />
-              </Field>
-            ) : null}
-            <Button variant="secondary" icon="cleaning_services" className="sm:mt-6" onClick={runRetentionNow} disabled={loading || retentionRunning}>{retentionRunning ? "Cleaning…" : "Clean now"}</Button>
+    <section role="tabpanel" aria-label="System and data settings" hidden={activeTab !== "system"} className="flex flex-col gap-4">
+      <Card padding={false}>
+        <CardHeader icon="storage" title="Data & backups" />
+        <CardContent className="space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <p className="text-[13px] font-medium text-dd-text">Full database backup</p>
+            <div className="flex flex-wrap gap-2">
+              <Button size="sm" icon="download" onClick={() => setDbAuth({ open: true, mode: "export", password: "" })} loading={dbLoading}>Download Backup</Button>
+              <Button size="sm" icon="upload" onClick={() => importFileRef.current?.click()} disabled={dbLoading}>Import Backup</Button>
+              <input ref={importFileRef} tabIndex={-1} aria-label="Import database backup" type="file" accept="application/json,.json" className="sr-only" onChange={handleImportDatabase} />
+            </div>
           </div>
-          {retentionStatus ? <p role="status" className="text-xs text-dd-muted">{retentionStatus}</p> : null}
-        </div>
-      </CardContent></Card>
+          {dbStatus.message ? <p role="status" className={`text-xs ${statusClass(dbStatus)}`}>{dbStatus.message}</p> : null}
+          <SelectiveTransferPanel />
+        </CardContent>
+      </Card>
 
-      <Card padding={false}><CardFooter className="flex-col items-stretch sm:flex-row"><div className="flex flex-wrap gap-2"><Button variant="danger" icon="power_settings_new" onClick={() => setShutdownOpen(true)}>Shutdown</Button><Button variant="secondary" icon="logout" onClick={handleLogout}>Logout</Button></div><div className="sm:ml-auto sm:text-right"><p className="dd-tnum text-xs font-medium text-dd-text">{APP_CONFIG.name} v{APP_CONFIG.version}</p><p className="text-xs text-dd-muted">{isRemoteHost ? "Remote Mode" : "Local Mode - All data stored on your machine"}</p></div></CardFooter></Card>
-      </section>
+      <Card padding={false}>
+        <CardHeader icon="monitoring" title="Observability" />
+        <CardContent className="space-y-3">
+          <Toggle label="Enable Observability" description="Record request details for inspection in logs."
+            checked={observabilityEnabled} onChange={updateObservabilityEnabled} disabled={loading || observabilitySaving} />
+          {observabilityError ? <p role="alert" className="text-xs text-dd-danger">{observabilityError}</p> : null}
+          <Toggle label="Log tool sources" description="Log tool names and source counts for authenticated requests when LOG_LEVEL=DEBUG. Tool names may disclose identifiers."
+            checked={settings.logToolSources === true} onChange={updateLogToolSources} disabled={loading || toolSourcesSaving} />
+          {toolSourcesError ? <p role="alert" className="text-xs text-dd-danger">{toolSourcesError}</p> : null}
+          <Toggle label="Proxy timeline" description="Capture redacted hops in a sidecar database."
+            checked={proxyTimelineEnabled} onChange={(enabled) => updateTimeline({ enableProxyTimeline: enabled })} disabled={loading || timelineSaving} />
+          {proxyTimelineEnabled ? (
+            <div className="max-w-xs">
+              <Field label="Timeline retention" hint="Days to keep sidecar traces.">
+                <Select aria-label="Timeline retention" options={[{ value: 1, label: "1 day" }, { value: 3, label: "3 days" }, { value: 7, label: "7 days" }]}
+                  value={proxyTimelineRetentionDays} disabled={loading || timelineSaving} onChange={(days) => updateTimeline({ proxyTimelineRetentionDays: Number(days) })} />
+              </Field>
+            </div>
+          ) : null}
+          {timelineError ? <p role="alert" className="text-xs text-dd-danger">{timelineError}</p> : null}
+          <div className="space-y-3 border-t border-dd-border-subtle pt-3">
+            <Toggle label="Auto-clean old data" description="Every hour, delete usage history, request details, timeline traces and quota snapshots older than the window below."
+              checked={dataRetentionEnabled} onChange={(value) => updateDataRetention({ dataRetentionEnabled: value === true })}
+              disabled={retentionLocked || retentionDraft} />
+            <div className="flex flex-wrap items-end gap-3">
+              <Field label="Keep data for">
+                <Select aria-label="Data retention window"
+                  options={[...DATA_RETENTION_PRESETS.map((days) => ({ value: days, label: `${days} days` })), { value: "custom", label: "Custom" }]}
+                  value={retentionPreset} disabled={retentionLocked}
+                  onChange={(value) => {
+                    setRetentionError("");
+                    setRetentionCustomInput(null);
+                    setRetentionCustomMode(value === "custom");
+                    if (value !== "custom" && Number(value) !== dataRetentionDays) void updateDataRetention({ dataRetentionDays: Number(value) });
+                  }}
+                />
+              </Field>
+              {retentionPreset === "custom" ? (
+                <div className="w-28">
+                  <Input label="Days" type="number" min="1" max="3650" inputMode="numeric" aria-label="Custom retention days"
+                    value={retentionCustomInput ?? String(dataRetentionDays)} disabled={retentionLocked}
+                    onChange={(event) => { setRetentionCustomInput(event.target.value); setRetentionError(""); }}
+                    onBlur={commitCustomRetentionDays} onKeyDown={(event) => { if (event.key === "Enter") event.currentTarget.blur(); }} />
+                </div>
+              ) : null}
+              <Button size="sm" icon="cleaning_services" onClick={() => setCleanupDays(dataRetentionDays)}
+                disabled={retentionLocked || retentionDraft || Boolean(retentionError)}>Clean now</Button>
+            </div>
+            {retentionError ? <p role="alert" className="text-xs text-dd-danger">{retentionError}</p> : null}
+            {retentionSaving ? <p role="status" className="text-xs text-dd-muted">Saving retention setting…</p>
+              : retentionStatus ? <p role="status" className="text-xs text-dd-muted">{retentionStatus}</p> : null}
+          </div>
+        </CardContent>
+      </Card>
+
+      <Card padding={false}>
+        <CardFooter className="justify-between">
+          <div>
+            <p className="dd-tnum text-xs font-medium text-dd-text">{APP_CONFIG.name} v{APP_CONFIG.version}</p>
+            <p className="text-xs text-dd-muted">{isRemoteHost ? "Remote Mode" : "Local Mode - All data stored on your machine"}</p>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <Button size="sm" icon="logout" onClick={handleLogout}>Logout</Button>
+            <Button size="sm" variant="danger" icon="power_settings_new" onClick={() => setShutdownOpen(true)}>Shutdown</Button>
+          </div>
+        </CardFooter>
+      </Card>
+      <ConfirmDialog open={cleanupDays != null} pending={retentionRunning} title="Delete old data?"
+        message={`Permanently delete usage history, request details, timeline traces and quota snapshots older than ${cleanupDays} ${cleanupDays === 1 ? "day" : "days"}. This cannot be undone.`}
+        confirmLabel="Delete old data" pendingLabel="Cleaning…" onCancel={() => setCleanupDays(null)} onConfirm={runRetentionNow} />
+    </section>
   );
 }

@@ -56,9 +56,9 @@ const Input = forwardRef(function Input(
 
   const controlClassName = [
     "w-full rounded-dd border border-dd-border bg-dd-surface text-dd-text outline-none transition-colors placeholder:text-dd-subtle",
-    size === "sm" ? "min-h-11 px-2.5 text-xs" : "min-h-11 px-3 text-[13px]",
+    size === "sm" ? "min-h-11 dd-control-sm px-2.5 text-xs" : "min-h-11 px-3 text-[13px]",
     icon ? (size === "sm" ? "pl-8" : "pl-9") : null,
-    "hover:border-dd-border-subtle focus:border-dd-accent focus:shadow-dd-focus",
+    "hover:border-dd-subtle focus:border-dd-accent focus:shadow-dd-focus",
     "aria-invalid:border-dd-danger aria-invalid:hover:border-dd-danger aria-invalid:focus:border-dd-danger",
     "disabled:cursor-not-allowed disabled:opacity-60",
     className,

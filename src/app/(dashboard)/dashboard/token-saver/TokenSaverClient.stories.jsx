@@ -148,7 +148,13 @@ export const DashboardOverview = {
 };
 export const Empty = {
   ...v5Dashboard({ ...PxpipeEmpty.parameters.storyFixture.routes, "GET /api/token-saver/stream": { body: emptyStats, events: [emptyStats] } }, "empty"),
-  play: async ({ canvasElement }) => { await expect(await within(within(canvasElement).getByRole("region", { name: "Compression overview" })).findByText("No Token Saver events yet")).toBeVisible(); },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const empty = await canvas.findByText(/^No Token Saver events yet\./, { selector: '[role="status"]' });
+    await expect(empty).toBeVisible();
+    await expect(empty).toHaveTextContent("Send a request through DurinDoor after enabling RTK or Headroom.");
+    await expect(canvas.queryByText("RTK bytes saved")).not.toBeInTheDocument();
+  },
 };
 export const ServiceUnavailable = {
   ...v5Dashboard({

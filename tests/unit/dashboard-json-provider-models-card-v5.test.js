@@ -1,12 +1,16 @@
 // @vitest-environment happy-dom
 import React, { act } from "react";
 import { createRoot } from "react-dom/client";
+import { fireEvent, getByRole } from "@testing-library/dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import ModelsCard from "@/app/(dashboard)/dashboard/providers/components/ModelsCard.js";
+import { getProviderModelsFetcher } from "@/shared/constants/providers";
+import { fetchSuggestedModels } from "@/shared/utils/providerModelsFetcher";
 import { persistModelTestResults } from "@/shared/utils/modelTestResults.js";
 
 vi.mock("@/shared/constants/models", async (load) => ({ ...await load(), getModelsByProviderId: () => [], getModelKind: (model) => model.type }));
-vi.mock("@/shared/constants/providers", async (load) => ({ ...await load(), getProviderAlias: (provider) => provider, getProviderModelsFetcher: () => null }));
+vi.mock("@/shared/constants/providers", async (load) => ({ ...await load(), getProviderAlias: (provider) => provider, getProviderModelsFetcher: vi.fn(() => null) }));
+vi.mock("@/shared/utils/providerModelsFetcher", () => ({ fetchSuggestedModels: vi.fn() }));
 vi.mock("@/shared/utils/modelTestResults.js", async (load) => ({ ...await load(), loadModelTestResults: async () => ({}), persistModelTestResults: vi.fn() }));
 
 const ALIAS = "/api/models/alias";
@@ -81,11 +85,110 @@ const probeError = () => host.querySelector('[role="status"]').textContent;
 const refresh = (id = "a") => click(byLabel(`Remove custom model ${id}`));
 
 describe("models card list reads", () => {
+  it("starts one catalog read on a Strict Mode mount and avoids testing a disabled account", async () => {
+    server.connections[0].isActive = false;
+    await act(async () => root.render(React.createElement(React.StrictMode, null,
+      React.createElement(ModelsCard, { providerId: "p", providerAliasOverride: "alias", kindFilter: "embedding" }))));
+    for (const endpoint of [ALIAS, PROVIDERS, CUSTOM]) expect(callsTo(endpoint, "GET")).toHaveLength(1);
+    expect(byLabel("Test a")).toBeNull();
+    expect(byLabel("Copy a").title).toBe("Copy a");
+    expect(byLabel("Remove custom model a").title).toBe("Remove custom model a");
+    expect(rows()).toEqual(["a", "b"]);
+  });
+
+  it("keeps a rejected custom ID in the dialog, blocks duplicate saves and closes after retry", async () => {
+    await mount();
+    const pending = deferred();
+    overrides[`POST ${CUSTOM}`] = () => pending.promise;
+    await click(button("Add Model"));
+    const modal = getByRole(document.body, "dialog");
+    const input = getByRole(modal, "textbox");
+    const add = getByRole(modal, "button", { name: "Add" });
+    await act(async () => fireEvent.input(input, { target: { value: " custom/model-1 " } }));
+    await act(async () => { add.click(); add.click(); });
+    expect(callsTo(CUSTOM, "POST")).toHaveLength(1);
+    expect(JSON.parse(callsTo(CUSTOM, "POST")[0][1].body)).toEqual({
+      providerAlias: "alias", id: "custom/model-1", type: "embedding",
+    });
+    expect(input.disabled).toBe(true);
+    await act(async () => pending.resolve(json(500, { error: "Unavailable" })));
+    expect(getByRole(modal, "alert").textContent).toContain("Could not add");
+    expect(input.value).toBe(" custom/model-1 ");
+    expect(add.disabled).toBe(false);
+    expect(callsTo(CUSTOM, "GET")).toHaveLength(1);
+    overrides[`POST ${CUSTOM}`] = () => reply(204, "");
+    server.models = customModels("a", "b", "custom/model-1");
+    await click(add);
+    expect(document.body.contains(modal)).toBe(false);
+    expect(rows()).toContain("custom/model-1");
+    expect(callsTo(CUSTOM, "POST")).toHaveLength(2);
+  });
+
+  it("keeps a failed removal actionable without repeating it while pending", async () => {
+    await mount();
+    const pending = deferred();
+    overrides[`DELETE ${CUSTOM}`] = () => pending.promise;
+    const remove = byLabel("Remove custom model a");
+    await act(async () => { remove.click(); remove.click(); });
+    expect(callsTo(CUSTOM, "DELETE")).toHaveLength(1);
+    expect(remove.disabled).toBe(true);
+    expect(rowStatus("a")).toBe("Removing…");
+    await act(async () => pending.resolve(json(500, {})));
+    expect(getByRole(host, "alert").textContent).toContain("Could not remove a");
+    expect(remove.disabled).toBe(false);
+    expect(rows()).toEqual(["a", "b"]);
+  });
+
   it("sends bare reads, keeping no-store only where the card asked for it", async () => {
     await mount();
     expect(fetchMock.mock.calls).toEqual([[ALIAS], [PROVIDERS, { cache: "no-store" }], [CUSTOM, { cache: "no-store" }]]);
     expect(rows()).toEqual(["a", "b"]);
     expect(accounts()).toEqual(["c1"]);
+  });
+
+  it.each([
+    [CUSTOM, { models: {} }, "custom models", ["a", "b"], ["c2"]],
+    [CUSTOM, { models: [null, ...customModels("partial")] }, "custom models", ["a", "b"], ["c2"]],
+    [PROVIDERS, { connections: "invalid" }, "accounts", ["new"], ["c1"]],
+    [PROVIDERS, { connections: [{ id: "bad", provider: "p", name: {} }, null] }, "accounts", ["new"], ["c1"]],
+    [ALIAS, { aliases: [] }, "aliases", ["new"], ["c2"]],
+    [ALIAS, { aliases: { broken: {} } }, "aliases", ["new"], ["c2"]],
+  ])("keeps confirmed rows for malformed %s data and retries independently (%j)", async (url, body, label, models, connections) => {
+    await mount();
+    server = { connections: [{ id: "c2", provider: "p" }], models: customModels("new") };
+    overrides[`GET ${url}`] = () => json(200, body);
+    await refresh();
+    expect(rows()).toEqual(models);
+    expect(accounts()).toEqual(connections);
+    expect(host.querySelector('[role="alert"]').textContent).toContain(label);
+    delete overrides[`GET ${url}`];
+    await click(button("Retry"));
+    expect(rows()).toEqual(["new"]);
+    expect(accounts()).toEqual(["c2"]);
+    expect(host.querySelector('[role="alert"]')).toBeNull();
+  });
+
+  it("renders only usable in-scope rows on a mixed first load", async () => {
+    server.models = [null, ...customModels("ok", {}, " "), { ...customModels("bad")[0], name: {} },
+      { id: "other", providerAlias: "other", type: "embedding" }];
+    server.connections.push(null, { provider: "p", id: {} }, { provider: "p", id: "bad", isActive: "false" },
+      { provider: "other", id: "other" });
+    await mount();
+    expect(rows()).toEqual(["ok"]);
+    expect(accounts()).toEqual(["c1"]);
+    expect(host.querySelector('[role="alert"]').textContent).toContain("accounts, custom models");
+  });
+
+  it.each([
+    [{}, []],
+    [[null, { id: {} }, { id: "bad", name: {} }, { id: "a" }, { id: "suggested" }], ["suggested"]],
+  ])("filters invalid and already added suggestions from %j", async (data, expected) => {
+    getProviderModelsFetcher.mockReturnValueOnce({ type: "embedding" });
+    fetchSuggestedModels.mockResolvedValueOnce(data);
+    await mount();
+    const heading = [...host.querySelectorAll("p")].find((node) => node.textContent.includes("Suggested models"));
+    expect([...(heading?.parentElement.querySelectorAll("button") ?? [])].map((node) => node.textContent)).toEqual(expected);
+    expect(rows()).toEqual(["a", "b"]);
   });
 
   const unreadable = [

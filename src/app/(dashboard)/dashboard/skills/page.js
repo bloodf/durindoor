@@ -1,7 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { Card, CardContent, CardHeader } from "@/shared/ui/components/Card.jsx";
+import { Card, CardContent } from "@/shared/ui/components/Card.jsx";
+import Disclosure from "@/shared/ui/components/Disclosure.jsx";
 import Button from "@/shared/ui/components/Button.jsx";
 import PageHeader from "@/shared/ui/components/PageHeader.jsx";
 import { Badge } from "@/shared/ui/components/Badge.jsx";
@@ -33,7 +34,7 @@ function CopyButton({ value, label = "Copy link" }) {
     <div className="flex flex-col items-end gap-1">
       <Button size="sm" variant="ghost" icon={copied ? "check" : "content_copy"} onClick={handleCopy} title={value} aria-label={copied ? "Copied" : label}>{copied ? "Copied" : label}</Button>
       <span role="status" className="sr-only">{copied ? "Copied to clipboard" : ""}</span>
-      {failed ? <span role="alert" className="text-xs text-dd-danger">Copy unavailable. Select the text to copy it.</span> : null}
+      {failed ? <span role="alert" className="text-xs text-dd-danger">Copy unavailable. Check clipboard permissions and retry.</span> : null}
     </div>
   );
 }
@@ -80,50 +81,92 @@ function CopyInstructionButton({ skillUrl, baseUrl, keyId, label = "Copy instruc
       </Button>
       <span role="status" className="sr-only">{copied ? "Copied to clipboard" : ""}</span>
       {failed ? <span role="alert" className="text-xs text-dd-danger">Could not read that key. Pick another.</span> : null}
-      {clipboardFailed ? <span role="alert" className="text-xs text-dd-danger">Copy unavailable. Select the text to copy it.</span> : null}
+      {clipboardFailed ? <span role="alert" className="text-xs text-dd-danger">Copy unavailable. Check clipboard permissions and retry.</span> : null}
     </div>
   );
 }
 
 function SkillRow({ skill, baseUrl, keyId }) {
   const url = getSkillRawUrl(skill.id);
-  return <article className="flex flex-col gap-3 rounded-dd-lg border border-dd-border-subtle bg-dd-surface p-4 sm:flex-row sm:items-start">
-    <span className="flex size-11 shrink-0 items-center justify-center rounded-dd bg-dd-accent-soft text-dd-accent"><MotionIcon name={skill.icon} size={20} /></span>
-    <div className="min-w-0 flex-1"><div className="flex flex-wrap items-center gap-2"><h2 className="text-[13px] font-semibold text-dd-text">{skill.name}</h2>{skill.isEntry ? <Badge tone="accent">START HERE</Badge> : null}{skill.endpoint ? <Badge tone="neutral">{skill.endpoint}</Badge> : null}</div><p className="mt-1 text-xs text-dd-muted">{skill.description}</p><a href={getSkillBlobUrl(skill.id)} target="_blank" rel="noreferrer" className="mt-2 inline-flex min-h-11 items-center gap-1 break-all text-xs text-dd-accent outline-none focus-visible:shadow-dd-focus">{url}<MotionIcon name="open_in_new" size={16} /></a></div>
-    <div className="flex shrink-0 flex-col items-end gap-2">
-      <CopyButton value={url} />
-      <CopyInstructionButton skillUrl={url} baseUrl={baseUrl} keyId={keyId} label="Copy for agent" />
-    </div>
-  </article>;
+  return (
+    <article className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 py-2.5">
+      <span className="text-dd-accent"><MotionIcon name={skill.icon} size={18} /></span>
+      <div className="min-w-0 flex-1 basis-56">
+        <div className="flex flex-wrap items-center gap-2">
+          <h2 className="text-[13px] font-semibold">
+            <a href={getSkillBlobUrl(skill.id)} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 hover:text-dd-accent">
+              {skill.name}<MotionIcon name="open_in_new" size={14} />
+            </a>
+          </h2>
+          {skill.endpoint && <Badge tone="neutral">{skill.endpoint}</Badge>}
+        </div>
+        <p className="text-xs text-dd-muted">{skill.description}</p>
+      </div>
+      <div className="ms-auto flex flex-wrap items-center gap-1">
+        <CopyButton value={url} />
+        <CopyInstructionButton skillUrl={url} baseUrl={baseUrl} keyId={keyId} label="Copy for agent" />
+      </div>
+    </article>
+  );
 }
 
 export default function SkillsPage() {
   const seed = getSkillRawUrl("durindoor");
-  const { endpoints, keys, loading } = useSkillTargets();
+  const { endpoints, keys, loading, keysFailed, retryKeys } = useSkillTargets();
   const [endpoint, setEndpoint] = useState("");
   const [keyId, setKeyId] = useState(NO_KEY);
 
   const baseUrl = endpoint || endpoints[0]?.value || "";
   const keyOptions = [
-    { value: NO_KEY, label: "No key (Require API key off)" },
+    { value: NO_KEY, label: "No key" },
     ...keys.map((key) => ({ value: key.id, label: `${key.name} — ${key.maskedKey}` })),
   ];
 
-  return <div className="mx-auto max-w-4xl min-w-0 space-y-4 text-dd-text"><PageHeader icon="psychology" title="Skills" subtitle="Copy focused instructions into your AI workflow" />
+  return <div className="mx-auto w-full max-w-5xl min-w-0 space-y-3 text-dd-text"><PageHeader icon="psychology" title="Skills" subtitle="Choose where your agent connects, then copy an instruction." />
     <Card padding={false}>
-      <CardHeader icon="tune" title="Copy target" subtitle="Pick the endpoint and key your agent should use." />
       {/* The explicit mobile track can shrink below the closed selects’ intrinsic width. */}
-      <CardContent className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+      <CardContent className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <Field label="Endpoint">
           <Select options={endpoints} value={baseUrl} onChange={setEndpoint} className="font-mono" aria-label="Endpoint" disabled={loading} />
         </Field>
-        <Field label="API key">
-          <Select options={keyOptions} value={keyId} onChange={setKeyId} className="font-mono" aria-label="API key" disabled={loading} />
-        </Field>
+        <div className="min-w-0">
+          <Field
+            label="API key"
+            error={keysFailed ? "Could not load API keys." : undefined}
+            hint={!loading && !keysFailed && !keys.length ? "No active API keys." : undefined}
+          >
+            <Select options={keyOptions} value={keyId} onChange={setKeyId} className="font-mono" aria-label="API key" disabled={loading || keysFailed} />
+          </Field>
+          {keysFailed && (
+            <Button size="sm" variant="ghost" onClick={retryKeys} aria-label="Retry loading API keys">Retry</Button>
+          )}
+        </div>
       </CardContent>
+      <div className="border-t border-dd-border-subtle px-4 py-2">
+        {keyId !== NO_KEY && <p className="mb-1 text-xs text-dd-warning">Copied instructions include your full API key. Paste only into a trusted agent.</p>}
+        <div className="flex flex-wrap items-center justify-between gap-1">
+          <a href={getSkillBlobUrl("durindoor")} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-[13px] font-semibold hover:text-dd-accent">
+            Start with DurinDoor <MotionIcon name="open_in_new" size={14} />
+          </a>
+          <div className="flex flex-wrap items-center gap-1">
+            <CopyButton value={seed} />
+            <CopyInstructionButton skillUrl={seed} baseUrl={baseUrl} keyId={keyId} />
+          </div>
+        </div>
+        <Disclosure title="Preview instruction" summary={keyId === NO_KEY ? "No key" : "Key masked"}>
+          <div className="flex flex-wrap">
+            <code className="min-w-0 flex-1 basis-full whitespace-pre-wrap break-all text-xs sm:basis-0">
+              {buildSkillInstruction({ skillUrl: seed, baseUrl, apiKey: keyId !== NO_KEY ? "sk-••••••••" : null })}
+            </code>
+          </div>
+        </Disclosure>
+      </div>
     </Card>
-    <Card padding={false}><CardHeader icon="content_paste" title="Start with DurinDoor" subtitle="Paste this instruction into your AI" /><CardContent className="flex flex-wrap items-center gap-3"><code className="min-w-0 flex-1 basis-full whitespace-pre-wrap break-all rounded-dd bg-dd-surface-2 p-3 text-xs text-dd-text sm:basis-0">{buildSkillInstruction({ skillUrl: seed, baseUrl, apiKey: keyId !== NO_KEY ? "sk-••••••••" : null })}</code><CopyInstructionButton skillUrl={seed} baseUrl={baseUrl} keyId={keyId} /></CardContent></Card>
-    <section className="space-y-2" aria-label="Available skills">{SKILLS.map((skill) => <SkillRow key={skill.id} skill={skill} baseUrl={baseUrl} keyId={keyId} />)}</section>
-    <Card padding={false}><CardHeader icon="open_in_new" title="More on GitHub" subtitle="Browse source, README, and examples." actions={<a href={`${SKILLS_REPO_URL}/tree/master/skills`} target="_blank" rel="noreferrer" className="inline-flex min-h-11 items-center gap-1 text-[13px] font-medium text-dd-accent outline-none focus-visible:shadow-dd-focus"><MotionIcon name="open_in_new" />View on GitHub</a>} /></Card>
+    <section className="divide-y divide-dd-border-subtle" aria-label="Available skills">
+      {SKILLS.filter((skill) => !skill.isEntry).map((skill) => <SkillRow key={skill.id} skill={skill} baseUrl={baseUrl} keyId={keyId} />)}
+    </section>
+    <a href={`${SKILLS_REPO_URL}/tree/main/skills`} target="_blank" rel="noreferrer" className="inline-flex min-h-dd-control-sm items-center gap-1 text-[13px] text-dd-accent">
+      <MotionIcon name="open_in_new" />View on GitHub
+    </a>
   </div>;
 }

@@ -1,6 +1,15 @@
 import { isObject, isString } from "../../../../shared/utils/typeChecks.js";
 const STATUS_URL = "/api/pxpipe/status";
 
+/** The full page and the embedded status widget both receive milliseconds. */
+export function formatPxpipeUptime(ms) {
+  if (!Number.isFinite(ms) || ms < 0) return "—";
+  if (ms < 60000) return `${Math.floor(ms / 1000)}s`;
+  const minutes = Math.floor(ms / 60000);
+  const hours = Math.floor(minutes / 60);
+  return hours > 0 ? `${hours}h${String(minutes % 60).padStart(2, "0")}m` : `${minutes}m`;
+}
+
 export async function fetchPxpipeStatus(fetchImpl = fetch) {
   try {
     const response = await fetchImpl(STATUS_URL, {

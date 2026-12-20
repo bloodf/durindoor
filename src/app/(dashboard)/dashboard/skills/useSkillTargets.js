@@ -5,6 +5,25 @@ import { useEndpointTargets } from "../endpoint/useEndpointTargets";
 import api from "@/shared/utils/api";
 import { isString } from "@/shared/utils/typeChecks";
 
+// Reject the whole list before publishing any options. Only a valid list can be empty.
+function keyOptions(rows) {
+  if (!Array.isArray(rows)) throw new TypeError("Invalid key list");
+  const options = [];
+  for (const row of rows) {
+    if (row?.isActive === false) continue;
+    if (
+      !isString(row?.id) || !row.id.trim() || row.id === "__none__" ||
+      (row.isActive !== undefined && row.isActive !== true) ||
+      (row.name != null && !isString(row.name)) ||
+      !isString(row.maskedKey) || !/^(?:sk-•+|\*{3})$/.test(row.maskedKey)
+    ) {
+      throw new TypeError("Invalid key option");
+    }
+    options.push({ id: row.id, name: row.name || row.id, maskedKey: row.maskedKey });
+  }
+  return options;
+}
+
 /**
  * Endpoint and API-key choices for the skills copy controls.
  *
@@ -17,38 +36,37 @@ import { isString } from "@/shared/utils/typeChecks";
 export function useSkillTargets(localPort = 20128) {
   const { endpoints, loading: endpointsLoading } = useEndpointTargets(localPort);
   const [keys, setKeys] = useState([]);
-  const [keysLoading, setKeysLoading] = useState(true);
+  const [status, setStatus] = useState("loading");
 
   useEffect(() => {
+    if (status !== "loading") return;
     let cancelled = false;
     (async () => {
       try {
-        // Network and HTTP failures leave the list empty. A success response with
-        // an empty or malformed body is a broken contract and still rejects.
-        const body = await api
-          .get("/api/keys", { defaultHeaders: false, skipErrorBody: true, strictSuccessJson: true, parseEmptyJson: true })
-          .catch((error) => {
-            if (error instanceof SyntaxError) throw error;
-            return null;
-          });
-        const rows = Array.isArray(body?.keys) ? body.keys : [];
-        if (!cancelled) {
-          setKeys(
-            rows
-              .filter((key) => key.isActive !== false)
-              .map((key) => ({ id: key.id, name: key.name || key.id, maskedKey: key.maskedKey })),
-          );
-        }
-      } finally {
-        if (!cancelled) setKeysLoading(false);
+        const body = await api.get("/api/keys", {
+          defaultHeaders: false, skipErrorBody: true, strictSuccessJson: true, parseEmptyJson: true,
+        });
+        if (cancelled) return;
+        setKeys(keyOptions(body?.keys));
+        setStatus("ready");
+      } catch {
+        if (cancelled) return;
+        setKeys([]);
+        setStatus("failed");
       }
     })();
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [status]);
 
-  return { endpoints, keys, loading: endpointsLoading || keysLoading };
+  return {
+    endpoints,
+    keys,
+    loading: endpointsLoading || status === "loading",
+    keysFailed: status === "failed",
+    retryKeys: () => setStatus("loading"),
+  };
 }
 
 /**

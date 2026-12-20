@@ -24,7 +24,6 @@ const thrownBy = (fn) => {
   throw new Error("expected a throw");
 };
 const parseError = (text) => thrownBy(() => JSON.parse(text));
-const nullRead = (property) => thrownBy(() => null[property]);
 
 let host;
 let root;
@@ -49,7 +48,7 @@ const click = (node) => act(async () => node.click());
 const alerts = () => [...host.querySelectorAll('[role="alert"]')];
 const alertText = () => alerts().map((node) => node.querySelector("p, span:not([aria-hidden])").textContent);
 /** Result cards on screen. Service names also appear in the page subtitle, so they prove nothing. */
-const summaries = () => [...host.querySelectorAll("h2")].map((node) => node.textContent).filter((title) => title === "Status" || title === "Result");
+const summaries = () => [...host.querySelectorAll('[role="status"] h2')].map((node) => node.textContent);
 
 describe("auto-configure status retry", () => {
   const retry = async (response) => {
@@ -75,8 +74,8 @@ describe("auto-configure status retry", () => {
     ["malformed error body", reply(502, "<html>"), parseError("<html>")],
     ["empty 204 body", reply(204, ""), parseError("")],
     ["empty 205 body", reply(205, ""), parseError("")],
-    ["JSON null success body", reply(200, "null"), nullRead("services")],
-    ["JSON null error body", reply(500, "null"), nullRead("error")],
+    ["JSON null success body", reply(200, "null"), STATUS_FALLBACK],
+    ["JSON null error body", reply(500, "null"), STATUS_FALLBACK],
   ])("rejects a %s and recovers on the next retry", async (_name, response, message) => {
     await mount({ status: null, initialError: "Status unavailable" });
     await retry(response);
@@ -108,6 +107,7 @@ describe("auto-configure status retry", () => {
     const control = button("Retry status");
     await click(control);
     expect(control.disabled).toBe(true);
+    expect(button("Run auto-configure").disabled).toBe(true);
     await act(async () => settle(json(200, STATUS)));
     expect(alerts()).toHaveLength(0);
     expect(summaries()).toEqual(["Status"]);
@@ -119,6 +119,75 @@ describe("auto-configure run", () => {
     fetchMock.mockResolvedValueOnce(response);
     await click(button("Run auto-configure"));
   };
+
+  it("keeps a preview on incomplete replies and retires a stale status failure after success", async () => {
+    await mount({ status: STATUS });
+    await run(json(200, { report: {} }));
+    expect(alertText()[0]).toContain("No configuration report");
+    expect(summaries()).toEqual(["Previous status"]);
+
+    await act(async () => root.render(React.createElement(AutoConfigureClient, { key: "retry", initialError: "Status unavailable" })));
+    await run(json(200, { report: REPORT }));
+    expect(alerts()).toHaveLength(0);
+    expect(summaries()).toEqual(["Result"]);
+  });
+
+  it("keeps path mentions as text and copies commands without their shell prompt", async () => {
+    const writeText = vi.fn(async () => {});
+    vi.stubGlobal("navigator", { clipboard: { writeText } });
+    await mount({ status: { services: { headroom: { running: false, installed: true, actions: [
+      "See /var/log/headroom for details", "$ npm install example",
+    ] } } } });
+    expect(host.querySelectorAll('[aria-label="Configuration command"]')).toHaveLength(1);
+    await click(button("Copy"));
+    expect(writeText).toHaveBeenCalledWith("npm install example");
+  });
+
+  it("opens the matching log entry and copies the entire unbroken argument without a prompt", async () => {
+    const writeText = vi.fn(async () => {});
+    vi.stubGlobal("navigator", { clipboard: { writeText } });
+    const command = `headroomUrl=https://example.test/${"a".repeat(180)} pip install pxpipe`;
+    const actions = ["See /var/log/headroom for details", `$ ${command}`];
+    await mount({ status: {
+      services: { pxpipe: { running: false, installed: true, actions } },
+      actions: ["npm install example", ...actions],
+    } });
+    const log = host.querySelector("details");
+    expect(log.open).toBe(false);
+    expect(host.textContent).toContain("Not running");
+    expect(host.querySelectorAll("code")).toHaveLength(2);
+    await click(button("View command"));
+    expect(log.open).toBe(true);
+    const target = log.querySelectorAll("code")[1];
+    expect(document.activeElement).toBe(target);
+    expect(target.textContent).toBe(command);
+    expect(target.classList.contains("[overflow-wrap:anywhere]")).toBe(true);
+    await click(target.closest("li").querySelector("button"));
+    expect(writeText).toHaveBeenCalledExactlyOnceWith(command);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("marks a dry run as previous while applying, after failure and until recovery", async () => {
+    await mount({ status: STATUS });
+    const checkbox = host.querySelector('input[type="checkbox"]');
+    expect(checkbox.checked).toBe(false);
+    expect(host.textContent).toContain("may install or start services");
+    await click(checkbox);
+    expect(button("Run auto-configure preview")).toBeDefined();
+    await run(json(200, { report: { ...REPORT, dryRun: true, wouldChange: true } }));
+    expect(summaries()).toEqual(["Dry run result"]);
+    await click(checkbox);
+    let settle;
+    fetchMock.mockReturnValueOnce(new Promise((resolve) => { settle = resolve; }));
+    await click(button("Run auto-configure and apply"));
+    expect(summaries()).toEqual(["Previous dry run result"]);
+    await act(async () => settle(json(500, { error: "Apply failed" })));
+    expect(alertText()).toEqual(["Apply failed"]);
+    expect(summaries()).toEqual(["Previous dry run result"]);
+    await run(json(200, { report: REPORT }));
+    expect(summaries()).toEqual(["Result"]);
+    expect(alerts()).toHaveLength(0);
+  });
 
   it.each([false, true])("posts dryRun=%s with the original request shape", async (dryRun) => {
     await mount({ status: null });
@@ -140,8 +209,8 @@ describe("auto-configure run", () => {
     ["malformed error body", reply(500, "<html>"), parseError("<html>")],
     ["empty 204 body", reply(204, ""), parseError("")],
     ["empty 205 body", reply(205, ""), parseError("")],
-    ["JSON null success body", reply(200, "null"), nullRead("report")],
-    ["JSON null error body", reply(500, "null"), nullRead("error")],
+    ["JSON null success body", reply(200, "null"), "No configuration report was returned. Check the service status before trying again."],
+    ["JSON null error body", reply(500, "null"), "HTTP 500"],
   ])("rejects a %s, releases the lock and clears the error on retry", async (_name, response, message) => {
     await mount({ status: null });
     await run(response);
@@ -164,7 +233,7 @@ describe("auto-configure run", () => {
     fetchMock.mockRejectedValueOnce(rejection);
     await click(button("Run auto-configure"));
     expect(alertText()).toEqual([rejection.message]);
-    expect(summaries()).toEqual(["Result"]);
+    expect(summaries()).toEqual(["Previous result"]);
     expect(button("Run auto-configure").disabled).toBe(false);
   });
 

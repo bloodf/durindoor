@@ -1,31 +1,57 @@
 "use client";
 
 import { Card } from "@/shared/ui/components/Card.jsx";
-import { Badge } from "@/shared/ui/components/Badge.jsx";
-import { isBrowser } from "../../shared/utils/typeChecks.js";
+import { LoginBrand } from "../login/LoginBrand.js";
 
-/**
- * OAuth callback status card with live status/alert roles and return-to-login link.
- */
+const states = {
+  processing: {
+    icon: "progress_activity",
+    color: "text-dd-accent motion-safe:animate-spin",
+    title: "Processing…",
+    message: "Please wait while we complete the authorization.",
+  },
+  success: {
+    icon: "check_circle",
+    color: "text-dd-success",
+    title: "Authorization successful!",
+    message: "This window will close automatically…",
+  },
+  error: {
+    icon: "error",
+    color: "text-dd-danger",
+    title: "Authorization failed",
+    message: "The provider rejected this login.",
+  },
+  manual: {
+    icon: "info",
+    color: "text-dd-warning",
+    title: "Copy this URL",
+    message: "Please copy the URL from the address bar and paste it in the application.",
+  },
+};
+
+/** Keep callback parameters in the address bar, outside the rendered status. */
 export function CallbackStatusView({ status = "processing", failureMessage = "" }) {
-  const processing = status === "processing";
-  const success = status === "success" || status === "done";
   const failed = status === "error";
-  const manual = status === "manual";
+  const state = status === "done" ? states.success : states[status] ?? states.manual;
+  const message = status === "done" ? "You can close this tab now." : (failed && failureMessage) || state.message;
 
   return (
-    <main className="flex min-h-screen items-center justify-center bg-dd-bg p-4">
-      <Card className="w-full max-w-md text-center shadow-dd-elevated">
-        <div className={`mx-auto mb-4 flex size-16 items-center justify-center rounded-full ${success ? "bg-dd-success/10 text-dd-success" : failed ? "bg-dd-danger/10 text-dd-danger" : manual ? "bg-dd-warning/10 text-dd-warning" : "bg-dd-accent-soft text-dd-accent"}`}>
-          <span aria-hidden="true" className={`material-symbols-outlined text-3xl ${processing ? "animate-spin" : ""}`}>
-            {processing ? "progress_activity" : success ? "check_circle" : failed ? "error" : "info"}
-          </span>
+    <main className="flex min-h-dvh items-center justify-center bg-dd-bg p-4">
+      <Card padding="lg" className="w-full max-w-sm shadow-dd-raised [overflow-wrap:anywhere]">
+        <LoginBrand />
+        <div className="mt-5 flex items-start gap-2">
+          <span aria-hidden="true" className={`material-symbols-outlined shrink-0 ${state.color}`}>{state.icon}</span>
+          <h1 className="text-lg font-semibold leading-6 text-dd-text">{state.title}</h1>
         </div>
-        <Badge tone={success ? "success" : failed ? "danger" : manual ? "warning" : "accent"} size="sm" className="mb-3">OAuth callback</Badge>
-        <h1 className="mb-2 text-xl font-semibold text-dd-text">{processing ? "Processing…" : success ? "Authorization successful!" : failed ? "Authorization failed" : "Copy this URL"}</h1>
-        <p role={failed ? "alert" : "status"} className="text-[13px] text-dd-muted">{processing ? "Please wait while we complete the authorization." : success ? (status === "success" ? "This window will close automatically…" : "You can close this tab now.") : failed ? (failureMessage || "The provider rejected this login.") : "Please copy the URL from the address bar and paste it in the application."}</p>
-        {failed ? <a className="mt-4 inline-flex min-h-11 items-center text-dd-accent underline" href={`${process.env.NEXT_PUBLIC_BASE_PATH || ""}/login`}>Return to sign in</a> : null}
-        {manual ? <div className="mt-4 rounded-dd border border-dd-border bg-dd-surface-2 p-3 text-start"><code className="break-all text-xs text-dd-text">{isBrowser() ? window.location.href : ""}</code></div> : null}
+        <p role={failed ? "alert" : "status"} aria-atomic="true" className="mt-2 text-sm leading-relaxed text-dd-muted">
+          {message}
+        </p>
+        {failed ? (
+          <a className="mt-3 inline-flex min-h-11 items-center rounded-dd text-sm font-medium text-dd-accent underline underline-offset-4 focus-visible:shadow-dd-focus" href={`${process.env.NEXT_PUBLIC_BASE_PATH || ""}/login`}>
+            Return to sign in
+          </a>
+        ) : null}
       </Card>
     </main>
   );

@@ -63,6 +63,15 @@ function isolatedPageUrl(value) {
 }
 
 export default function WebLoginModal({ isOpen, provider, providerName, initialName = "", onSuccess, onClose }) {
+  // Keep cancellation ordering across openings, but seed a fresh form only once per session.
+  const sessionRef = useRef(null);
+  return isOpen ? (
+    <WebLoginSession key={provider} sessionRef={sessionRef} provider={provider} providerName={providerName}
+      initialName={initialName} onSuccess={onSuccess} onClose={onClose} />
+  ) : null;
+}
+
+function WebLoginSession({ sessionRef, provider, providerName, initialName, onSuccess, onClose }) {
   const [pageUrl, setPageUrl] = useState(null);
   const [name, setName] = useState(initialName);
   const [captured, setCaptured] = useState([]);
@@ -70,22 +79,15 @@ export default function WebLoginModal({ isOpen, provider, providerName, initialN
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
   const [popupBusy, setPopupBusy] = useState(false);
-  const sessionRef = useRef(null);
   const onCloseRef = useRef(onClose);
-  onCloseRef.current = onClose;
+  useEffect(() => {
+    onCloseRef.current = onClose;
+  }, [onClose]);
 
   useEffect(() => {
-    if (!isOpen) return;
     const previous = sessionRef.current;
     const session = { active: true, started: false, finished: false, timer: null, popup: null };
     sessionRef.current = session;
-    setPageUrl(null);
-    setName(initialName);
-    setCaptured([]);
-    setReady(false);
-    setError("");
-    setSaving(false);
-    setPopupBusy(false);
     const cancel = () => request("cancel", provider).catch(() => {});
     const poll = async () => {
       try {
@@ -136,9 +138,8 @@ export default function WebLoginModal({ isOpen, provider, providerName, initialN
       window.removeEventListener("pageshow", restore);
       dispose();
     };
-    // initialName seeds this session only; editing the parent form must not restart login.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isOpen, provider]);
+  }, [provider, sessionRef]);
+
   const openPopup = async () => {
     const session = sessionRef.current;
     // Preopen from the gesture, then sever the opener before any remote document
@@ -190,15 +191,22 @@ export default function WebLoginModal({ isOpen, provider, providerName, initialN
   };
 
   return (
-    <Modal surfaceClassName="max-[480px]:max-h-[calc(100dvh-2rem)] max-[480px]:w-full max-[480px]:max-w-none border-dd-border bg-dd-surface shadow-dd-elevated [&>header]:bg-dd-surface-2" open={isOpen} title={`Sign in to ${providerName || provider}`} size="xl" onClose={onClose} pending={saving}
-      footer={<><Button variant="ghost" onClick={onClose} disabled={saving}>Cancel</Button><Button variant="primary" onClick={save} loading={saving} disabled={!ready || !name.trim() || saving}>Save connection</Button></>}>
-      <div className="flex flex-col gap-4">
-        <p className="text-sm text-dd-muted">Sign in on the isolated login page. If the site refuses to load, try a popup or cancel and paste your cookie manually.</p>
-        <Input label="Connection name" value={name} onChange={(event) => setName(event.target.value)} disabled={saving} />
-        {error ? <p role="alert" className="text-sm text-dd-danger">{error}</p> : null}
-        <p role="status" className="text-sm text-dd-muted">{ready ? "Ready to save." : pageUrl ? "Waiting for sign-in…" : "Starting login…"} Captured cookies: {captured.length ? captured.join(", ") : "none"}</p>
-        <Button variant="secondary" className="min-h-11 self-start" onClick={openPopup} disabled={!pageUrl || popupBusy || saving} loading={popupBusy}>Open in popup</Button>
-        {pageUrl ? <iframe title={`${providerName || provider} login`} src={pageUrl} sandbox="allow-forms allow-scripts allow-same-origin allow-popups" referrerPolicy="no-referrer" className="h-[55vh] min-h-80 w-full rounded-dd-lg border border-dd-border bg-white" /> : null}
+    <Modal surfaceClassName="max-[480px]:max-h-[calc(100dvh-2rem)] max-[480px]:w-full max-[480px]:max-w-none border-dd-border bg-dd-surface shadow-dd-elevated [&>header]:bg-dd-surface-2" open title={`Sign in to ${providerName || provider}`} size="xl" onClose={onClose} pending={saving}
+      footer={<><Button size="sm" variant="ghost" onClick={onClose} disabled={saving}>Cancel</Button><Button size="sm" variant="primary" onClick={save} loading={saving} disabled={!ready || !name.trim() || saving}>Save connection</Button></>}>
+      <div className="flex flex-col gap-3">
+        <div className="flex flex-wrap items-end gap-2">
+          <div className="min-w-0 flex-1 basis-48">
+            <Input size="sm" label="Connection name" value={name} onChange={(event) => setName(event.target.value)} disabled={saving} />
+          </div>
+          <Button size="sm" variant="secondary" onClick={openPopup} disabled={!pageUrl || popupBusy || saving} loading={popupBusy}>Open in popup</Button>
+        </div>
+        <p className="text-xs text-dd-muted">Sign in on the isolated page below. If it won’t load, open a popup or cancel and paste the cookie manually.</p>
+        {error ? <p role="alert" className="break-words text-[13px] text-dd-danger">{error}</p> : null}
+        <p role="status" className="break-words text-xs text-dd-muted">
+          <strong className={ready ? "text-dd-success" : "text-dd-text"}>{ready ? "Ready to save." : pageUrl ? "Waiting for sign-in…" : "Starting login…"}</strong>{" "}
+          Captured cookies: {captured.length ? captured.join(", ") : "none"}
+        </p>
+        {pageUrl ? <iframe title={`${providerName || provider} login`} src={pageUrl} sandbox="allow-forms allow-scripts allow-same-origin allow-popups" referrerPolicy="no-referrer" className="h-[55dvh] min-h-60 w-full rounded-dd-lg border border-dd-border bg-white" /> : null}
       </div>
     </Modal>
   );

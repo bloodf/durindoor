@@ -59,6 +59,28 @@ afterEach(async () => {
 });
 
 describe("isolated web login modal", () => {
+  it("seeds a fresh form only on reopen and waits for the prior cancellation", async () => {
+    await render(React.createElement(WebLoginModal, props));
+    status = { provider: props.provider, captured: ["sso"], ready: true };
+    await tick();
+    const next = { ...props, initialName: "Second account" };
+    await render(React.createElement(WebLoginModal, next));
+    expect(document.querySelector("input").value).toBe(props.initialName);
+    expect(button("Save connection").disabled).toBe(false);
+
+    let release;
+    fetch.mockImplementationOnce(() => new Promise((resolve) => { release = resolve; }));
+    await render(React.createElement(WebLoginModal, { ...next, isOpen: false }));
+    await render(React.createElement(WebLoginModal, next));
+    expect(document.querySelector("input").value).toBe(next.initialName);
+    expect(button("Save connection").disabled).toBe(true);
+    expect(document.body.textContent).not.toContain("Captured cookies: sso");
+    const actions = () => fetch.mock.calls.map(([url]) => url.split("/").pop());
+    expect(actions()).toEqual(["start", "status", "cancel"]);
+    await act(async () => release({ ok: true, json: async () => routes.cancel }));
+    expect(actions()).toEqual(["start", "status", "cancel", "start"]);
+  });
+
   it("polls every two seconds, displays cookie names and saves only when ready", async () => {
     await render(React.createElement(WebLoginModal, props));
     const iframe = document.body.querySelector("iframe");

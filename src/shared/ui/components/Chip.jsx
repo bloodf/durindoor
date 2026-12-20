@@ -18,8 +18,8 @@
  */
 
 const SIZE_CLASSES = {
-  sm: "min-h-11 px-2 text-xs",
-  md: "min-h-11 px-2.5 text-[13px]",
+  sm: "px-2 text-xs",
+  md: "px-2.5 text-[13px]",
 };
 
 const ICON_CLASSES = {
@@ -63,9 +63,10 @@ export function Chip({
 }) {
   const sizeClass = SIZE_CLASSES[size] || SIZE_CLASSES.md;
   const shell = [
-    "inline-flex items-center gap-1.5 rounded-dd border font-medium text-dd-text",
+    "inline-flex max-w-full items-center gap-1 rounded-dd border font-medium text-dd-text",
     selected ? SELECTED_CLASSES.on : SELECTED_CLASSES.off,
     sizeClass,
+    onClick || onRemove ? (size === "sm" ? "min-h-dd-control-sm" : "min-h-dd-control") : "py-1",
     className,
   ]
     .filter(Boolean)
@@ -93,7 +94,7 @@ export function Chip({
         event.stopPropagation();
         onRemove(event);
       }}
-      className="-mr-0.5 inline-flex size-11 shrink-0 items-center justify-center rounded-full text-dd-muted outline-none transition-colors hover:text-dd-text focus-visible:shadow-dd-focus"
+      className="-mr-0.5 inline-flex size-dd-segment shrink-0 items-center justify-center rounded-full text-dd-muted outline-none transition-colors hover:text-dd-text focus-visible:shadow-dd-focus"
     >
       <span
         aria-hidden="true"
@@ -113,7 +114,7 @@ export function Chip({
             type="button"
             aria-pressed={selected}
             onClick={onClick}
-            className="inline-flex min-h-11 min-w-11 items-center gap-1.5 overflow-hidden rounded outline-none focus-visible:shadow-dd-focus"
+            className="inline-flex min-h-dd-segment min-w-dd-segment items-center gap-1.5 overflow-hidden rounded outline-none focus-visible:shadow-dd-focus"
           >
             {body}
           </button>

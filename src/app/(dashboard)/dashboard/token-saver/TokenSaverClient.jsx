@@ -1,13 +1,15 @@
 "use client";
 
+import { isString } from "@/shared/utils/typeChecks.js";
 import { requestSettings } from "@/store/settingsStore";
 import api from "@/shared/utils/api";
 
 import { useState, useEffect, useCallback, useRef } from "react";
 import Button from "@/shared/ui/components/Button.jsx";
 import { Badge } from "@/shared/ui/components/Badge.jsx";
-import { Card } from "@/shared/ui/components/Card.jsx";
+import { Card, CardHeader, CardContent } from "@/shared/ui/components/Card.jsx";
 import { Chip } from "@/shared/ui/components/Chip.jsx";
+import Disclosure from "@/shared/ui/components/Disclosure.jsx";
 import Input from "@/shared/ui/components/Input.jsx";
 import Modal from "@/shared/ui/components/Modal.jsx";
 import PageHeader from "@/shared/ui/components/PageHeader.jsx";
@@ -37,7 +39,7 @@ import {
   PONYTAIL_LEVELS } from
 "../endpoint/endpointConstants";
 import { fetchPxpipeStatus, getPxpipeStatusView } from "../pxpipe/pxpipeStatus.js";
-import MotionIcon from "@/shared/ui/v5/motion/MotionIcon.jsx";
+import Link from "next/link";
 
 /**
  * Headroom reads carry a payload on any HTTP status, so a rejection comes back as `ok: false`.
@@ -121,6 +123,7 @@ export default function TokenSaverClient({ view = "overview" }) {
   const [headroomEnabled, setHeadroomEnabled] = useState(false);
   const [headroomUrl, setHeadroomUrl] = useState("http://localhost:8787");
   const [headroomTimeoutMs, setHeadroomTimeoutMs] = useState("15000");
+  const [headroomTimeoutError, setHeadroomTimeoutError] = useState("");
   const [headroomTimeoutInputValue, setHeadroomTimeoutInputValue] = useState("15000");
   const [headroomStatus, setHeadroomStatus] = useState({
     installed: false,
@@ -148,7 +151,7 @@ export default function TokenSaverClient({ view = "overview" }) {
   const [ponytailLevel, setPonytailLevel] = useState("full");
   const [customPromptEnabled, setCustomPromptEnabled] = useState(false);
   const [customPrompt, setCustomPrompt] = useState("");
-  const [customPromptError, setCustomPromptError] = useState("");
+  const acceptedPrompt = useRef("");
   const [locale, setLocale] = useState("en");
 
   const { copied, copy } = useCopyToClipboard();
@@ -159,17 +162,11 @@ export default function TokenSaverClient({ view = "overview" }) {
     return onLocaleChange(() => setLocale(getCurrentLocale()));
   }, []);
 
-  const isWenyanLocale = WENYAN_LOCALES.includes(locale);
-  const visibleCavemanLevels = isWenyanLocale ?
-  CAVEMAN_LEVELS :
-  CAVEMAN_LEVELS.filter((lvl) => !lvl.wenyan);
-
-  useEffect(() => {
-    const current = CAVEMAN_LEVELS.find((lvl) => lvl.id === cavemanLevel);
-    if (settingsStatus === "ready" && current?.wenyan && !isWenyanLocale) {
-      saveSetting({ cavemanLevel: "ultra" }, () => setCavemanLevel("ultra"));
-    }
-  }, [isWenyanLocale, cavemanLevel, settingsStatus]);
+  // Changing the interface language must not overwrite the saved compression
+  // policy. Keep the current level selectable until the user chooses another.
+  const visibleCavemanLevels = CAVEMAN_LEVELS.filter((level) =>
+    !level.wenyan || WENYAN_LOCALES.includes(locale) || level.id === cavemanLevel
+  );
 
   /** Settings controls show accepted values. Per-field pending locks and retryable failures prevent rejected writes appearing saved. */
   const saveSetting = async (patch, confirm = () => {}, reject = () => {}) => {
@@ -187,7 +184,12 @@ export default function TokenSaverClient({ view = "overview" }) {
         throw new Error(body.error || `Settings update rejected (${response.status})`);
       }
       confirm();
-      setSettingWrites((current) => ({ ...current, [key]: { pending: false, error: "", saved: true } }));
+      delete retrySettings.current[key];
+      // Leave pending actions and errors visible, with one recent confirmation.
+      setSettingWrites((current) => ({
+        ...Object.fromEntries(Object.entries(current).filter(([, state]) => !state.saved)),
+        [key]: { pending: false, error: "", saved: true },
+      }));
       return true;
     } catch (failure) {
       reject();
@@ -218,6 +220,10 @@ export default function TokenSaverClient({ view = "overview" }) {
   };
   const handleHeadroomUrlBlur = () => {
     const next = headroomUrl.trim() || "http://localhost:8787";
+    if (next === acceptedHeadroomUrl.current) {
+      setHeadroomUrl(next);
+      return;
+    }
     return saveSetting({ headroomUrl: next }, () => {
       acceptedHeadroomUrl.current = next; setHeadroomUrl(next); refreshHeadroomStatus();
     }, () => setHeadroomUrl(acceptedHeadroomUrl.current));
@@ -226,12 +232,18 @@ export default function TokenSaverClient({ view = "overview" }) {
     const value = headroomTimeoutInputValue;
     const n = Number(value);
     if (value !== "" && Number.isSafeInteger(n) && n >= 1000 && n <= 120000) {
-      return saveSetting({ headroomTimeoutMs: n }, () => setHeadroomTimeoutMs(value), () => setHeadroomTimeoutInputValue(headroomTimeoutMs));
+      if (value === headroomTimeoutMs) return;
+      return saveSetting({ headroomTimeoutMs: n }, () => {
+        setHeadroomTimeoutMs(value);
+        setHeadroomTimeoutInputValue(value);
+      }, () => setHeadroomTimeoutInputValue(headroomTimeoutMs));
     }
     setHeadroomTimeoutInputValue(headroomTimeoutMs);
+    if (value !== "") setHeadroomTimeoutError("Use a whole number from 1000 to 120000.");
   };
 
   const refreshHeadroomStatus = useCallback(async () => {
+    setHeadroomActionError("");
     setHeadroomStatus((s) => ({ ...s, loading: true }));
     try {
       const { ok, data } = await readHeadroomReport("/api/headroom/status");
@@ -336,9 +348,12 @@ export default function TokenSaverClient({ view = "overview" }) {
   const handlePonytailEnabled = (value) => saveSetting({ ponytailEnabled: value }, () => setPonytailEnabled(value));
   const handlePonytailLevel = (level) => saveSetting({ ponytailLevel: level }, () => setPonytailLevel(level));
   const handleCustomPromptEnabled = (value) => saveSetting({ customPromptEnabled: value }, () => setCustomPromptEnabled(value));
-  const handleCustomPromptBlur = async () => {
-    const saved = await saveSetting({ customPrompt });
-    setCustomPromptError(saved ? "" : "Could not save the custom prompt. Try again.");
+  const handleCustomPromptBlur = () => {
+    if (customPrompt === acceptedPrompt.current) return;
+    return saveSetting({ customPrompt }, () => {
+      acceptedPrompt.current = customPrompt;
+      setCustomPrompt(customPrompt);
+    });
   };
 
   // Status refreshes are diagnostic only; saved settings own the editable draft.
@@ -372,8 +387,8 @@ export default function TokenSaverClient({ view = "overview" }) {
       const seen = new Set();
       const blocked = [];
       for (const ev of events) {
-        if (ev?.reason !== "unsupported_model" || !ev?.model) continue;
-        const id = ev.model;
+        if (ev?.reason !== "unsupported_model" || !isString(ev.model) || !ev.model.trim()) continue;
+        const id = ev.model.trim();
         if (seen.has(id)) continue;
         seen.add(id);
         blocked.push(id);
@@ -417,7 +432,11 @@ export default function TokenSaverClient({ view = "overview" }) {
     const n = Number(value);
     if (Number.isSafeInteger(n) && n > 0) {
       setPxpipeMinCharsError("");
-      saveSetting({ pxpipeMinChars: n }, () => setPxpipeMinChars(value), () => setPxpipeInputValue(pxpipeMinChars));
+      if (value === pxpipeMinChars) return;
+      saveSetting({ pxpipeMinChars: n }, () => {
+        setPxpipeMinChars(value);
+        setPxpipeInputValue(value);
+      }, () => setPxpipeInputValue(pxpipeMinChars));
     } else {
       setPxpipeInputValue(pxpipeMinChars);
       setPxpipeMinCharsError("Must be a positive whole number");
@@ -427,6 +446,10 @@ export default function TokenSaverClient({ view = "overview" }) {
   /** Persist a new allowlist (dedup, trim) and keep array + input string in sync. */
   const persistPxpipeAllowedModels = (nextArray) => {
     const cleaned = Array.from(new Set(nextArray.map((m) => m.trim()).filter(Boolean)));
+    if (cleaned.length === pxpipeAllowedModels.length && cleaned.every((model, index) => model === pxpipeAllowedModels[index])) {
+      setPxpipeAllowedModelsInputValue(cleaned.join(", "));
+      return;
+    }
     saveSetting({ pxpipeAllowedModels: cleaned }, () => { setPxpipeAllowedModels(cleaned); setPxpipeAllowedModelsInputValue(cleaned.join(", ")); }, () => setPxpipeAllowedModelsInputValue(pxpipeAllowedModels.join(", ")));
   };
 
@@ -457,55 +480,60 @@ export default function TokenSaverClient({ view = "overview" }) {
     const n = Number(value);
     if (Number.isSafeInteger(n) && n >= 1000 && n <= 120000) {
       setPxpipeTimeoutError("");
-      saveSetting({ pxpipeTimeoutMs: n }, () => setPxpipeTimeoutMs(value), () => setPxpipeTimeoutInputValue(pxpipeTimeoutMs));
+      if (value === pxpipeTimeoutMs) return;
+      saveSetting({ pxpipeTimeoutMs: n }, () => {
+        setPxpipeTimeoutMs(value);
+        setPxpipeTimeoutInputValue(value);
+      }, () => setPxpipeTimeoutInputValue(pxpipeTimeoutMs));
     } else {
       setPxpipeTimeoutInputValue(pxpipeTimeoutMs);
       setPxpipeTimeoutError("Must be a whole number 1000–120000");
     }
   };
 
+  const loadSettings = useCallback(async () => {
+    setSettingsStatus("loading");
+    try {
+      const res = await requestSettings();
+      if (!res.ok) throw new Error("Settings unavailable");
+      const data = await res.json();
+      setRtkEnabledState(data.rtkEnabled !== false);
+      setClaudeCacheTtl(data.claudeCacheTtl === undefined ? "environment" : String(data.claudeCacheTtl ?? "").trim().toLowerCase() === "1h" ? "1h" : "5m");
+      setHeadroomEnabled(!!data.headroomEnabled);
+      acceptedHeadroomUrl.current = data.headroomUrl || "http://localhost:8787";
+      setHeadroomUrl(acceptedHeadroomUrl.current);
+      setHeadroomTimeoutMs(String(data.headroomTimeoutMs ?? 15000));
+      setHeadroomTimeoutInputValue(String(data.headroomTimeoutMs ?? 15000));
+      setCavemanEnabled(!!data.cavemanEnabled);
+      setCavemanLevel(data.cavemanLevel || "full");
+      setPonytailEnabled(!!data.ponytailEnabled);
+      setPonytailLevel(data.ponytailLevel || "full");
+      setCustomPromptEnabled(!!data.customPromptEnabled);
+      acceptedPrompt.current = data.customPrompt || "";
+      setCustomPrompt(acceptedPrompt.current);
+      setPxpipeEnabled(!!data.pxpipeEnabled);
+      setPxpipeMinChars(String(data.pxpipeMinChars ?? 25000));
+      setPxpipeInputValue(String(data.pxpipeMinChars ?? 25000));
+      setPxpipeTimeoutMs(String(data.pxpipeTimeoutMs ?? 15000));
+      setPxpipeTimeoutInputValue(String(data.pxpipeTimeoutMs ?? 15000));
+      const allowed = Array.isArray(data.pxpipeAllowedModels) ? data.pxpipeAllowedModels.filter(isString) : [];
+      setPxpipeAllowedModels(allowed);
+      setPxpipeAllowedModelsInputValue(allowed.join(", "));
+      // Matching an SSR default does not mean settings have hydrated.
+      // Mount editable controls only after this request's values are applied.
+      setSettingsStatus("ready");
+      refreshPxpipeStatus();
+      refreshPxpipeBlockedModels();
+    } catch {
+      setSettingsStatus("error");
+    }
+  }, [refreshPxpipeStatus, refreshPxpipeBlockedModels]);
+
   useEffect(() => {
+    if (view === "overview") return;
     refreshHeadroomStatus();
-    const loadSettings = async () => {
-      try {
-        const res = await requestSettings();
-        if (!res.ok) {
-          setSettingsStatus("error");
-          return;
-        }
-        if (res.ok) {
-          const data = await res.json();
-          setRtkEnabledState(data.rtkEnabled !== false);
-          setClaudeCacheTtl(data.claudeCacheTtl === undefined ? "environment" : String(data.claudeCacheTtl ?? "").trim().toLowerCase() === "1h" ? "1h" : "5m");
-          setHeadroomEnabled(!!data.headroomEnabled);
-          acceptedHeadroomUrl.current = data.headroomUrl || "http://localhost:8787";
-          setHeadroomUrl(acceptedHeadroomUrl.current);
-          setHeadroomTimeoutMs(String(data.headroomTimeoutMs ?? 15000));
-          setHeadroomTimeoutInputValue(String(data.headroomTimeoutMs ?? 15000));
-          setCavemanEnabled(!!data.cavemanEnabled);
-          setCavemanLevel(data.cavemanLevel || "full");
-          setPonytailEnabled(!!data.ponytailEnabled);
-          setPonytailLevel(data.ponytailLevel || "full");
-          setCustomPromptEnabled(!!data.customPromptEnabled);
-          setCustomPrompt(data.customPrompt || "");
-          setPxpipeEnabled(!!data.pxpipeEnabled);
-          setPxpipeMinChars(String(data.pxpipeMinChars ?? 25000));
-          setPxpipeInputValue(String(data.pxpipeMinChars ?? 25000));
-          setPxpipeTimeoutMs(String(data.pxpipeTimeoutMs ?? 15000));
-          setPxpipeTimeoutInputValue(String(data.pxpipeTimeoutMs ?? 15000));
-          const allowed = Array.isArray(data.pxpipeAllowedModels) ? data.pxpipeAllowedModels : [];
-          setPxpipeAllowedModels(allowed);
-          setPxpipeAllowedModelsInputValue(allowed.join(", "));
-          // Matching an SSR default does not mean settings have hydrated.
-          // Mount editable controls only after this request's values are applied.
-          setSettingsStatus("ready");
-          refreshPxpipeStatus();
-          refreshPxpipeBlockedModels();
-        }
-      } catch { setSettingsStatus("error"); }
-    };
     loadSettings();
-  }, [refreshHeadroomStatus, refreshPxpipeStatus, refreshPxpipeBlockedModels]);
+  }, [view, refreshHeadroomStatus, loadSettings]);
 
   const headroomRunning = !!headroomStatus.running;
   const headroomStatusLabel = headroomStatus.loading ?
@@ -526,17 +554,269 @@ export default function TokenSaverClient({ view = "overview" }) {
 
   const headroomTone = headroomRunning ? "success" : headroomStatus.loading ? "neutral" : "warning";
   const pxpipeTone = pxpipeHealth?.healthy || pxpipeStatus.running ? "success" : pxpipeStatusView.dependencyMissing || pxpipeStatusView.error ? "warning" : "neutral";
-  if (view === "overview") return <div className="mx-auto flex w-full max-w-7xl flex-col gap-6 p-4 sm:p-6"><TokenSaverOverview /><PxpipeClient embedded /></div>;
+  if (view === "overview") return <div className="mx-auto flex w-full max-w-7xl min-w-0 flex-col gap-4"><TokenSaverOverview /><PxpipeClient embedded /></div>;
   if (settingsStatus !== "ready") return (
-    <div className="mx-auto flex w-full max-w-6xl flex-col gap-6 p-4 sm:p-6">
-      <PageHeader icon="savings" title="Token Saver settings" subtitle="Tune context and output compression without changing provider behavior." />
+    <div className="mx-auto flex w-full max-w-6xl min-w-0 flex-col gap-4">
+      <PageHeader icon="savings" title="Token Saver settings" subtitle="Choose which changes to apply to outgoing requests." />
       <p role={settingsStatus === "error" ? "alert" : "status"} className="text-[13px] text-dd-muted">
-        {settingsStatus === "error" ? "Unable to load settings. Reload this page to try again." : "Loading settings…"}
+        {settingsStatus === "error" ? "Unable to load settings." : "Loading settings…"}
       </p>
+      {settingsStatus === "error" && <Button icon="refresh" size="sm" className="self-start" onClick={loadSettings}>Retry settings</Button>}
     </div>
   );
   const settingLabels = { claudeCacheTtl: "Claude cache lifetime", rtkEnabled: "RTK", cavemanEnabled: "Caveman", cavemanLevel: "Caveman level", ponytailEnabled: "Ponytail", ponytailLevel: "Ponytail level", customPromptEnabled: "Custom system prompt", customPrompt: "Custom prompt text", headroomEnabled: "Headroom", headroomUrl: "Headroom URL", headroomTimeoutMs: "Headroom timeout", pxpipeEnabled: "PXPIPE", pxpipeMinChars: "Minimum chars", pxpipeAllowedModels: "Allowed models", pxpipeTimeoutMs: "PXPIPE timeout" };
-  const settingFeedback = <div className="space-y-2" aria-label="Settings save status" role="group" aria-busy={Object.values(settingWrites).some((state) => state.pending)}>{Object.entries(settingWrites).map(([key, state]) => <div key={key} role={state.error ? "alert" : "status"} className={`flex flex-wrap items-center justify-between gap-2 text-xs ${state.error ? "text-dd-danger" : "text-dd-muted"}`}><span>{settingLabels[key]}: {state.pending ? "Saving…" : state.error ? `Not saved. ${state.error}` : "Saved"}</span>{state.error ? <Button size="sm" icon="refresh" variant="secondary" onClick={(event) => key === "claudeCacheTtl" ? retryClaudeCacheTtl(event) : retrySettings.current[key]?.()}>Retry {settingLabels[key]}</Button> : null}</div>)}</div>;
-  return <div className="mx-auto flex w-full max-w-6xl flex-col gap-6 p-4 sm:p-6"><PageHeader icon="savings" title="Token Saver settings" subtitle="Tune context and output compression without changing provider behavior." />{settingFeedback}<Card padding={false} id="claude-cache"><div ref={holdClaudeCacheFocus} tabIndex={-1} className="space-y-3 p-5"><div><h2 className="text-sm font-semibold text-dd-text">Claude prompt cache lifetime</h2><p className="mt-1 text-xs text-dd-muted">Conversation cache anchors use 5 minutes or 1 hour. System and tool anchors remain 1 hour. The environment default is 5 minutes unless CLAUDE_CACHE_TTL is set to 1h.</p></div><SegmentedControl aria-label="Claude prompt cache lifetime" aria-busy={claudeCachePending} disabled={settingWrites.claudeCacheTtl?.pending} options={[{ value: "environment", label: "Environment default", disabled: true }, { value: "5m", label: "5 minutes" }, { value: "1h", label: "1 hour" }]} value={claudeCacheTtl} onChange={handleClaudeCacheTtl} size="sm" /></div></Card><Card padding={false} id="rtk"><div className="border-b border-dd-border-subtle px-5 py-4"><h2 className="flex items-center gap-2 text-sm font-semibold text-dd-text"><MotionIcon name="bolt" size={18} className="text-dd-accent" />Text and context compression</h2></div><div className="space-y-4 p-5"><Toggle label={<span>Compress tool output <a href="https://github.com/rtk-ai/rtk" target="_blank" rel="noreferrer" className="text-dd-accent underline underline-offset-2">(RTK)</a></span>} description="git/grep/ls/tree/logs → 60–90% fewer input tokens" checked={rtkEnabled} disabled={settingWrites.rtkEnabled?.pending} onChange={handleRtkEnabled} aria-label="Enable RTK" /><div className="border-t border-dd-border-subtle" /><div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between"><div className="min-w-0"><div className="flex flex-wrap items-center gap-2"><p className="text-[13px] font-medium text-dd-text">Compress context <a href="https://github.com/chopratejas/headroom" target="_blank" rel="noreferrer" className="text-dd-accent underline underline-offset-2">(Headroom)</a></p><Badge tone={headroomTone} size="sm">{headroomStatusLabel}</Badge><a href={`${process.env.NEXT_PUBLIC_BASE_PATH || ""}/dashboard/headroom`} className="text-xs text-dd-accent underline underline-offset-2">Open full page</a><button type="button" onClick={() => setShowHeadroomInstallModal(true)} className="min-h-11 rounded-dd px-2 text-xs font-medium text-dd-accent outline-none hover:bg-dd-accent-soft focus-visible:shadow-dd-focus">{headroomRunning ? "Manage" : "Setup"}</button></div><p className="mt-1 text-xs text-dd-muted">Compress prompts via /v1/compress before routing to model.</p></div><Toggle checked={headroomEnabled} disabled={settingWrites.headroomEnabled?.pending || settingWrites.headroomUrl?.pending} onChange={handleHeadroomEnabled} aria-label="Enable Headroom" /></div>{headroomDiagnostic ? <SetupDiagnosticCard diagnostic={headroomDiagnostic} onRetry={refreshHeadroomStatus} /> : null}{headroomStatus.installed ? <div className="space-y-3 border-s-2 border-dd-border ps-4"><p className="text-xs text-dd-muted">Source: {sourceLabel(headroomStatus.source || headroomExtras.source || null)}{headroomExtras.version ? ` · v${headroomExtras.version}` : ""}</p><p className="text-xs text-dd-muted">{formatExtrasSummary(headroomExtras.extras)}</p>{shouldShowExternalInstallNote(headroomExtras) ? <p className="text-xs text-dd-muted">{externalInstallNote(headroomExtras.externalInstall)}{headroomExtras.externalInstall?.uninstallCommand ? <><code className="ms-1 break-all rounded-dd bg-dd-surface-2 px-1 py-0.5 text-dd-text">{headroomExtras.externalInstall.uninstallCommand}</code><Button size="sm" variant="ghost" className="ms-2" onClick={() => copy(headroomExtras.externalInstall.uninstallCommand, "external-install-uninstall")}>{copied === "external-install-uninstall" ? "Copied" : "Copy"}</Button></> : <span className="ms-1">Remove it with installer tool manager.</span>}</p> : null}<div className="flex flex-wrap items-center gap-2"><Button onClick={handleInstallExtras} loading={extrasActionLoading} size="sm">{installActionLabel({ installed: headroomStatus.installed, extras: headroomExtras.extras })}</Button><span className="text-xs text-dd-muted">ML downloads torch; may take several minutes.</span></div>{extrasDiagnostic ? <SetupDiagnosticCard diagnostic={extrasDiagnostic} onRetry={refreshHeadroomStatus} /> : extrasActionError ? <p role="alert" className="text-xs text-dd-danger">{extrasActionError}</p> : null}</div> : null}<div className="border-t border-dd-border-subtle" /><><div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between"><div><p className="text-[13px] font-medium text-dd-text">Compress LLM output <a href="https://github.com/JuliusBrussee/caveman" target="_blank" rel="noreferrer" className="text-dd-accent underline underline-offset-2">(Caveman)</a></p><p className="mt-1 text-xs text-dd-muted">Terse-style system prompt reduces output tokens.</p></div><div className="flex flex-wrap items-center gap-2">{cavemanEnabled ? <div className="flex flex-col gap-1"><SegmentedControl aria-label="Caveman level" disabled={settingWrites.cavemanLevel?.pending} options={visibleCavemanLevels.map((level) => ({ value: level.id, label: level.label }))} value={cavemanLevel} onChange={handleCavemanLevel} size="sm" /><p className="text-xs text-dd-accent">{CAVEMAN_LEVELS.find((level) => level.id === cavemanLevel)?.desc}</p></div> : null}<Toggle checked={cavemanEnabled} disabled={settingWrites.cavemanEnabled?.pending} onChange={handleCavemanEnabled} aria-label="Enable Caveman" /></div></div><CavemanOutputPreview level={cavemanLevel} enabled={cavemanEnabled} /></><div className="border-t border-dd-border-subtle" /><div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between"><div><p className="text-[13px] font-medium text-dd-text">Lazy senior dev <a href="https://github.com/DietrichGebert/ponytail" target="_blank" rel="noreferrer" className="text-dd-accent underline underline-offset-2">(Ponytail)</a></p><p className="mt-1 text-xs text-dd-muted">Bias model toward minimal code: YAGNI, stdlib, deletion.</p></div><div className="flex flex-wrap items-center gap-2">{ponytailEnabled ? <div className="flex flex-col gap-1"><SegmentedControl aria-label="Ponytail level" disabled={settingWrites.ponytailLevel?.pending} options={PONYTAIL_LEVELS.map((level) => ({ value: level.id, label: level.label }))} value={ponytailLevel} onChange={handlePonytailLevel} size="sm" /><p className="text-xs text-dd-accent">{PONYTAIL_LEVELS.find((level) => level.id === ponytailLevel)?.desc}</p></div> : null}<Toggle checked={ponytailEnabled} disabled={settingWrites.ponytailEnabled?.pending} onChange={handlePonytailEnabled} aria-label="Enable Ponytail" /></div></div><div className="border-t border-dd-border-subtle" /><div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between"><div><p className="text-[13px] font-medium text-dd-text">Custom system prompt</p><p className="mt-1 text-xs text-dd-muted">Appends your own instruction to every request, independently of the savers above.</p></div><Toggle checked={customPromptEnabled} disabled={settingWrites.customPromptEnabled?.pending} onChange={handleCustomPromptEnabled} aria-label="Enable custom system prompt" /></div>{customPromptEnabled ? <div className="space-y-1"><label htmlFor="custom-prompt" className="block text-xs font-medium text-dd-text">Custom system prompt</label><textarea id="custom-prompt" disabled={settingWrites.customPrompt?.pending} value={customPrompt} maxLength={MAX_CUSTOM_PROMPT_CHARS} onChange={(event) => { setCustomPrompt(event.target.value); setCustomPromptError(""); }} onBlur={handleCustomPromptBlur} rows={4} placeholder="e.g. Prefer editing existing files over creating new ones." className="w-full rounded-dd border border-dd-border bg-transparent p-2 text-xs text-dd-text outline-none focus-visible:shadow-dd-focus" /><p className="text-end text-xs text-dd-muted" aria-live="polite">{customPrompt.length}/{MAX_CUSTOM_PROMPT_CHARS}</p>{customPromptError ? <p role="alert" className="text-xs text-dd-danger">{customPromptError}</p> : null}<p className="text-xs text-dd-muted">Applied to every provider and model. Sent as-is to upstream; an empty prompt injects nothing.</p></div> : null}</div></Card><Card padding={false} id="pxpipe"><div className="border-b border-dd-border-subtle px-5 py-4"><h2 className="flex items-center gap-2 text-sm font-semibold text-dd-text"><MotionIcon name="image" size={18} className="text-dd-accent" />PXPIPE</h2></div><div className="space-y-4 p-5"><Toggle label="Compress bulky Claude context into images" description="Render large text context as dense PNGs for vision-capable models. Fail-open." checked={pxpipeEnabled} disabled={pxpipeStatusView.dependencyMissing || settingWrites.pxpipeEnabled?.pending} onChange={handlePxpipeEnabled} aria-label="Enable PXPIPE" /><div className="flex flex-wrap items-center justify-between gap-3 border-t border-dd-border-subtle pt-4"><StatusDot tone={pxpipeTone} label={`${pxpipeStatusLabel}${pxpipeStatus.version ? ` · v${pxpipeStatus.version}` : ""}`} /><div className="flex flex-wrap items-center gap-2">{pxpipeStatusView.error ? <p role="alert" className="max-w-xs text-xs text-dd-warning">PXPIPE status unavailable: {pxpipeStatusView.error}</p> : pxpipeStatusView.dependencyMissing ? <p role="alert" className="max-w-xs text-xs text-dd-warning">PXPIPE dependency missing. Reinstall application to restore it.</p> : pxpipeStatus.running ? <Button variant="secondary" size="sm" loading={pxpipeActionLoading} onClick={() => pxpipeAction("stop")}>Stop</Button> : <Button size="sm" loading={pxpipeActionLoading} onClick={() => pxpipeAction("start")}>Start</Button>}{pxpipeStatus.installed ? <Button variant="secondary" size="sm" disabled={pxpipeActionLoading} onClick={() => pxpipeAction("restart")}>Restart</Button> : null}<Button variant="secondary" size="sm" icon="refresh" loading={pxpipeStatus.loading} onClick={() => { refreshPxpipeStatus(); runPxpipeHealth(); }}>Recheck</Button></div></div><div className="grid gap-4 sm:grid-cols-2"><Input label="Minimum chars" disabled={settingWrites.pxpipeMinChars?.pending} type="number" min="1" step="1" value={pxpipeInputValue} onChange={(event) => handlePxpipeMinChars(event.target.value)} onBlur={handlePxpipeMinCharsBlur} error={pxpipeMinCharsError} /><Input label="Timeout (ms)" type="number" min="1000" max="120000" step="1000" disabled={settingWrites.pxpipeTimeoutMs?.pending} value={pxpipeTimeoutInputValue} onChange={(event) => { setPxpipeTimeoutInputValue(event.target.value); setPxpipeTimeoutError(""); }} onBlur={handlePxpipeTimeoutBlur} error={pxpipeTimeoutError} /></div><Input label="Allowed models" disabled={settingWrites.pxpipeAllowedModels?.pending} hint="Comma-separated model IDs. Empty leaves built-in safe default." value={pxpipeAllowedModelsInputValue} onChange={(event) => handlePxpipeAllowedModelsChange(event.target.value)} onBlur={handlePxpipeAllowedModelsBlur} placeholder="claude-fable-5, blackboxai/anthropic/claude-fable-5" />{pxpipeAllowedModels.length ? <div className="flex flex-wrap gap-2">{pxpipeAllowedModels.map((model) => <Chip key={model} label={model} size="sm" onRemove={() => removePxpipeAllowedModel(model)} />)}</div> : null}{pxpipeBlockedModels.filter((model) => !pxpipeAllowedModels.includes(model)).length ? <div className="space-y-2"><p className="text-xs text-dd-muted">Recently blocked. Select to allow:</p><div className="flex flex-wrap gap-2">{pxpipeBlockedModels.filter((model) => !pxpipeAllowedModels.includes(model)).map((model) => <Chip key={model} icon="add" label={model} size="sm" onClick={() => addPxpipeAllowedModel(model)} />)}</div></div> : null}{pxpipeHealth ? <Badge tone={pxpipeHealth.healthy ? "success" : "warning"}>Health: {pxpipeHealth.healthy ? "OK" : pxpipeHealth.error || "Unhealthy"}</Badge> : null}{pxpipeActionError ? <p role="alert" className="text-xs text-dd-danger">{pxpipeActionError}</p> : null}</div></Card><Modal open={showHeadroomInstallModal} title={headroomRunning ? "Headroom" : "Setup Headroom"} onClose={() => setShowHeadroomInstallModal(false)} footer={<><Button variant="secondary" className="flex-1" onClick={refreshHeadroomStatus}>Recheck</Button><Button className="flex-1" onClick={() => setShowHeadroomInstallModal(false)}>Done</Button></>}><div className="space-y-4"><div className="flex items-center justify-between"><span className="text-[13px] text-dd-muted">Status</span><Badge tone={headroomTone}>{headroomStatusLabel}</Badge></div>{headroomRunning ? <a href={`${process.env.NEXT_PUBLIC_BASE_PATH || ""}/api/headroom/proxy/dashboard`} target="_blank" rel="noreferrer" className="inline-flex min-h-11 w-full items-center justify-center rounded-dd border border-dd-border bg-dd-surface-2 px-3 text-[13px] font-medium text-dd-text outline-none hover:bg-dd-surface-3 focus-visible:shadow-dd-focus">Open Headroom Dashboard</a> : null}{headroomDiagnostic ? <SetupDiagnosticCard diagnostic={headroomDiagnostic} onRetry={refreshHeadroomStatus} /> : null}<Input label="Proxy URL" disabled={settingWrites.headroomUrl?.pending || settingWrites.headroomEnabled?.pending} value={headroomUrl} onChange={(event) => setHeadroomUrl(event.target.value)} onBlur={handleHeadroomUrlBlur} placeholder="http://localhost:8787" hint="Use local proxy for Start/Stop or external Docker sidecar." /><Input label="Timeout (ms)" type="number" min="1000" max="120000" step="1000" disabled={settingWrites.headroomTimeoutMs?.pending} value={headroomTimeoutInputValue} onChange={(event) => setHeadroomTimeoutInputValue(event.target.value)} onBlur={handleHeadroomTimeoutBlur} hint="Request timeout. Defaults to 15000 ms." />{headroomManaged ? <Button variant="secondary" className="w-full" loading={headroomActionLoading} onClick={handleHeadroomStop}>Stop Headroom</Button> : headroomRunning ? <p className="text-[13px] text-dd-success">Headroom proxy is reachable. Enable token saver when ready.</p> : headroomCanStart ? <Button className="w-full" loading={headroomActionLoading} onClick={handleHeadroomStart}>Start Headroom</Button> : !headroomLocalUrl ? <p className="text-[13px] text-dd-warning">Start Headroom at configured URL, then recheck.</p> : !headroomStatus.python ? <p className="text-[13px] text-dd-warning">Python ≥ 3.10 required for managed local mode.</p> : <p className="text-[13px] text-dd-muted">Start Headroom to create managed environment.</p>}{!headroomDiagnostic && headroomActionError ? <p role="alert" className="text-xs text-dd-danger">{headroomActionError}</p> : null}</div></Modal><ReauthDialog prompt={reauth} /></div>;
+  const suggestions = pxpipeBlockedModels.filter((model) => !pxpipeAllowedModels.includes(model));
+  const modelCount = pxpipeAllowedModels.length;
+  const linkStyle = "inline-flex min-h-dd-control-sm items-center gap-1 rounded-dd px-2 text-[13px] font-medium text-dd-accent hover:bg-dd-accent-soft";
+  const sourceStyle = "text-dd-accent underline underline-offset-2";
+  const cacheOptions = [
+    { value: "environment", label: "Environment default", disabled: true },
+    { value: "5m", label: "5 minutes" },
+    { value: "1h", label: "1 hour" },
+  ];
 
+  return (
+    <div className="mx-auto flex w-full min-w-0 max-w-6xl flex-col gap-4">
+      <PageHeader icon="savings" title="Token Saver settings" subtitle="Changes save as you edit. Test a request before enabling a saver."
+        actions={<Link href="/dashboard/compression-studio" className={linkStyle}>Test Savers</Link>} />
+      <div className="space-y-2 empty:hidden" aria-label="Settings save status" role="group"
+        aria-busy={Object.values(settingWrites).some((state) => state.pending)}>
+        {Object.entries(settingWrites).map(([key, state]) => (
+          <div key={key} role={state.error ? "alert" : "status"}
+            className={`flex flex-wrap items-center justify-between gap-2 text-xs ${state.error ? "text-dd-danger" : "text-dd-muted"}`}>
+            <span>{settingLabels[key]}: {state.pending ? "Saving…" : state.error ? `Not saved. ${state.error}` : "Saved"}</span>
+            {state.error && (
+              <Button size="sm" icon="refresh" variant="secondary"
+                onClick={(event) => key === "claudeCacheTtl" ? retryClaudeCacheTtl(event) : retrySettings.current[key]?.()}>
+                Retry {settingLabels[key]}
+              </Button>
+            )}
+          </div>
+        ))}
+      </div>
+
+      <Card padding="sm" id="claude-cache">
+        <div ref={holdClaudeCacheFocus} tabIndex={-1} className="flex min-w-0 flex-wrap items-center justify-between gap-x-4 gap-y-2">
+          <h2 className="text-sm font-semibold text-dd-text">Claude prompt cache lifetime</h2>
+          <SegmentedControl aria-label="Claude prompt cache lifetime" aria-busy={claudeCachePending}
+            disabled={claudeCachePending} options={cacheOptions} value={claudeCacheTtl} onChange={handleClaudeCacheTtl} size="sm" />
+        </div>
+        <Disclosure title="Cache rules" icon="info">
+          <p className="text-xs text-dd-muted">
+            This controls conversation messages. System and tool entries stay cached for an hour.
+            The environment default is 5 minutes unless <code>CLAUDE_CACHE_TTL</code> is set to <code>1h</code>.
+          </p>
+        </Disclosure>
+      </Card>
+
+      <Card padding={false} id="rtk">
+        <CardHeader icon="bolt" title="Text and context compression" />
+        <CardContent className="divide-y divide-dd-border-subtle">
+          <div className="pb-3">
+            <Toggle label={<span>Compress tool output <a href="https://github.com/rtk-ai/rtk" target="_blank" rel="noreferrer" className={sourceStyle}>(RTK)</a></span>}
+              description="Shorten supported tool results, including Git output, directory listings and logs."
+              checked={rtkEnabled} disabled={settingWrites.rtkEnabled?.pending} onChange={handleRtkEnabled} aria-label="Enable RTK" />
+          </div>
+
+          <div className="space-y-2 py-3">
+            <div className="flex items-center justify-between gap-3">
+              <div className="min-w-0">
+                <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                  <p className="text-[13px] font-medium text-dd-text">
+                    Compress context <a href="https://github.com/chopratejas/headroom" target="_blank" rel="noreferrer" className={sourceStyle}>(Headroom)</a>
+                  </p>
+                  <Badge tone={headroomTone} size="sm">{headroomStatusLabel}</Badge>
+                  <Button type="button" size="sm" variant="secondary" onClick={() => setShowHeadroomInstallModal(true)}>
+                    {headroomRunning ? "Manage" : "Setup"}
+                  </Button>
+                  <Link href="/dashboard/headroom" className={linkStyle}>View activity</Link>
+                </div>
+                <p className="mt-1 text-xs text-dd-muted">Send context through the Headroom proxy before routing to the model.</p>
+              </div>
+              <Toggle checked={headroomEnabled} disabled={settingWrites.headroomEnabled?.pending || settingWrites.headroomUrl?.pending}
+                onChange={handleHeadroomEnabled} aria-label="Enable Headroom" />
+            </div>
+            {headroomDiagnostic && <SetupDiagnosticCard diagnostic={headroomDiagnostic} onRetry={refreshHeadroomStatus} />}
+            {headroomStatus.installed && (
+              <Disclosure title="Headroom extras" icon="extension" summary={formatExtrasSummary(headroomExtras.extras)}>
+                <div className="space-y-2 text-xs text-dd-muted">
+                  <p>Source: {sourceLabel(headroomStatus.source || headroomExtras.source || null)}{headroomExtras.version ? ` · v${headroomExtras.version}` : ""}</p>
+                  {shouldShowExternalInstallNote(headroomExtras) && (
+                    <div>
+                      {externalInstallNote(headroomExtras.externalInstall)}
+                      {headroomExtras.externalInstall?.uninstallCommand ? (
+                        <div className="mt-2 flex flex-wrap items-center gap-2">
+                          <code className="break-all rounded-dd bg-dd-surface-2 px-1 py-0.5 text-dd-text">{headroomExtras.externalInstall.uninstallCommand}</code>
+                          <Button size="sm" variant="ghost" onClick={() => copy(headroomExtras.externalInstall.uninstallCommand, "external-install-uninstall")}>
+                            {copied === "external-install-uninstall" ? "Copied" : "Copy"}
+                          </Button>
+                        </div>
+                      ) : <span className="ms-1">Remove it with the installer tool manager.</span>}
+                    </div>
+                  )}
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Button onClick={handleInstallExtras} loading={extrasActionLoading} size="sm">
+                      {installActionLabel({ installed: headroomStatus.installed, extras: headroomExtras.extras })}
+                    </Button>
+                    <span>ML downloads PyTorch and may take several minutes.</span>
+                  </div>
+                </div>
+              </Disclosure>
+            )}
+            {extrasDiagnostic ? <SetupDiagnosticCard diagnostic={extrasDiagnostic} onRetry={refreshHeadroomStatus} />
+              : extrasActionError ? <p role="alert" className="text-xs text-dd-danger">{extrasActionError}</p> : null}
+          </div>
+
+          <div className="space-y-2 py-3">
+            <Toggle label={<span>Compress LLM output <a href="https://github.com/JuliusBrussee/caveman" target="_blank" rel="noreferrer" className={sourceStyle}>(Caveman)</a></span>}
+              description="Ask for terse responses using a system instruction." checked={cavemanEnabled}
+              disabled={settingWrites.cavemanEnabled?.pending} onChange={handleCavemanEnabled} aria-label="Enable Caveman" />
+            {cavemanEnabled && (
+              <div className="flex min-w-0 flex-wrap items-center gap-2">
+                <SegmentedControl aria-label="Caveman level" disabled={settingWrites.cavemanLevel?.pending}
+                  options={visibleCavemanLevels.map((level) => ({ value: level.id, label: level.label }))}
+                  value={cavemanLevel} onChange={handleCavemanLevel} size="sm" />
+                <p className="text-xs text-dd-muted">{cavemanLevel === "wenyan" ? "Classical Chinese" : CAVEMAN_LEVELS.find((level) => level.id === cavemanLevel)?.desc}</p>
+              </div>
+            )}
+            <CavemanOutputPreview level={cavemanLevel} enabled={cavemanEnabled} />
+          </div>
+
+          <div className="space-y-2 py-3">
+            <Toggle label={<span>Minimal code <a href="https://github.com/DietrichGebert/ponytail" target="_blank" rel="noreferrer" className={sourceStyle}>(Ponytail)</a></span>}
+              description="Favor the standard library and smaller code changes." checked={ponytailEnabled}
+              disabled={settingWrites.ponytailEnabled?.pending} onChange={handlePonytailEnabled} aria-label="Enable Ponytail" />
+            {ponytailEnabled && (
+              <div className="flex min-w-0 flex-wrap items-center gap-2">
+                <SegmentedControl aria-label="Ponytail level" disabled={settingWrites.ponytailLevel?.pending}
+                  options={PONYTAIL_LEVELS.map((level) => ({ value: level.id, label: level.label }))}
+                  value={ponytailLevel} onChange={handlePonytailLevel} size="sm" />
+                <p className="text-xs text-dd-muted">{PONYTAIL_LEVELS.find((level) => level.id === ponytailLevel)?.desc}</p>
+              </div>
+            )}
+          </div>
+
+          <div className="space-y-2 pt-3">
+            <Toggle label="Custom system prompt" description="Append an instruction to every request, independently of other savers."
+              checked={customPromptEnabled} disabled={settingWrites.customPromptEnabled?.pending}
+              onChange={handleCustomPromptEnabled} aria-label="Enable custom system prompt" />
+            {customPromptEnabled && (
+              <div className="space-y-1">
+                <label htmlFor="custom-prompt" className="block text-xs font-medium text-dd-text">Custom system prompt</label>
+                <textarea id="custom-prompt" disabled={settingWrites.customPrompt?.pending} value={customPrompt}
+                  maxLength={MAX_CUSTOM_PROMPT_CHARS} onChange={(event) => setCustomPrompt(event.target.value)}
+                  onBlur={handleCustomPromptBlur} rows={3} placeholder="e.g. Prefer editing existing files over creating new ones."
+                  className="w-full rounded-dd border border-dd-border bg-transparent p-2 text-[13px] text-dd-text outline-none focus-visible:shadow-dd-focus" />
+                <div className="flex flex-wrap items-start justify-between gap-2 text-xs text-dd-muted">
+                  <p>Sent as written to every provider and model. An empty prompt adds nothing.</p>
+                  <span aria-live="polite">{customPrompt.length}/{MAX_CUSTOM_PROMPT_CHARS}</span>
+                </div>
+                {settingWrites.customPrompt?.error && <p role="alert" className="text-xs text-dd-danger">Could not save the custom prompt. Try again.</p>}
+              </div>
+            )}
+          </div>
+        </CardContent>
+      </Card>
+
+      <Card padding={false} id="pxpipe">
+        <CardHeader icon="image" title="PXPIPE" actions={<Link href="/dashboard/pxpipe" className={linkStyle}>View activity</Link>} />
+        <CardContent className="space-y-3">
+          <Toggle label="Compress bulky Claude context into images"
+            description="Render large text blocks as PNGs for vision-capable models. Failed conversions pass through unchanged."
+            checked={pxpipeEnabled} disabled={pxpipeStatusView.dependencyMissing || settingWrites.pxpipeEnabled?.pending}
+            onChange={handlePxpipeEnabled} aria-label="Enable PXPIPE" />
+          <div className="flex flex-wrap items-center gap-2">
+            <StatusDot tone={pxpipeTone} label={`${pxpipeStatusLabel}${pxpipeStatus.version ? ` · v${pxpipeStatus.version}` : ""}`} />
+            {pxpipeStatusView.error ? <p role="alert" className="text-xs text-dd-warning">PXPIPE status unavailable: {pxpipeStatusView.error}</p>
+              : pxpipeStatusView.dependencyMissing ? <p role="alert" className="text-xs text-dd-warning">PXPIPE dependency missing. Reinstall the application to restore it.</p>
+              : !pxpipeStatus.loading && <Button variant="secondary" size="sm" loading={pxpipeActionLoading}
+                  onClick={() => pxpipeAction(pxpipeStatus.running ? "stop" : "start")}>{pxpipeStatus.running ? "Stop" : "Start"}</Button>}
+            {pxpipeStatus.installed && (
+              <Button variant="secondary" size="sm" disabled={pxpipeActionLoading || pxpipeStatus.loading} onClick={() => pxpipeAction("restart")}>Restart</Button>
+            )}
+            <Button variant="ghost" size="sm" icon="refresh" loading={pxpipeStatus.loading} disabled={pxpipeActionLoading}
+              onClick={() => { refreshPxpipeStatus(); runPxpipeHealth(); }}>Recheck</Button>
+            {pxpipeHealth && <Badge tone={pxpipeHealth.healthy ? "success" : "warning"}>Health: {pxpipeHealth.healthy ? "OK" : pxpipeHealth.error || "Unhealthy"}</Badge>}
+          </div>
+          {pxpipeActionError && <p role="alert" className="text-xs text-dd-danger">{pxpipeActionError}</p>}
+          <Disclosure title="Threshold and allowed models" icon="tune" defaultOpen={pxpipeEnabled}
+            className="border-t border-dd-border-subtle"
+            summary={`${pxpipeMinChars} chars · ${modelCount ? `${modelCount} allowed` : "Default models"}${suggestions.length ? ` · ${suggestions.length} blocked` : ""}`}>
+            <div className="space-y-3">
+              <div className="grid gap-3 sm:grid-cols-2">
+                <Input label="Minimum chars" disabled={settingWrites.pxpipeMinChars?.pending} type="number"
+                  min="1" step="1" value={pxpipeInputValue} onChange={(event) => handlePxpipeMinChars(event.target.value)}
+                  onBlur={handlePxpipeMinCharsBlur} error={pxpipeMinCharsError} />
+                <Input label="Timeout (ms)" type="number" min="1000" max="120000" step="1"
+                  disabled={settingWrites.pxpipeTimeoutMs?.pending} value={pxpipeTimeoutInputValue}
+                  onChange={(event) => { setPxpipeTimeoutInputValue(event.target.value); setPxpipeTimeoutError(""); }}
+                  onBlur={handlePxpipeTimeoutBlur} error={pxpipeTimeoutError} />
+              </div>
+              <Input label="Allowed models" disabled={settingWrites.pxpipeAllowedModels?.pending}
+                hint="Comma-separated model IDs. Leave blank for the built-in defaults."
+                value={pxpipeAllowedModelsInputValue} onChange={(event) => handlePxpipeAllowedModelsChange(event.target.value)}
+                onBlur={handlePxpipeAllowedModelsBlur} placeholder="claude-fable-5, blackboxai/anthropic/claude-fable-5" />
+              {modelCount > 0 && (
+                <div className="flex flex-wrap gap-2">
+                  {pxpipeAllowedModels.map((model) => <Chip key={model} label={model} size="sm"
+                    onRemove={settingWrites.pxpipeAllowedModels?.pending ? undefined : () => removePxpipeAllowedModel(model)} />)}
+                </div>
+              )}
+              {suggestions.length > 0 && (
+                <div className="space-y-2">
+                  <p className="text-xs text-dd-muted">Recently blocked. Select a model to allow it.</p>
+                  <div className="flex flex-wrap gap-2">
+                    {suggestions.map((model) => <Chip key={model} icon="add" label={model} size="sm"
+                      disabled={settingWrites.pxpipeAllowedModels?.pending} onClick={() => addPxpipeAllowedModel(model)} />)}
+                  </div>
+                </div>
+              )}
+            </div>
+          </Disclosure>
+        </CardContent>
+      </Card>
+
+      <Modal open={showHeadroomInstallModal} title={headroomRunning ? "Headroom" : "Setup Headroom"}
+        onClose={() => setShowHeadroomInstallModal(false)}
+        footer={<>
+          <Button variant="secondary" size="sm" disabled={headroomStatus.loading || headroomActionLoading}
+            onClick={refreshHeadroomStatus}>Recheck</Button>
+          <Button size="sm" onClick={() => setShowHeadroomInstallModal(false)}>Done</Button>
+        </>}>
+        <div className="space-y-3">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-[13px] text-dd-muted">Status</span>
+            <Badge tone={headroomTone}>{headroomStatusLabel}</Badge>
+            {headroomRunning && (
+              <a href={`${process.env.NEXT_PUBLIC_BASE_PATH || ""}/api/headroom/proxy/dashboard`}
+                target="_blank" rel="noreferrer" className={linkStyle}>Open Headroom Dashboard</a>
+            )}
+          </div>
+          {headroomDiagnostic && <SetupDiagnosticCard diagnostic={headroomDiagnostic} onRetry={refreshHeadroomStatus} />}
+          <Input label="Proxy URL" disabled={settingWrites.headroomUrl?.pending || settingWrites.headroomEnabled?.pending}
+            value={headroomUrl} onChange={(event) => setHeadroomUrl(event.target.value)} onBlur={handleHeadroomUrlBlur}
+            placeholder="http://localhost:8787" hint="Local proxies support Start and Stop. You can also use an external sidecar."
+            error={settingWrites.headroomUrl?.error} />
+          <Input label="Timeout (ms)" type="number" min="1000" max="120000" step="1" disabled={settingWrites.headroomTimeoutMs?.pending}
+            value={headroomTimeoutInputValue} onChange={(event) => { setHeadroomTimeoutInputValue(event.target.value); setHeadroomTimeoutError(""); }}
+            onBlur={handleHeadroomTimeoutBlur} hint="Defaults to 15000 ms." error={headroomTimeoutError || settingWrites.headroomTimeoutMs?.error} />
+          {headroomManaged ? (
+            <Button size="sm" variant="secondary" loading={headroomActionLoading} disabled={headroomStatus.loading || settingWrites.headroomUrl?.pending}
+              onClick={handleHeadroomStop}>Stop Headroom</Button>
+          ) : headroomRunning ? (
+            <p className="text-[13px] text-dd-success">Headroom proxy is reachable.</p>
+          ) : headroomCanStart ? (
+            <Button size="sm" loading={headroomActionLoading} disabled={headroomStatus.loading || settingWrites.headroomUrl?.pending}
+              onClick={handleHeadroomStart}>Start Headroom</Button>
+          ) : !headroomLocalUrl ? (
+            <p className="text-[13px] text-dd-warning">Start Headroom at the configured URL, then recheck.</p>
+          ) : !headroomStatus.python ? (
+            <p className="text-[13px] text-dd-warning">Python ≥ 3.10 required for managed local mode.</p>
+          ) : <p className="text-[13px] text-dd-muted">Start Headroom to create the managed environment.</p>}
+          {!headroomDiagnostic && headroomActionError && <p role="alert" className="text-xs text-dd-danger">{headroomActionError}</p>}
+        </div>
+      </Modal>
+      <ReauthDialog prompt={reauth} />
+    </div>
+  );
 }

@@ -167,6 +167,43 @@ it("keeps visible model writes stable", async () => {
   expect(writes).toEqual([{ url: "/api/models/enabled", method: "PUT", body: { providerAlias: "openai", ids: ["saved-model"] } }]);
 });
 
+it("keeps added and unfinished rules across refresh and isolates saves by dialog session", async () => {
+  host = document.createElement("div");
+  document.body.appendChild(host);
+  root = createRoot(host);
+  const onClose = vi.fn();
+  let finish;
+  const onSave = vi.fn(() => new Promise((resolve) => { finish = resolve; }));
+  const render = (providerId, isOpen = true) => act(async () => root.render(React.createElement(
+    ProviderErrorRulesModalModule.default, { isOpen, providerId, rules: [], onSave, onClose }
+  )));
+  const match = () => document.querySelector('input[placeholder="daily cap hit"]');
+  const enter = (text) => act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(match(), text);
+    match().dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  const button = (label) => [...document.querySelectorAll("button")].find((item) => item.textContent.endsWith(label));
+  await render("openai");
+  await enter("quota");
+  await act(async () => button("Add Rule").click());
+  await enter("unfinished");
+  await render("openai");
+  expect(match().value).toBe("unfinished");
+  const save = button("Save");
+  await act(async () => { save.click(); save.click(); });
+  expect(onSave).toHaveBeenCalledOnce();
+  expect(onSave).toHaveBeenCalledWith([{ status: 429, match: "quota", scope: "model" }]);
+  await render("openai", false);
+  await render("openai");
+  await act(async () => finish());
+  expect(onClose).not.toHaveBeenCalled();
+  expect(match().value).toBe("");
+  expect(document.body.textContent).not.toContain("quota");
+  await enter("provider draft");
+  await render("google");
+  expect(match().value).toBe("");
+});
+
 it("attaches invalid rule feedback to the match field", async () => {
   const { default: Modal } = await ProviderErrorRulesModalModule;
   vi.spyOn(HTMLDialogElement.prototype, "showModal").mockImplementation(function () { this.setAttribute("open", ""); });

@@ -73,8 +73,8 @@ export const REVIEW_SURFACES = [
   },
   {
     "source": "src/app/(dashboard)/dashboard/cli-tools/[toolId]/ToolDetailClient.stories.jsx",
-    "title": "V5 review/Pages/cli-tools/ToolDetailClient",
-    "storyId": "v5-review-pages-cli-tools-tooldetailclient--claude",
+    "title": "V5 review/Pages/Documentation",
+    "storyId": "v5-review-pages-documentation--claude",
     "states": [
       "Claude",
       "Codex",
@@ -108,36 +108,36 @@ export const REVIEW_SURFACES = [
       "IncompleteDiscovery"
     ],
     "storyIds": [
-      "v5-review-pages-cli-tools-tooldetailclient--claude",
-      "v5-review-pages-cli-tools-tooldetailclient--codex",
-      "v5-review-pages-cli-tools-tooldetailclient--open-code",
-      "v5-review-pages-cli-tools-tooldetailclient--cowork",
-      "v5-review-pages-cli-tools-tooldetailclient--droid",
-      "v5-review-pages-cli-tools-tooldetailclient--open-claw",
-      "v5-review-pages-cli-tools-tooldetailclient--hermes",
-      "v5-review-pages-cli-tools-tooldetailclient--copilot",
-      "v5-review-pages-cli-tools-tooldetailclient--cline",
-      "v5-review-pages-cli-tools-tooldetailclient--kilo",
-      "v5-review-pages-cli-tools-tooldetailclient--deep-seek-tui",
-      "v5-review-pages-cli-tools-tooldetailclient--jcode",
-      "v5-review-pages-cli-tools-tooldetailclient--grok-build",
-      "v5-review-pages-cli-tools-tooldetailclient--cursor",
-      "v5-review-pages-cli-tools-tooldetailclient--roo",
-      "v5-review-pages-cli-tools-tooldetailclient--continue",
-      "v5-review-pages-cli-tools-tooldetailclient--amp",
-      "v5-review-pages-cli-tools-tooldetailclient--qwen",
-      "v5-review-pages-cli-tools-tooldetailclient--omp",
-      "v5-review-pages-cli-tools-tooldetailclient--pi",
-      "v5-review-pages-cli-tools-tooldetailclient--crush",
-      "v5-review-pages-cli-tools-tooldetailclient--forge",
-      "v5-review-pages-cli-tools-tooldetailclient--smelt",
-      "v5-review-pages-cli-tools-tooldetailclient--codewhale",
-      "v5-review-pages-cli-tools-tooldetailclient--claude-loaded",
-      "v5-review-pages-cli-tools-tooldetailclient--claude-endpoint-menu",
-      "v5-review-pages-cli-tools-tooldetailclient--unknown-tool",
-      "v5-review-pages-cli-tools-tooldetailclient--loading",
-      "v5-review-pages-cli-tools-tooldetailclient--discovery-unavailable",
-      "v5-review-pages-cli-tools-tooldetailclient--incomplete-discovery"
+      "v5-review-pages-documentation--claude",
+      "v5-review-pages-documentation--codex",
+      "v5-review-pages-documentation--open-code",
+      "v5-review-pages-documentation--cowork",
+      "v5-review-pages-documentation--droid",
+      "v5-review-pages-documentation--open-claw",
+      "v5-review-pages-documentation--hermes",
+      "v5-review-pages-documentation--copilot",
+      "v5-review-pages-documentation--cline",
+      "v5-review-pages-documentation--kilo",
+      "v5-review-pages-documentation--deep-seek-tui",
+      "v5-review-pages-documentation--jcode",
+      "v5-review-pages-documentation--grok-build",
+      "v5-review-pages-documentation--cursor",
+      "v5-review-pages-documentation--roo",
+      "v5-review-pages-documentation--continue",
+      "v5-review-pages-documentation--amp",
+      "v5-review-pages-documentation--qwen",
+      "v5-review-pages-documentation--omp",
+      "v5-review-pages-documentation--pi",
+      "v5-review-pages-documentation--crush",
+      "v5-review-pages-documentation--forge",
+      "v5-review-pages-documentation--smelt",
+      "v5-review-pages-documentation--codewhale",
+      "v5-review-pages-documentation--claude-loaded",
+      "v5-review-pages-documentation--claude-endpoint-menu",
+      "v5-review-pages-documentation--unknown-tool",
+      "v5-review-pages-documentation--loading",
+      "v5-review-pages-documentation--discovery-unavailable",
+      "v5-review-pages-documentation--incomplete-discovery"
     ],
     "pathname": "/dashboard/cli-tools/claude",
     "routePattern": "/dashboard/cli-tools/[^/]+",
@@ -507,6 +507,7 @@ export const REVIEW_SURFACES = [
     "states": [
       "Streaming",
       "Filtered",
+      "NarrowFiltered",
       "Paused",
       "ResumeFromPause",
       "Empty",
@@ -516,6 +517,7 @@ export const REVIEW_SURFACES = [
     "storyIds": [
       "v5-review-pages-operations-consolelogclient--streaming",
       "v5-review-pages-operations-consolelogclient--filtered",
+      "v5-review-pages-operations-consolelogclient--narrow-filtered",
       "v5-review-pages-operations-consolelogclient--paused",
       "v5-review-pages-operations-consolelogclient--resume-from-pause",
       "v5-review-pages-operations-consolelogclient--empty",
@@ -1176,12 +1178,14 @@ export const REVIEW_SURFACES = [
     "title": "V5 review/Pages/monitoring/MonitoringPage",
     "storyId": "v5-review-pages-monitoring-monitoringpage--loaded",
     "states": [
+      "Postgres",
       "Loaded",
       "RequestFailure",
       "Loading",
       "PausePolling"
     ],
     "storyIds": [
+      "v5-review-pages-monitoring-monitoringpage--postgres",
       "v5-review-pages-monitoring-monitoringpage--loaded",
       "v5-review-pages-monitoring-monitoringpage--request-failure",
       "v5-review-pages-monitoring-monitoringpage--loading",
@@ -1214,8 +1218,9 @@ export const REVIEW_SURFACES = [
   {
     "source": "src/app/(dashboard)/dashboard/playground/PlaygroundPageClient.stories.jsx",
     "title": "V5 review/Pages/playground/PlaygroundPageClient",
-    "storyId": "v5-review-pages-playground-playgroundpageclient--empty-conversation",
+    "storyId": "v5-review-pages-playground-playgroundpageclient--first-use",
     "states": [
+      "FirstUse",
       "EmptyConversation",
       "SendsCompletion",
       "ModelMenuProviderSwitch",
@@ -1223,6 +1228,7 @@ export const REVIEW_SURFACES = [
       "CompletionError"
     ],
     "storyIds": [
+      "v5-review-pages-playground-playgroundpageclient--first-use",
       "v5-review-pages-playground-playgroundpageclient--empty-conversation",
       "v5-review-pages-playground-playgroundpageclient--sends-completion",
       "v5-review-pages-playground-playgroundpageclient--model-menu-provider-switch",
@@ -1681,14 +1687,16 @@ export const REVIEW_SURFACES = [
       "SyncingLoading",
       "SyncResult",
       "DiscoveryError",
-      "SaveError"
+      "SaveError",
+      "NoConnections"
     ],
     "storyIds": [
       "v5-review-pages-providers-syncprovidermodelsmodal--open-ready",
       "v5-review-pages-providers-syncprovidermodelsmodal--syncing-loading",
       "v5-review-pages-providers-syncprovidermodelsmodal--sync-result",
       "v5-review-pages-providers-syncprovidermodelsmodal--discovery-error",
-      "v5-review-pages-providers-syncprovidermodelsmodal--save-error"
+      "v5-review-pages-providers-syncprovidermodelsmodal--save-error",
+      "v5-review-pages-providers-syncprovidermodelsmodal--no-connections"
     ],
     "pathname": "/dashboard/providers/openai",
     "routePattern": "/dashboard/providers/[^/]+",
@@ -2853,7 +2861,7 @@ export const REVIEW_SURFACES = [
     "storyIds": [
       "v5-review-pages-usage-page--overview"
     ],
-    "pathname": "/dashboard/usage",
+    "pathname": "",
     "routePattern": "/dashboard/usage",
     "routePriority": 0,
     "standalone": false
@@ -4416,6 +4424,21 @@ export const REVIEW_SURFACES = [
       "v5-review-components-durin-ds-data-datatable--narrow",
       "v5-review-components-durin-ds-data-datatable--dense-long-values",
       "v5-review-components-durin-ds-data-datatable--frameless"
+    ],
+    "pathname": "",
+    "routePattern": null,
+    "routePriority": 0,
+    "standalone": false
+  },
+  {
+    "source": "src/shared/ui/components/Disclosure.stories.jsx",
+    "title": "V5 review/Components/Durin DS/Forms/Disclosure",
+    "storyId": "v5-review-components-durin-ds-forms-disclosure--optional-settings",
+    "states": [
+      "OptionalSettings"
+    ],
+    "storyIds": [
+      "v5-review-components-durin-ds-forms-disclosure--optional-settings"
     ],
     "pathname": "",
     "routePattern": null,

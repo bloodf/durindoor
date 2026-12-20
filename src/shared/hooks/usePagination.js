@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
+import { isString } from "@/shared/utils/typeChecks.js";
 
 const ALL_PAGES = 1;
 
@@ -8,8 +9,15 @@ function isAllPageSize(pageSize) {
   return pageSize === "all";
 }
 
+// Restored filters can contain numeric strings. Non-finite or fractional
+// offsets must never turn a populated table into an apparently blank page.
+function positiveInteger(value) {
+  const number = isString(value) ? Number(value) : value;
+  return Number.isFinite(number) ? Math.max(1, Math.floor(number)) : 1;
+}
+
 function safePageSize(pageSize) {
-  return isAllPageSize(pageSize) ? "all" : Math.max(1, Math.floor(Number(pageSize)) || 1);
+  return isAllPageSize(pageSize) ? "all" : positiveInteger(pageSize);
 }
 
 /**
@@ -30,37 +38,25 @@ function safePageSize(pageSize) {
  * }}
  */
 export function usePagination({ items = [], pageSize = 20, resetKey = null } = {}) {
-  const initialSize = safePageSize(pageSize);
-  const [page, setPage] = useState(1);
-  const [currentPageSize, setCurrentPageSize] = useState(initialSize);
-
-  useEffect(() => {
-    setPage(1);
-  }, [resetKey]);
+  const [position, setPosition] = useState({ key: resetKey, page: 1 });
+  const [currentPageSize, setCurrentPageSize] = useState(() => safePageSize(pageSize));
 
   const totalItems = items.length;
   const totalPages = isAllPageSize(currentPageSize) ? ALL_PAGES : Math.max(1, Math.ceil(totalItems / currentPageSize));
 
-  useEffect(() => {
-    setPage((p) => Math.min(p, totalPages));
-  }, [totalPages]);
+  // Reconcile before children render. A filter change must never briefly
+  // display page N of the new results or resurrect it when rows grow back.
+  const reset = !Object.is(position.key, resetKey);
+  const safePage = reset ? 1 : clampPage(position.page, totalPages);
+  if (reset || position.page !== safePage) setPosition({ key: resetKey, page: safePage });
 
-  const safePage = Math.min(page, totalPages);
-
-  const pageItems = useMemo(() => {
-    if (isAllPageSize(currentPageSize)) return items.slice();
-    const start = (safePage - 1) * currentPageSize;
-    return items.slice(start, start + currentPageSize);
-  }, [items, safePage, currentPageSize]);
-
-  const setPageSafe = (next) => {
-    setPage((p) => Math.min(Math.max(1, next), totalPages || 1));
-  };
+  const pageItems = useMemo(() => paginate(items, safePage, currentPageSize), [items, safePage, currentPageSize]);
+  const setPageSafe = (next) => setPosition({ key: resetKey, page: clampPage(next, totalPages) });
 
   const setPageSize = (size) => {
     const next = safePageSize(size);
     setCurrentPageSize(next);
-    setPage(1);
+    setPageSafe(1);
   };
 
   return {
@@ -79,12 +75,12 @@ export function usePagination({ items = [], pageSize = 20, resetKey = null } = {
  * returns every item on page 1.
  */
 export function paginate(items, page, pageSize) {
-  const safePage = Math.max(1, Math.floor(Number(page)) || 1);
-  if (isAllPageSize(pageSize)) return safePage === 1 ? items.slice() : [];
-  const safePageSize = Math.max(1, Math.floor(Number(pageSize)) || 1);
-  const start = (safePage - 1) * safePageSize;
-  return items.slice(start, start + safePageSize);
+  const safePage = positiveInteger(page);
+  const size = safePageSize(pageSize);
+  if (isAllPageSize(size)) return safePage === 1 ? items.slice() : [];
+  const start = (safePage - 1) * size;
+  return items.slice(start, start + size);
 }
 export function clampPage(page, totalPages) {
-  return Math.min(Math.max(1, page), Math.max(1, totalPages));
+  return Math.min(positiveInteger(page), positiveInteger(totalPages));
 }

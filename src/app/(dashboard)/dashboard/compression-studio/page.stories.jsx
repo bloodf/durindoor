@@ -16,10 +16,11 @@ export const Empty = {
   name: "Empty",
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(await canvas.findByRole("heading", { name: "Test Savers", level: 1 })).toBeVisible();
+    await expect(await canvas.findByText("Preview request")).toBeVisible();
+    await expect(canvas.getByRole("button", { name: "Run preview" })).toBeDisabled();
     await expect(canvas.getByText("No preview yet")).toBeVisible();
-    await expect(canvas.getByLabelText("Engine")).toBeVisible();
-    await expect(canvas.getByLabelText("Example preset")).toBeVisible();
+    await expect(canvas.getByRole("combobox", { name: "Engine" })).toBeVisible();
+    await expect(canvas.getByRole("combobox", { name: "Example preset" })).toBeVisible();
   },
 };
 
@@ -35,9 +36,12 @@ export const PreviewResult = {
     await userEvent.click(run);
     const resultsHeading = await canvas.findByRole("heading", { name: "Results", level: 2 });
     await expect(resultsHeading).toBeVisible();
-    await expect(canvas.getByText("45.25%")).toBeVisible();
-    const showRaw = await canvas.findByRole("button", { name: "Show raw JSON" });
+    const rtk = within(canvas.getByRole("row", { name: /\brtk\b/i }));
+    await expect(rtk.getByText("45.25%")).toBeVisible();
+    const showRaw = rtk.getByRole("button", { name: /JSON$/, expanded: false });
+    await expect(showRaw).toHaveTextContent("Show raw JSON");
     await userEvent.click(showRaw);
+    await expect(showRaw).toHaveAttribute("aria-expanded", "true");
     const rawRegion = await canvas.findByRole("region", { name: "rtk raw output" });
     await expect(rawRegion).toBeVisible();
     await expect(within(rawRegion).getByText(/"model": "openai\/gpt-4o"/)).toBeVisible();

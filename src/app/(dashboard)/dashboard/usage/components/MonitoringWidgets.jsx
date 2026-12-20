@@ -1,8 +1,8 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
-import PropTypes from "prop-types";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Card } from "@/shared/ui/components/Card.jsx";
+import { formatUptime } from "@/shared/utils/usageFormat.js";
 import Button from "@/shared/ui/components/Button.jsx";
 import { cn } from "@/shared/utils/cn";
 import { translate as t } from "@/i18n/runtime";
@@ -11,6 +11,19 @@ import api from "@/shared/utils/api";
 
 const REFRESH_MS = 15000;
 
+// Keep usable rows, but never report a broken list as measured inactivity.
+function measuredRows(rows, valid) {
+  if (!Array.isArray(rows)) return null;
+  const usable = rows.filter(valid);
+  return rows.length && !usable.length ? null : usable;
+}
+
+function formatLastUsed(value) {
+  if (!isString(value) && !Number.isFinite(value)) return "—";
+  const date = new Date(value);
+  return Number.isFinite(date.getTime()) ? date.toLocaleString() : "—";
+}
+
 /** Live runtime and recorded provider health, independent of the usage date filter. */
 export default function MonitoringWidgets() {
   const [data, setData] = useState(null);
@@ -18,7 +31,7 @@ export default function MonitoringWidgets() {
   const [loading, setLoading] = useState(true);
   const [auto, setAuto] = useState(true);
   const [lastAt, setLastAt] = useState(null);
-  const [refreshNonce, setRefreshNonce] = useState(0);
+  const refresh = useRef(null);
 
   const load = useCallback(async (signal) => {
     setLoading(true);
@@ -29,9 +42,14 @@ export default function MonitoringWidgets() {
       const json = await api.get("/api/monitoring", {
         cache: "no-store", signal, defaultHeaders: false, strictJson: true, skipErrorBody: true, parseEmptyJson: true,
       });
-      if (!json?.runtime || !json?.activity) throw new Error("Invalid monitoring snapshot");
+      if (json?.activity?.today === null) throw new Error("Monitoring activity unavailable");
+      const activeDetail = measuredRows(json?.runtime?.activeDetail, (row) => Number.isFinite(row?.count));
+      const health = measuredRows(json?.health, (row) => isString(row?.id) && row.id.trim());
+      if (json?.ok === false || !Number.isFinite(json?.activity?.today?.requests) || !activeDetail || !health) {
+        throw new Error("Invalid monitoring snapshot");
+      }
       if (signal.aborted) return;
-      setData(json);
+      setData({ ...json, runtime: { ...json.runtime, activeDetail }, health });
       setError("");
       setLastAt(new Date());
     } catch (e) {
@@ -41,76 +59,96 @@ export default function MonitoringWidgets() {
     }
   }, []);
 
+  /** Manual and scheduled reads share one slot. Only a visible, live widget rearms it. */
   useEffect(() => {
-    const controller = new AbortController();
+    let timer;
+    let controller;
     let pending = false;
-    const tick = async () => {
-      if (pending) return;
+    const cancel = () => {
+      clearTimeout(timer);
+      controller?.abort();
+      pending = false;
+    };
+    const read = async () => {
+      if (pending || document.hidden) return;
+      cancel();
       pending = true;
-      try { await load(controller.signal); }
-      finally { pending = false; }
+      controller = new AbortController();
+      const { signal } = controller;
+      await load(signal);
+      if (signal.aborted) return;
+      pending = false;
+      if (auto && !document.hidden) timer = setTimeout(read, REFRESH_MS);
     };
-    tick();
-    const timer = auto ? setInterval(tick, REFRESH_MS) : null;
+    const syncVisibility = () => {
+      if (auto && !document.hidden) void read();
+      else {
+        cancel();
+        setLoading(false);
+      }
+    };
+    refresh.current = read;
+    document.addEventListener("visibilitychange", syncVisibility);
+    syncVisibility();
     return () => {
-      controller.abort();
-      clearInterval(timer);
+      cancel();
+      refresh.current = null;
+      document.removeEventListener("visibilitychange", syncVisibility);
     };
-  }, [auto, load, refreshNonce]);
-
-  const refresh = () => {
-    setLoading(true);
-    // The refresh effect owns cancellation on navigation and subsequent refreshes.
-    setRefreshNonce((value) => value + 1);
-  };
+  }, [auto, load]);
 
   const rt = data?.runtime || {};
   const act = data?.activity || {};
   const today = act.today || {};
   const health = data?.health || [];
 
+  const columns = [t("Provider"), t("Requests"), t("Errors"), t("Success rate"), t("Last used")];
+  const sqlite = rt.dbEngine === "sqlite";
+  const engine = sqlite ? "SQLite" : rt.dbEngine === "postgres" ? "PostgreSQL" : "—";
+  const summary = [
+    [t("Gateway"), error ? t("Error") : data ? t("Online") : loading ? t("Loading") : "—",
+      error ? "text-dd-danger" : data ? "text-dd-success" : ""],
+    [t("Gateway latency"), data?.latencyMs != null ? `${data.latencyMs} ms` : "—",
+      data?.latencyMs > 1000 ? "text-dd-warning" : ""],
+    [t("Activity (24h)"), formatNum(today.requests)],
+    [t("Storage"), sqlite && isString(rt.dbSizeLabel) && rt.dbSizeLabel ? rt.dbSizeLabel : engine],
+  ];
+  const details = [
+    [t("Version"), data?.version], [t("Uptime"), formatUptime(rt.processUptimeSec)],
+    ["Node", rt.nodeVersion], [t("Memory"), rt.memoryRssMB != null ? `${rt.memoryRssMB} MB` : null],
+    [t("Last error"), rt.errorProvider], [t("Prompt tokens"), formatNum(today.promptTokens)],
+    [t("Completion tokens"), formatNum(today.completionTokens)], [t("Active providers"), formatNum(today.providers)],
+    [t("Models used"), formatNum(today.models)], [t("Providers recorded"), formatNum(health.length)],
+    [t("Type"), engine],
+    ...(sqlite ? [[t("File"), basename(rt.dbPath)]] : []),
+    [t("Data dir"), basename(rt.dataDir)],
+    // Leave idle lists in the runtime summary. Rows surface on the first
+    // measured activity without an extra click or a second empty panel.
+    ...(!rt.activeDetail?.length ? [[t("Active requests"), t("No active requests")]] : []),
+    ...(!health.length ? [[t("Provider health (7d)"), t("No provider activity")]] : []),
+  ];
+
   return (
-    <div className="flex min-w-0 flex-col gap-6 px-1 sm:px-0">
-      {/* Header + refresh controls */}
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h2 className="text-lg font-semibold text-dd-text">
-            {t("Monitoring")}
-          </h2>
-          <p className="text-sm text-dd-muted">
-            {t("Runtime status, activity, and per-provider health.")}
-          </p>
+    <Card padding="sm" className="@container flex flex-col gap-3 [overflow-wrap:anywhere]">
+      <div className="flex flex-wrap items-center justify-between gap-x-1 gap-y-1">
+        <div className="flex flex-wrap items-baseline gap-x-2">
+          <h2 className="text-sm font-semibold text-dd-text">{t("Monitoring")}</h2>
+          {lastAt && <span className="hidden text-xs text-dd-muted @xl:inline">{t("Updated")} {lastAt.toLocaleTimeString()}</span>}
         </div>
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
+        <div className="flex flex-wrap items-center gap-1">
+          <Button
+            className="@max-xl:px-1"
+            size="sm"
+            variant="ghost"
             aria-pressed={auto}
-            onClick={() => setAuto((v) => !v)}
-            className={cn(
-              "flex min-h-11 items-center gap-2 rounded-dd px-3 text-[13px] font-medium transition-colors cursor-pointer",
-              auto
-                ? "bg-dd-accent/10 text-dd-accent"
-                : "text-dd-muted hover:bg-dd-surface-2 hover:text-dd-text"
-            )}
+            title={auto ? t("Pause live updates") : t("Resume live updates")}
+            icon={auto ? "pause" : "play_arrow"}
+            onClick={() => setAuto((value) => !value)}
           >
-            <span
-              className={cn("size-2 rounded-full", auto ? "bg-dd-success" : "bg-dd-muted")}
-            />
             {auto ? t("Live") : t("Paused")}
-          </button>
-          <Button variant="secondary" onClick={refresh} disabled={loading}>
-            <span className="flex items-center gap-2">
-              <span
-                aria-hidden="true"
-                className={cn(
-                  "material-symbols-outlined text-[16px]",
-                  loading && "animate-spin"
-                )}
-              >
-                progress_activity
-              </span>
-              {t("Refresh")}
-            </span>
+          </Button>
+          <Button className="@max-xl:px-1" size="sm" variant="ghost" icon="refresh" loading={loading} disabled={loading} onClick={() => refresh.current?.()}>
+            {t("Refresh")}
           </Button>
         </div>
       </div>
@@ -127,150 +165,81 @@ export default function MonitoringWidgets() {
         </div>
       )}
 
-      {/* System summary cards */}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <StatCard
-          icon="dns"
-          label={t("Gateway")}
-          value={error ? t("Error") : data ? t("Online") : t("Loading")}
-          tone={error ? "bad" : data ? "good" : "neutral"}
-          rows={[
-            [t("Latency"), data ? `${data.latencyMs} ms` : "-"],
-            [t("Version"), data?.version || "-"],
-            [t("Uptime"), formatUptime(rt.processUptimeSec)],
-            ["Node", rt.nodeVersion || "-"],
-          ]}
-        />
-        <StatCard
-          icon="bar_chart"
-          label={t("Activity (24h)")}
-          value={formatNum(today.requests)}
-          tone="neutral"
-          rows={[
-            [t("Prompt tokens"), formatNum(today.promptTokens)],
-            [t("Completion tokens"), formatNum(today.completionTokens)],
-            [t("Active providers"), formatNum(today.providers)],
-            [t("Models used"), formatNum(today.models)],
-          ]}
-        />
-        <StatCard
-          icon="bolt"
-          label={t("Gateway latency")}
-          value={data ? `${data.latencyMs} ms` : "-"}
-          tone={data && data.latencyMs > 1000 ? "warn" : "neutral"}
-          rows={[
-            [t("Version"), data?.version || "-"],
-            [t("Memory"), rt.memoryRssMB ? `${rt.memoryRssMB} MB` : "-"],
-            [t("Last error"), rt.errorProvider || "-"],
-            [t("Updated"), lastAt ? lastAt.toLocaleTimeString() : "-"],
-          ]}
-        />
-        <StatCard
-          icon="storage"
-          label={t("Storage")}
-          value={rt.dbSizeLabel || "-"}
-          tone="neutral"
-          rows={[
-            [t("Type"), "SQLite"],
-            [t("File"), basename(rt.dbPath) || "-"],
-            [t("Data dir"), basename(rt.dataDir) || "-"],
-            [t("Providers recorded"), formatNum(health.length)],
-          ]}
-        />
-      </div>
-      <Card padding="sm">
-        <h3 className="mb-3 font-semibold text-dd-text">{t("Active requests")}</h3>
-        {rt.activeDetail?.length ? (
-          <ul className="flex flex-col gap-2 text-sm text-dd-text">
-            {rt.activeDetail.map((request, index) => (
-              <li key={`${request.provider}:${request.model}:${request.account}:${index}`} className="flex flex-wrap justify-between gap-2">
-                <span>{request.provider} · {request.model} · {request.account}</span>
-                <span className="font-mono">{formatNum(request.count)}</span>
-              </li>
-            ))}
-          </ul>
-        ) : <p className="text-sm text-dd-muted">{t("No active requests")}</p>}
-      </Card>
-      <Card padding="sm" role="region" aria-label="Recorded provider health">
-        <h3 className="mb-3 font-semibold text-dd-text">{t("Provider health (7d)")}</h3>
-        {health.length ? (
-          <div role="region" aria-label="Recorded provider health table" tabIndex={0} className="overflow-x-auto">
-            <table className="w-full text-sm text-dd-text">
-              <thead className="text-left text-dd-muted"><tr>
-                {[t("Provider"), t("Requests"), t("Errors"), t("Success rate"), t("Last used")].map((label) => <th key={label} className="p-2">{label}</th>)}
-              </tr></thead>
-              <tbody>{health.map((provider) => (
-                <tr key={provider.id} className="border-t border-dd-border-subtle">
-                  <td className="p-2">{provider.name || provider.id}</td>
-                  <td className="p-2 font-mono">{formatNum(provider.requests)}</td>
-                  <td className="p-2 font-mono">{formatNum(provider.errors)}</td>
-                  <td className="p-2 font-mono">{provider.successRate == null ? "—" : `${provider.successRate}%`}</td>
-                  <td className="p-2">{provider.lastUsed ? new Date(provider.lastUsed).toLocaleString() : "—"}</td>
-                </tr>
-              ))}</tbody>
-            </table>
+      <dl className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,8rem),1fr))] gap-2 text-xs">
+        {summary.map(([label, value, tone]) => (
+          <div key={label}>
+            <dt className="text-dd-muted">{label}</dt>
+            <dd className={cn("text-base font-semibold tabular-nums", tone || "text-dd-text")}>{value}</dd>
           </div>
-        ) : <p className="text-sm text-dd-muted">{t("No provider activity")}</p>}
-      </Card>
-    </div>
-  );
-}
-
-function StatCard({ icon, label, value, rows, tone }) {
-  const toneClass =
-    {
-      good: "text-dd-success",
-      bad: "text-dd-danger",
-      warn: "text-dd-warning",
-      neutral: "text-dd-text",
-    }[tone] || "text-dd-text";
-
-  return (
-    <Card padding="sm">
-      <div className="flex flex-col gap-3">
-        <div className="flex items-center gap-2">
-          <span className="material-symbols-outlined text-[18px] text-dd-muted">
-            {icon}
-          </span>
-          <span className="text-xs font-semibold uppercase tracking-wider text-dd-muted">
-            {label}
-          </span>
-        </div>
-        <div className={cn("text-2xl font-semibold tabular-nums", toneClass)}>{value}</div>
-        <dl className="flex flex-col gap-1">
-          {rows.map(([k, v]) => (
-            <div key={k} className="flex items-center justify-between gap-2 text-xs">
-              <dt className="text-dd-muted">{k}</dt>
-              <dd className="truncate font-medium text-dd-text">{v}</dd>
+        ))}
+      </dl>
+      {data && <>
+        <details className="text-xs text-dd-muted">
+          <summary className="cursor-pointer font-medium">{t("Runtime and activity details")}</summary>
+          <dl className="mt-2 grid grid-cols-[repeat(auto-fit,minmax(min(100%,13rem),1fr))] gap-x-6 gap-y-1">
+            {lastAt && <div className="flex justify-between gap-2 @xl:hidden">
+              <dt>{t("Updated")}</dt>
+              <dd className="font-medium text-dd-text">{lastAt.toLocaleTimeString()}</dd>
+            </div>}
+            {details.map(([label, value]) => (
+              <div key={label} className="flex justify-between gap-2">
+                <dt>{label}</dt>
+                <dd className="text-right font-medium text-dd-text">{value || "—"}</dd>
+              </div>
+            ))}
+          </dl>
+        </details>
+        {rt.activeDetail.length > 0 && (
+          <section className="border-t border-dd-border-subtle pt-2">
+            <h3 className="mb-1 text-xs font-semibold text-dd-text">{t("Active requests")}</h3>
+            <ul className="flex max-h-40 flex-col gap-1 overflow-auto text-xs text-dd-text">
+              {rt.activeDetail.map((request, index) => (
+                <li key={index} className="flex flex-wrap justify-between gap-2">
+                  <span>{[request.provider, request.model, request.account].filter(isString).filter(Boolean).join(" · ") || "—"}</span>
+                  <span className="font-mono">{formatNum(request.count)}</span>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+        {health.length > 0 && (
+          <section className="min-w-0 border-t border-dd-border-subtle pt-2" role="region" aria-label="Recorded provider health">
+            <h3 className="mb-1 text-xs font-semibold text-dd-text">{t("Provider health (7d)")}</h3>
+            <div role="region" aria-label="Recorded provider health table" tabIndex={0} className="max-h-72 overflow-auto">
+              {/* One table keeps column associations while narrow panels stack each provider's values. */}
+              <table className="w-full text-xs text-dd-text @max-xl:block">
+                <thead className="text-left text-dd-muted @max-xl:sr-only"><tr>
+                  {columns.map((label) => <th scope="col" key={label} className="p-2">{label}</th>)}
+                </tr></thead>
+                <tbody className="@max-xl:block">{health.map((provider) => (
+                  <tr key={provider.id} className="border-t border-dd-border-subtle @max-xl:grid @max-xl:grid-cols-3 @max-xl:gap-1 @max-xl:py-2">
+                    <th scope="row" className="text-left font-medium @max-xl:col-span-full @xl:p-2">
+                      {(isString(provider.name) && provider.name.trim()) || provider.id}
+                    </th>
+                    {[
+                      formatNum(provider.requests), formatNum(provider.errors),
+                      Number.isFinite(provider.successRate) ? `${provider.successRate}%` : "—",
+                      formatLastUsed(provider.lastUsed),
+                    ].map((value, index) => (
+                      <td key={columns[index + 1]} className="font-mono last:font-sans @max-xl:last:col-span-full @xl:p-2">
+                        <span aria-hidden="true" className="block font-sans text-dd-muted @xl:hidden">{columns[index + 1]}</span>
+                        {value}
+                      </td>
+                    ))}
+                  </tr>
+                ))}</tbody>
+              </table>
             </div>
-          ))}
-        </dl>
-      </div>
+          </section>
+        )}
+      </>}
     </Card>
   );
 }
 
-StatCard.propTypes = {
-  icon: PropTypes.string.isRequired,
-  label: PropTypes.string.isRequired,
-  value: PropTypes.string.isRequired,
-  rows: PropTypes.array.isRequired,
-  tone: PropTypes.string.isRequired,
-};
-
 function formatNum(n) {
-  if (n === null || n === undefined) return "—";
-  return Number(n).toLocaleString("en-US");
-}
-
-function formatUptime(sec) {
-  if (!sec || sec < 0) return "-";
-  const d = Math.floor(sec / 86400);
-  const h = Math.floor((sec % 86400) / 3600);
-  const m = Math.floor((sec % 3600) / 60);
-  if (d > 0) return `${d}d ${h}h`;
-  if (h > 0) return `${h}h ${m}m`;
-  return `${m}m`;
+  if (!Number.isFinite(n)) return "—";
+  return n.toLocaleString("en-US");
 }
 
 function basename(p) {

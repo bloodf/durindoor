@@ -225,3 +225,18 @@ describe("generic example card catalog reads", () => {
     expect(callsTo(CUSTOM)).toHaveLength(before + 1);
   });
 });
+
+it("keeps a manual vendor ID when the image catalog arrives late", async () => {
+  const pending = deferred();
+  routes[SYNC] = () => pending.promise;
+  await render();
+  const model = view().getByRole("textbox", { name: "Model" });
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(model, "vendor/manual");
+    model.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  await act(async () => pending.resolve(json(200, synced({ id: "other", kind: "image" }))));
+  expect(example()).toContain(PROVIDER + "/vendor/manual");
+  expect(example()).toContain("Bearer YOUR_KEY");
+  expect(fetchMock).toHaveBeenCalledTimes(4);
+});

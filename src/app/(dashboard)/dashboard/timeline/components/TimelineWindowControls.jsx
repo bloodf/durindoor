@@ -32,7 +32,7 @@ export function resolveLane(value) {
  */
 export default function TimelineWindowControls({ windowKey = DEFAULT_WINDOW, onWindowChange, laneBy = DEFAULT_LANE, onLaneByChange, live = false, onLiveChange }) {
   return (
-    <div className="flex flex-wrap items-center gap-3">
+    <div className="flex min-w-0 flex-wrap items-center gap-2">
       <SegmentedControl
         aria-label="Time window"
         size="sm"
@@ -40,10 +40,10 @@ export default function TimelineWindowControls({ windowKey = DEFAULT_WINDOW, onW
         value={resolveWindow(windowKey).value}
         onChange={onWindowChange}
       />
-      <div className="w-40">
+      <div className="w-36 max-w-full">
         <Select aria-label="Group lanes by" size="sm" options={LANE_OPTIONS} value={resolveLane(laneBy)} onChange={onLaneByChange} />
       </div>
-      <Toggle checked={live} onChange={onLiveChange} label="Live" aria-label="Live timeline updates" />
+      <Toggle size="sm" checked={live} onChange={onLiveChange} label="Live" aria-label="Live timeline updates" />
     </div>
   );
 }

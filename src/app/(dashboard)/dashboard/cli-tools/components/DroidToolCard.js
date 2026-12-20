@@ -1,19 +1,18 @@
 "use client";
 
-import { useState, useEffect, useRef } from "react";
+import { useState } from "react";
 import { ModelSelectModal, ManualConfigModal } from "@/shared/components";
 import { Card } from "@/shared/ui/components/Card";
 import Button from "@/shared/ui/components/Button";
 import IconButton from "@/shared/ui/components/IconButton";
 import { Badge } from "@/shared/ui/components/Badge";
 import Image from "next/image";
-import BaseUrlSelect from "./BaseUrlSelect";
-import ApiKeySelect from "./ApiKeySelect";
-import { matchKnownEndpoint } from "./cliEndpointMatch";
+import { CliSettingsActions, CliConnectionFields } from "./CliSettingsFields";
+import { ensureV1, matchKnownEndpoint } from "./cliEndpointMatch";
 import { isUndefined } from "../../../../../shared/utils/typeChecks.js";
 import DocsLink from "@/shared/components/DocsLink";
 import { isDurinDoorDroidModel } from "@/shared/utils/droidConfig";
-import { loadModelAliases } from "@/shared/utils/modelAliases";
+import { previewCliUrl, useCliAliases, useCliStatus, useCliWrite } from "./cliToolState";
 import api from "@/shared/utils/api";
 
 const CLOUD_URL = process.env.NEXT_PUBLIC_CLOUD_URL;
@@ -33,6 +32,29 @@ const settle = (call) => call.then(
   }
 );
 
+// Render parsed HTTP error bodies just like successful reads.
+async function readStatus() {
+  try {
+    const { body } = await settle(api.get(SETTINGS_URL, { ...READ_BODY, defaultHeaders: false }));
+    return body;
+  } catch (error) {
+    return { installed: false, error: error.message };
+  }
+}
+
+const isManagedModel = (model) => model?.durinDoorManaged === true || isDurinDoorDroidModel(model);
+
+function savedModels(status) {
+  if (!status?.installed) return [];
+  const models = status.settings?.customModels || [];
+  const managed = models.filter(isManagedModel)
+    .sort((a, b) => (a.index || 0) - (b.index || 0))
+    .map((model) => model.model);
+  if (managed.length) return managed;
+  const legacy = models.find((model) => model.id === "custom:9Router-0");
+  return legacy?.model ? [legacy.model] : [];
+}
+
 export default function DroidToolCard({
   tool,
   isExpanded,
@@ -41,6 +63,7 @@ export default function DroidToolCard({
   hasActiveProviders,
   apiKeys,
   activeProviders,
+  keyRequired = false,
   cloudEnabled,
   initialStatus,
   tunnelEnabled,
@@ -48,21 +71,20 @@ export default function DroidToolCard({
   tailscaleEnabled,
   tailscaleUrl
 }) {
-  const [droidStatus, setDroidStatus] = useState(initialStatus || null);
-  const [checkingDroid, setCheckingDroid] = useState(false);
-  const [applying, setApplying] = useState(false);
-  const [restoring, setRestoring] = useState(false);
+  const { status: droidStatus, checking: checkingDroid, refresh: checkDroidStatus } =
+    useCliStatus(initialStatus, isExpanded, readStatus);
+  const modelAliases = useCliAliases(isExpanded);
+  const { applying, restoring, begin, finish } = useCliWrite();
   const [message, setMessage] = useState(null);
   const [selectedApiKey, setSelectedApiKey] = useState("");
-  const [modelList, setModelList] = useState([]);
+  const [editedModels, setModelList] = useState(null);
   const [modelInput, setModelInput] = useState("");
   const [modalOpen, setModalOpen] = useState(false);
-  const [modelAliases, setModelAliases] = useState({});
   const [showManualConfigModal, setShowManualConfigModal] = useState(false);
   const [customBaseUrl, setCustomBaseUrl] = useState("");
-  const hasInitializedModel = useRef(false);
 
-  const isManagedModel = (model) => model?.durinDoorManaged === true || isDurinDoorDroidModel(model);
+  // An empty draft means the user removed every model.
+  const modelList = editedModels ?? savedModels(droidStatus);
 
   const getConfigStatus = () => {
     if (!droidStatus?.installed) return null;
@@ -74,87 +96,32 @@ export default function DroidToolCard({
 
   const configStatus = getConfigStatus();
 
-  useEffect(() => {
-    if (initialStatus) setDroidStatus(initialStatus);
-  }, [initialStatus]);
-
-  useEffect(() => {
-    if (isExpanded && !droidStatus) {
-      checkDroidStatus();
-      fetchModelAliases();
-    }
-    if (isExpanded) fetchModelAliases();
-  }, [isExpanded]);
-
-  const fetchModelAliases = () => loadModelAliases(setModelAliases);
-
-  // Pre-fill model list from existing config (supports multi-model)
-  useEffect(() => {
-    if (droidStatus?.installed && !hasInitializedModel.current) {
-      hasInitializedModel.current = true;
-      const existingModels = (droidStatus.settings?.customModels || []).
-      filter(isManagedModel).
-      sort((a, b) => (a.index || 0) - (b.index || 0)).
-      map((m) => m.model);
-      if (existingModels.length > 0) {
-        setModelList(existingModels);
-      } else {
-        // Legacy: single model stored as custom:9Router-0
-        const legacy = droidStatus.settings?.customModels?.find((m) => m.id === "custom:9Router-0");
-        if (legacy?.model) {
-          setModelList([legacy.model]);
-        }
-      }
-    }
-  }, [droidStatus]);
-
-  const checkDroidStatus = async () => {
-    setCheckingDroid(true);
-    try {
-      // The status payload renders whatever the HTTP status was.
-      const { body } = await settle(api.get(SETTINGS_URL, { ...READ_BODY, defaultHeaders: false }));
-      setDroidStatus(body);
-    } catch (error) {
-      setDroidStatus({ installed: false, error: error.message });
-    } finally {
-      setCheckingDroid(false);
-    }
-  };
-
-  const getEffectiveBaseUrl = () => {
-    const url = customBaseUrl || baseUrl;
-    return url.endsWith("/v1") ? url : `${url}/v1`;
-  };
-
-  const getDisplayUrl = () => {
-    const url = customBaseUrl || baseUrl;
-    return url.endsWith("/v1") ? url : `${url}/v1`;
-  };
+  const effectiveBaseUrl = ensureV1(customBaseUrl || baseUrl);
 
   const addModel = () => {
     const val = modelInput.trim();
     if (!val || modelList.includes(val)) return;
-    setModelList((prev) => [...prev, val]);
+    setModelList([...modelList, val]);
     setModelInput("");
   };
 
-  const removeModel = (id) => setModelList((prev) => prev.filter((m) => m !== id));
+  const removeModel = (id) => setModelList(modelList.filter((m) => m !== id));
 
   const handleModelSelect = (model) => {
     if (!model.value || modelList.includes(model.value)) return;
-    setModelList((prev) => [...prev, model.value]);
+    setModelList([...modelList, model.value]);
     setModalOpen(false);
   };
 
   const handleApplySettings = async () => {
-    setApplying(true);
+    if ((keyRequired && !selectedApiKey.trim()) || !begin("apply")) return;
     setMessage(null);
     try {
       const keyToUse = selectedApiKey?.trim() || (
       !cloudEnabled ? "sk_durindoor" : null);
 
       const { ok, body } = await settle(api.post(SETTINGS_URL, {
-        baseUrl: getEffectiveBaseUrl(),
+        baseUrl: effectiveBaseUrl,
         apiKey: keyToUse,
         models: modelList,
         activeModel: modelList[0] || ""
@@ -168,12 +135,12 @@ export default function DroidToolCard({
     } catch (error) {
       setMessage({ type: "error", text: error.message });
     } finally {
-      setApplying(false);
+      finish();
     }
   };
 
   const handleResetSettings = async () => {
-    setRestoring(true);
+    if (!begin("reset")) return;
     setMessage(null);
     try {
       const { ok, body } = await settle(api.del(SETTINGS_URL, { ...READ_BODY, defaultHeaders: false }));
@@ -187,22 +154,18 @@ export default function DroidToolCard({
     } catch (error) {
       setMessage({ type: "error", text: error.message });
     } finally {
-      setRestoring(false);
+      finish();
     }
   };
 
   const getManualConfigs = () => {
-    const keyToUse = selectedApiKey && selectedApiKey.trim() ?
-    selectedApiKey :
-    !cloudEnabled ? "sk_durindoor" : "<API_KEY_FROM_DASHBOARD>";
-
     const settingsContent = {
       customModels: modelList.map((m, i) => ({
         model: m,
         id: `custom:DurinDoor-${i}`,
         index: i,
-        baseUrl: getEffectiveBaseUrl(),
-        apiKey: keyToUse,
+        baseUrl: previewCliUrl(effectiveBaseUrl),
+        apiKey: "<API_KEY_FROM_DASHBOARD>",
         displayName: m,
         maxOutputTokens: 131072,
         noImageSupport: false,
@@ -279,37 +242,16 @@ export default function DroidToolCard({
         <>
               <div className="flex flex-col gap-2">
                 {/* Endpoint (selector) */}
-                <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-[8rem_auto_1fr] sm:items-center sm:gap-2">
-                  <span className="text-xs font-semibold text-dd-text sm:text-right sm:text-sm">Select Endpoint</span>
-                  <span aria-hidden="true" className="material-symbols-outlined hidden text-dd-muted text-[14px] sm:inline">arrow_forward</span>
-                  <BaseUrlSelect
-                value={customBaseUrl || getDisplayUrl()}
-                onChange={setCustomBaseUrl}
-                requiresExternalUrl={tool.requiresExternalUrl}
-                tunnelEnabled={tunnelEnabled}
-                tunnelPublicUrl={tunnelPublicUrl}
-                tailscaleEnabled={tailscaleEnabled}
-                tailscaleUrl={tailscaleUrl} />
-              
-                </div>
-
-                {/* Current configured */}
-                {droidStatus?.settings?.customModels?.find(isManagedModel)?.baseUrl &&
-            <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-[8rem_auto_1fr_auto] sm:items-center sm:gap-2">
-                    <span className="text-xs font-semibold text-dd-text sm:text-right sm:text-sm">Current</span>
-                    <span aria-hidden="true" className="material-symbols-outlined hidden text-dd-muted text-[14px] sm:inline">arrow_forward</span>
-                    <span className="min-w-0 truncate rounded-dd bg-dd-surface-2 px-2 py-2 text-xs text-dd-muted sm:py-1.5">
-                      {droidStatus.settings.customModels.find(isManagedModel).baseUrl}
-                    </span>
-                  </div>
-            }
-
-                {/* API Key */}
-                <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-[8rem_auto_1fr_auto] sm:items-center sm:gap-2">
-                  <span className="text-xs font-semibold text-dd-text sm:text-right sm:text-sm">API Key</span>
-                  <span aria-hidden="true" className="material-symbols-outlined hidden text-dd-muted text-[14px] sm:inline">arrow_forward</span>
-                  <ApiKeySelect value={selectedApiKey} onChange={setSelectedApiKey} apiKeys={apiKeys} cloudEnabled={cloudEnabled} />
-                </div>
+                <CliConnectionFields
+                  endpoint={customBaseUrl || effectiveBaseUrl}
+                  onEndpointChange={setCustomBaseUrl}
+                  current={droidStatus?.settings?.customModels?.find(isManagedModel)?.baseUrl}
+                  requiresExternalUrl={tool.requiresExternalUrl}
+                  tunnelEnabled={tunnelEnabled} tunnelPublicUrl={tunnelPublicUrl}
+                  tailscaleEnabled={tailscaleEnabled} tailscaleUrl={tailscaleUrl}
+                  apiKey={selectedApiKey} onKeyChange={setSelectedApiKey}
+                  apiKeys={apiKeys} keyRequired={keyRequired} cloudEnabled={cloudEnabled}
+                />
 
                 {/* Models */}
                 <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-[8rem_auto_1fr_auto] sm:items-center sm:gap-2">
@@ -361,17 +303,12 @@ export default function DroidToolCard({
                 </div>
           }
 
-              <div className="grid grid-cols-1 gap-2 sm:flex sm:items-center">
-                <Button variant="primary" size="sm" onClick={handleApplySettings} disabled={modelList.length === 0} loading={applying}>
-                  <span aria-hidden="true" className="material-symbols-outlined text-[14px] mr-1">save</span>Apply
-                </Button>
-                <Button variant="secondary" size="sm" onClick={handleResetSettings} disabled={!droidStatus?.has9Router} loading={restoring}>
-                  <span aria-hidden="true" className="material-symbols-outlined text-[14px] mr-1">restore</span>Reset
-                </Button>
-                <Button variant="ghost" size="sm" onClick={() => setShowManualConfigModal(true)}>
-                  <span aria-hidden="true" className="material-symbols-outlined text-[14px] mr-1">content_copy</span>Manual Config
-                </Button>
-              </div>
+              <CliSettingsActions
+                tool={tool} applying={applying} restoring={restoring}
+                onApply={handleApplySettings} onReset={handleResetSettings} onManual={() => setShowManualConfigModal(true)}
+                applyDisabled={(keyRequired && !selectedApiKey.trim()) || modelList.length === 0}
+                resetDisabled={!droidStatus?.has9Router}
+              />
             </>
         }
         </div>

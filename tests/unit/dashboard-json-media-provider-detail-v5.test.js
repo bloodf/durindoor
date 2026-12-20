@@ -13,13 +13,19 @@ vi.mock("next/navigation", () => ({
   notFound: () => "page-not-found",
 }));
 vi.mock("next/link", () => ({ default: ({ children }) => children }));
-vi.mock("@/shared/ui/components/Button.jsx", () => ({ default: ({ children, onClick }) => React.createElement("button", { type: "button", onClick }, children) }));
+vi.mock("@/shared/ui/components/Button.jsx", () => ({ default: ({ children, onClick, disabled }) => React.createElement("button", { type: "button", onClick, disabled }, children) }));
 vi.mock("@/shared/ui/components/Badge.jsx", () => ({ Badge: ({ children }) => React.createElement("span", null, children) }));
 vi.mock("@/shared/ui/components/ConfirmDialog.jsx", () => ({
-  default: ({ open, onConfirm }) => (open ? React.createElement("button", { type: "button", "data-testid": "confirm", onClick: onConfirm }, "Confirm delete") : null),
+  default: ({ open, onConfirm, pending }) => (open ? React.createElement("button", { type: "button", "data-testid": "confirm", disabled: pending, onClick: onConfirm }, "Confirm delete") : null),
 }));
 vi.mock("@/shared/ui/components/ProviderLogo.jsx", () => ({ ProviderLogo: () => null }));
-vi.mock("@/shared/components", () => ({ AddCustomEmbeddingModal: () => null, AddSystemoneCompatibleModal: () => null, NoAuthProxyCard: () => null, ProviderInfoCard: () => null }));
+const editor = vi.hoisted(() => ({}));
+vi.mock("@/shared/components", () => {
+  function Editor({ isOpen, node, onSaved }) {
+    return isOpen ? React.createElement("button", { onClick: () => onSaved(editor.result) }, "Save " + node.name) : null;
+  }
+  return { AddCustomEmbeddingModal: Editor, AddSystemoneCompatibleModal: Editor, NoAuthProxyCard: () => null, ProviderInfoCard: () => null };
+});
 vi.mock("@/app/(dashboard)/dashboard/providers/components/ConnectionsCard", () => ({ default: () => null }));
 vi.mock("@/app/(dashboard)/dashboard/providers/components/ModelsCard", () => ({ default: () => null }));
 vi.mock("@/app/(dashboard)/dashboard/media-providers/[kind]/[id]/components/exampleShared", () => ({ KIND_EXAMPLE_CONFIG: {} }));
@@ -126,12 +132,101 @@ describe("media provider detail custom node read", () => {
   });
 });
 
+describe("media provider detail custom node edit", () => {
+  const original = { id: "systemone-compatible-one", name: "Original", prefix: "old" };
+  const updated = { ...original, name: "Updated", prefix: "new" };
+  const read = ["/api/provider-nodes", { cache: "no-store" }];
+
+  async function edit(result) {
+    nav.params = { kind: "systemone", id: original.id };
+    fetchMock.mockResolvedValueOnce(json(200, { nodes: [original] }));
+    await render();
+    await click(button("Edit"));
+    editor.result = result;
+  }
+
+  it("uses matching saved metadata immediately without another request", async () => {
+    await edit(updated);
+    await click(button("Save Original"));
+    expect(title()).toBe("Updated");
+    expect(host.textContent).toContain("Custom · new");
+    expect(fetchMock.mock.calls).toEqual([read]);
+  });
+
+  it("keeps the confirmed node after a 204 and reopens with the refreshed details", async () => {
+    await edit(undefined);
+    let resolve;
+    fetchMock.mockImplementationOnce(() => new Promise((done) => { resolve = done; }));
+    await click(button("Save Original"));
+    expect(title()).toBe("Original");
+    expect(button("Save Original")).toBeUndefined();
+    expect(button("Edit").disabled).toBe(true);
+    expect(button("Delete").disabled).toBe(true);
+    await act(async () => resolve(json(200, { nodes: [updated] })));
+    expect(title()).toBe("Updated");
+    expect(button("Delete").disabled).toBe(false);
+    await click(button("Edit"));
+    expect(button("Save Updated")).toBeTruthy();
+    expect(fetchMock.mock.calls).toEqual([read, read]);
+  });
+
+  it.each([
+    ["missing node", json(200, { nodes: [NODES.nodes[0]] })],
+    ["malformed body", reply(200, "<html>")],
+    ["HTTP refusal", json(500, { nodes: [updated] })],
+  ])("retries only the catalog after mismatched save metadata and a %s", async (_label, response) => {
+    await edit(NODES.nodes[0]);
+    fetchMock.mockResolvedValueOnce(response);
+    await click(button("Save Original"));
+    expect(title()).toBe("Original");
+    expect(alertText()).toContain("Saved");
+    expect(button("Edit").disabled).toBe(true);
+    expect(button("Delete").disabled).toBe(true);
+    fetchMock.mockResolvedValueOnce(json(200, { nodes: [updated] }));
+    await click(button("Retry"));
+    expect(alertText()).toBeUndefined();
+    expect(title()).toBe("Updated");
+    expect(fetchMock.mock.calls).toEqual([read, read, read]);
+  });
+
+  it("ignores a refresh that completes on another provider", async () => {
+    await edit({ id: original.id });
+    let resolve;
+    fetchMock.mockImplementationOnce(() => new Promise((done) => { resolve = done; }));
+    await click(button("Save Original"));
+    nav.params = { kind: "embedding", id: ID };
+    fetchMock.mockResolvedValueOnce(json(200, NODES));
+    await render();
+    await act(async () => resolve(json(200, { nodes: [updated] })));
+    expect(title()).toBe("My Embedder");
+    expect(fetchMock.mock.calls).toEqual([read, read, read]);
+  });
+});
+
 describe("media provider detail custom node delete", () => {
   const openConfirm = async () => {
     fetchMock.mockResolvedValueOnce(json(200, NODES));
     await render();
     await click(button("Delete"));
   };
+
+  it("locks confirmation immediately and ignores duplicate deletes until navigation", async () => {
+    await openConfirm();
+    let resolve;
+    fetchMock.mockImplementationOnce(() => new Promise((done) => { resolve = done; }));
+    await act(async () => {
+      confirm().click();
+      confirm().click();
+    });
+    expect(confirm().disabled).toBe(true);
+    expect(button("Edit").disabled).toBe(true);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(nav.push).not.toHaveBeenCalled();
+    await act(async () => resolve(reply(204, "")));
+    expect(nav.push).toHaveBeenCalledTimes(1);
+    expect(confirm()).toBeNull();
+    expect(button("Delete").disabled).toBe(true);
+  });
 
   it("sends a bare DELETE and navigates back to the kind list", async () => {
     await openConfirm();

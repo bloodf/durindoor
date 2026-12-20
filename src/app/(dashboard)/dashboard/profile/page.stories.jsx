@@ -101,15 +101,32 @@ const meta = {
 
 export default meta;
 
+async function chooseCategory(canvas, name) {
+  await canvas.findByRole("navigation", { name: "Additional settings" });
+  const picker = canvas.queryByRole("combobox", { name: "Settings category" });
+  if (picker) {
+    await userEvent.click(picker);
+    await userEvent.click(await within(document.body).findByRole("option", { name }));
+    return;
+  }
+  await userEvent.click(canvas.getByRole("tab", { name }));
+}
+
+async function expectCategory(canvas, name) {
+  const picker = canvas.queryByRole("combobox", { name: "Settings category" });
+  if (picker) await expect(picker).toHaveTextContent(name);
+  else await expect(canvas.getByRole("tab", { name })).toHaveAttribute("aria-selected", "true");
+}
+
 export const Default = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await userEvent.click(await canvas.findByRole("tab", { name: /Routing/ }));
-    const toggle = canvas.getByRole("switch", { name: "Round Robin" });
+    await chooseCategory(canvas, /Routing/);
+    const toggle = canvas.getByRole("radio", { name: "Round Robin" });
     await waitFor(() => expect(toggle).toBeEnabled());
     await userEvent.click(toggle);
     await expect(await canvas.findByRole("spinbutton", { name: "Sticky Limit" })).toBeVisible();
-    await userEvent.click(toggle);
+    await userEvent.click(canvas.getByRole("radio", { name: "Fill First" }));
     await waitFor(() => expect(canvas.queryByRole("spinbutton", { name: "Sticky Limit" })).not.toBeInTheDocument());
   },
 };
@@ -129,15 +146,15 @@ export const OidcAndProxy = {
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await userEvent.click(await canvas.findByRole("tab", { name: /Security/ }));
+    await chooseCategory(canvas, /Security/);
     // OIDC-enabled configurations expand this section after settings load.
     const clientId = await canvas.findByLabelText("Client ID");
     await waitFor(() => expect(clientId).toBeEnabled());
     await userEvent.clear(clientId);
     await userEvent.type(clientId, "unsaved-client");
-    await userEvent.click(await canvas.findByRole("tab", { name: /Network/ }));
+    await chooseCategory(canvas, /Network/);
     await expect(canvas.getByLabelText("Proxy URL")).toBeVisible();
-    await userEvent.click(await canvas.findByRole("tab", { name: /Security/ }));
+    await chooseCategory(canvas, /Security/);
     await expect(canvas.getByLabelText("Client ID")).toHaveValue("unsaved-client");
   },
 };
@@ -146,7 +163,7 @@ export const ShutdownConfirm = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     const body = within(document.body);
-    await userEvent.click(await canvas.findByRole("tab", { name: /System & Data/ }));
+    await chooseCategory(canvas, /System & Data/);
     await userEvent.click(canvas.getByRole("button", { name: "Shutdown" }));
     const dialog = await body.findByRole("dialog", { name: "Close Proxy" });
     await Promise.all(dialog.getAnimations({ subtree: true }).filter((animation) => Number.isFinite(animation.effect.getTiming().iterations)).map((animation) => animation.finished));
@@ -159,7 +176,7 @@ export const DatabaseExportPrompt = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     const body = within(document.body);
-    await userEvent.click(await canvas.findByRole("tab", { name: /System & Data/ }));
+    await chooseCategory(canvas, /System & Data/);
     await userEvent.click(canvas.getByRole("button", { name: "Download Backup" }));
     const dialog = await body.findByRole("dialog", { name: "Confirm Password" });
     await Promise.all(dialog.getAnimations({ subtree: true }).filter((animation) => Number.isFinite(animation.effect.getTiming().iterations)).map((animation) => animation.finished));
@@ -171,7 +188,7 @@ export const DatabaseExportPrompt = {
 export const SelectiveTransferPreview = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await userEvent.click(await canvas.findByRole("tab", { name: /System & Data/ }));
+    await chooseCategory(canvas, /System & Data/);
     const body = within(document.body);
     await userEvent.click(canvas.getByRole("button", { name: "Load transfer catalog" }));
     await userEvent.type(await body.findByLabelText("Current password"), "password123");
@@ -203,7 +220,7 @@ export const SettingsLoading = {
 export const ToolSourceDiagnostics = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await userEvent.click(await canvas.findByRole("tab", { name: /System/ }));
+    await chooseCategory(canvas, /System/);
     const toggle = await canvas.findByRole("switch", { name: "Log tool sources" });
     await waitFor(() => expect(toggle).toBeEnabled());
     await expect(toggle).toHaveAttribute("aria-checked", "false");
@@ -218,8 +235,8 @@ export const GeneralTab = {
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    const generalTab = await canvas.findByRole("tab", { name: /General/ });
-    await expect(generalTab).toHaveAttribute("aria-selected", "true");
+    await canvas.findByRole("tabpanel", { name: "General settings" });
+    await expectCategory(canvas, /General/);
     const panel = canvas.getByRole("tabpanel", { name: "General settings" });
     await expect(panel).toBeVisible();
     const notifications = within(panel).getByRole("switch", { name: "Show update notifications" });
@@ -228,11 +245,12 @@ export const GeneralTab = {
     await waitFor(() => expect(hidePaid).toBeEnabled());
     await userEvent.click(hidePaid);
     await waitFor(() => expect(hidePaid).toHaveAttribute("aria-checked", "true"));
+    await userEvent.click(within(panel).getByText("Model exposure list"));
     const allowlist = within(panel).getByLabelText("Allowlist");
     await userEvent.type(allowlist, "openai/*");
     await userEvent.click(within(panel).getByRole("button", { name: "Save exposure list" }));
     await waitFor(() => expect(within(panel).getByRole("button", { name: "Save exposure list" })).toBeEnabled());
-    await expect(generalTab).toHaveAttribute("aria-selected", "true");
+    await expectCategory(canvas, /General/);
     await expect(panel).toBeVisible();
   },
 };
@@ -243,9 +261,8 @@ export const NetworkTab = {
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    const networkTab = await canvas.findByRole("tab", { name: /Network/ });
-    await userEvent.click(networkTab);
-    await expect(networkTab).toHaveAttribute("aria-selected", "true");
+    await chooseCategory(canvas, /Network/);
+    await expectCategory(canvas, /Network/);
     const panel = canvas.getByRole("tabpanel", { name: "Network settings" });
     await expect(panel).toBeVisible();
     const proxyUrl = await within(panel).findByLabelText("Proxy URL");
@@ -253,6 +270,6 @@ export const NetworkTab = {
     await expect(proxyUrl).toHaveValue("http://127.0.0.1:7897");
     await userEvent.click(within(panel).getByRole("button", { name: "Test proxy URL" }));
     await expect(await within(panel).findByText("Proxy test OK (204) in 12ms")).toBeVisible();
-    await expect(networkTab).toHaveAttribute("aria-selected", "true");
+    await expectCategory(canvas, /Network/);
   },
 };

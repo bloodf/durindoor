@@ -35,6 +35,7 @@ describe("Create Combo modal spacing", () => {
     root = createRoot(container);
     globalThis.fetch = vi.fn(async (url) => {
       const path = String(url);
+      if (path.startsWith("/api/usage/combos")) return json({ rows: [] });
       if (path.startsWith("/api/combos")) return json({ combos: [] });
       if (path.startsWith("/api/providers")) return json({ connections: [] });
       if (path.startsWith("/api/connection-groups")) return json({ groups: [] });
@@ -119,8 +120,7 @@ describe("Create Combo modal spacing", () => {
     await act(async () => { root.render(React.createElement(CombosPage)); });
     await flush();
     await flush();
-    // Empty state renders a second "Create Combo" button; either opens the modal.
-    const [open] = await within(document.body).findAllByRole("button", { name: "Create Combo" });
+    const open = await within(document.body).findByRole("button", { name: "Create Combo" });
     await act(async () => { open.click(); });
 
     const dialog = document.body.querySelector("dialog");

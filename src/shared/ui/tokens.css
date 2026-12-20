@@ -75,6 +75,9 @@
   /* Radii (theme-independent) */
   --dd-radius: 8px;
   --dd-radius-lg: 12px;
+  --dd-control-sm: 2.75rem;
+  --dd-control: 2.75rem;
+  --dd-control-lg: 2.75rem;
 
   /* 2px solid focus perimeter; #03442F changes every served surface by >=3:1. */
   --dd-focus-ring: #03442F;
@@ -160,6 +163,13 @@
    references and therefore follow the active theme at runtime.
    ============================================================ */
 @theme inline {
+  --spacing-dd-control-sm: var(--dd-control-sm);
+  --spacing-dd-control: var(--dd-control);
+  --spacing-dd-control-lg: var(--dd-control-lg);
+  /* The two-pixel inset and one-pixel border belong to the segment group. */
+  --spacing-dd-segment: calc(var(--dd-control) - 6px);
+  --spacing-dd-segment-sm: calc(var(--dd-control-sm) - 6px);
+
   /* Surfaces & backgrounds */
   --color-dd-bg: var(--dd-bg);
   --color-dd-bg-alt: var(--dd-bg-alt);

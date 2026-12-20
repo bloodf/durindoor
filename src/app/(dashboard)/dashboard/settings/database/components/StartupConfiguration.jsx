@@ -87,12 +87,12 @@ export default function StartupConfiguration({ startupEnv, password, onUnauthori
   return (
     <Card padding={false}>
       <CardHeader icon="settings" title="Startup configuration" subtitle="Managed startup settings do not migrate data or change the running engine." />
-      <CardContent className="flex flex-col gap-4">
+      <CardContent className="flex flex-col gap-3">
         {restartRequired ? <p role="status" className="rounded-dd border border-dd-border p-3 text-sm text-dd-warning">Restart DurinDoor to apply startup changes</p> : null}
-        <fieldset disabled={busy} className="flex flex-wrap gap-4">
+        <fieldset disabled={busy} className="flex flex-wrap gap-3">
           <legend className="text-sm text-dd-muted">Engine</legend>
           {["sqlite", "postgres"].map((engine) => (
-            <label key={engine} className="flex min-h-11 cursor-pointer items-center gap-2 text-sm text-dd-text">
+            <label key={engine} className="flex min-h-dd-control-sm cursor-pointer items-center gap-2 text-sm text-dd-text">
               <input type="radio" name="startup-engine" value={engine} checked={draft.engine === engine} onChange={() => update("engine", engine)} />
               {engine === "sqlite" ? "SQLite" : "PostgreSQL"}
             </label>
@@ -104,7 +104,7 @@ export default function StartupConfiguration({ startupEnv, password, onUnauthori
           ))}
         </div>
         {draft.engine === "postgres" ? (
-          <div className="grid gap-3 sm:grid-cols-2">
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
             {fields.map(([key, label]) => <Input key={key} label={label} value={draft[key]} disabled={busy} onChange={(event) => update(key, event.target.value)} {...(key === "port" ? { inputMode: "numeric" } : {})} />)}
             <Input label="Password" type="password" autoComplete="new-password" placeholder="unchanged" value={credential} disabled={busy} onChange={(event) => { setCredential(event.target.value); setPasswordChanged(true); setResult(null); }} hint="Write-only. Leave untouched to keep the existing password." />
             <div className="flex flex-col gap-1">
@@ -114,9 +114,9 @@ export default function StartupConfiguration({ startupEnv, password, onUnauthori
           </div>
         ) : null}
         <div className="flex flex-wrap gap-2">
-          <Button variant="secondary" disabled={busy || draft.engine !== "postgres"} onClick={() => submit("test")}>Test</Button>
-          <Button variant="primary" disabled={busy} onClick={() => submit("save")}>Save</Button>
-          <Button variant="ghost" disabled={busy || !startupEnv?.exists} onClick={() => submit("remove")}>Remove override</Button>
+          <Button size="sm" variant="secondary" disabled={busy || draft.engine !== "postgres"} onClick={() => submit("test")}>Test</Button>
+          <Button size="sm" variant="primary" disabled={busy} onClick={() => submit("save")}>Save</Button>
+          <Button size="sm" variant="ghost" disabled={busy || !startupEnv?.exists} onClick={() => submit("remove")}>Remove override</Button>
         </div>
         {result ? <p role={result.ok ? "status" : "alert"} className={`text-sm ${result.ok ? "text-dd-success" : "text-dd-danger"}`}>{result.message}</p> : null}
       </CardContent>

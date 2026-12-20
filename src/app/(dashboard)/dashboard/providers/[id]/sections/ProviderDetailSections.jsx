@@ -10,6 +10,8 @@ import ProviderRpmControl from "../ProviderRpmControl.jsx";
 
 import Link from "next/link";
 import { Card, Button, Input, Modal, CardSkeleton, OAuthModal, KiroOAuthWrapper, CursorAuthModal, XiaomiMimoAuthModal, ImportTokenModal, IFlowCookieModal, GitLabAuthModal, GheCopilotAuthModal, CopilotM365AuthModal, Toggle, EditConnectionModal, NoAuthProxyCard, ConfirmModal, ProviderIcon, OrcaRouterAuthModal, OrcaModelDropdown } from "@/shared/components";
+import Disclosure from "@/shared/ui/components/Disclosure.jsx";
+import { useNotificationStore } from "@/store/notificationStore";
 import Select from "@/shared/ui/components/Select.jsx";
 import ProviderLogo from "@/shared/ui/components/ProviderLogo.jsx";
 import { DEFAULT_PROVIDER_RPM, MAX_PROVIDER_RPM } from "@/shared/constants/providers";
@@ -56,7 +58,7 @@ import buildConnectionSections from "./buildConnectionSections.jsx";
 
 import buildModelsSection from "./buildModelsSection.jsx";
 
-export default function ProviderDetailSections({ addConnectionError, allSelected, apiKeyConnectionLabel, apiKeyModalAuthType, autoPing, bulkFailures, bulkReview, bulkStatusAction, bulkTestingModels, bulkUpdatingProxy, cancelBulkReview, catalogEvidence, chutesCatalog, clearingCooldownId, closeBulkProxyModal, codexPlans, concurrencyLimit, confirmBulkReview, confirmState, connectionFilter, connectionPageSize, connections, cookieImportContract, copied, copy, currentProviderIdRef, customModels, devinDesktopBrowserSignIn, disabledModelIds, editingCustomModel, egressBucketed, enabledModelIds, errorRules, fetchAliases, fetchConnections, fetchCustomModels, fetchDisabledModels, getCaps, handleAddCustomModel, handleAgRiskConfirm, handleApplyOneToOne, handleApplySinglePool, handleAutoPingConnection, handleCacheAffinityToggle, handleClearCooldown, handleConcurrencyLimitChange, handleDelete, handleDeleteAlias, handleDeleteCustomModel, handleDisableAll, handleDisableFailedModels, handleDisableModel, handleEarliestResetToggle, handleEgressBucketedChange, handleEnableAll, handleEnableModel, handleIFlowCookieSuccess, handleImportQoderModels, handleImportTokenSubmit, handleOAuthSuccess, handleReconnect, handleReorderByStatus, handleRetryDelayChange, handleRoundRobinToggle, handleRunOneByOneTest, handleSaveApiKey, handleSaveAutoPingSchedule, handleSetAlias, handleStickyLimitChange, handleStopOneByOneTest, handleSwapPriority, handleSyncModels, handleTestModel, handleThinkingModeChange, handleUpdateConnection, handleUpdateConnectionStatus, handleUpdateCustomModel, handleUpdateNode, hasDualAuthModes, hiddenTestResultCount, importTokenError, importTokenValue, importingQoderModels, importingToken, isAnthropicCompatible, isCompatible, isDevinAgentic, isFreeNoAuth, isImportToken, isOAuth, isSelected, isStoredNoAuth, kiloFreeModels, loading, modelAliases, modelBulkBusy, modelFilter, modelGroup, modelOperator, modelSort, modelTestResults, models, modelsFetchedAt, modelsTestError, modelsTestMessage, oauthConnectionLabel, oneByOneCurrentConnectionId, oneByOneResults, oneByOneRunning, oneByOneStopping, oneByOneSummary, page, pageConnections, pageCount, persistedTests, profileRefreshStatus, providerApiKeyConnectionNames, providerDisplayAlias, providerGenerationRef, providerId, providerInfo, providerNode, providerStickyLimit, providerStorageAlias, providerStrategy, providerThinkingLevels, proxyPools, proxyPoolsReady, reconnectConnectionId, refreshingProfiles, requestBulkDeleteReview, requestBulkStatusReview, resolveThinkingSuffix, retryDelay, router, rpmLimit, saveErrorRules, saveRpmLimit, scheduleConnection, selectedActiveCount, selectedConnection, selectedConnectionIds, selectedConnections, selectedInactiveCount, selectedModels, selectedOrcaModel, sessionImportOnly, setAddConnectionError, setApiKeyModalAuthType, setConfirmState, setConnectionFilter, setConnectionPageNumber, setConnectionPageSize, setConnections, setDevinDesktopBrowserSignIn, setEditingCustomModel, setEnabledModelIds, setImportTokenError, setImportTokenValue, setModelBulkBusy, setModelFilter, setModelGroup, setModelOperator, setModelSort, setModelsTestError, setModelsTestMessage, setProfileRefreshStatus, setReconnectConnectionId, setRefreshingProfiles, setRpmLimit, setScheduleConnection, setSelectedConnection, setSelectedConnectionIds, setSelectedModels, setSelectedOrcaModel, setShowAddApiKeyModal, setShowAddCustomModel, setShowAgRiskModal, setShowBulkImportCodex, setShowBulkImportGrokCli, setShowBulkProxyModal, setShowCookieImportModal, setShowEditModal, setShowEditNodeModal, setShowErrorRulesModal, setShowIFlowCookieModal, setShowImportTokenModal, setShowM365SignInModal, setShowOAuthModal, setShowSyncProviderModels, setShowVisibleModels, setSyncedModels, showAddApiKeyModal, showAddCustomModel, showAgRiskModal, showBulkImportCodex, showBulkImportGrokCli, showBulkProxyModal, showConnections, showCookieImportModal, showEditModal, showEditNodeModal, showErrorRulesModal, showIFlowCookieModal, showImportTokenModal, showM365SignInModal, showOAuthModal, showSyncProviderModels, showVisibleModels, suggestedModels, supportsApiKeyAuth, supportsAuthTokenAuth, syncingModels, testingModelIds, thinkingMode, toggleSelectAllConnections, toggleSelectConnection, triggerAddConnection, triggerApiKeyConnection, triggerOAuthConnection, visibleConnections }) {
+export default function ProviderDetailSections({ addConnectionError, connectionLoadError, allSelected, apiKeyConnectionLabel, apiKeyModalAuthType, autoPing, bulkFailures, bulkReview, bulkStatusAction, bulkTestingModels, bulkUpdatingProxy, cancelBulkReview, catalogEvidence, chutesCatalog, clearingCooldownId, closeBulkProxyModal, codexPlans, concurrencyLimit, confirmBulkReview, confirmState, connectionFilter, connectionPageSize, connections, cookieImportContract, copied, copy, currentProviderIdRef, customModels, devinDesktopBrowserSignIn, disabledModelIds, editingCustomModel, egressBucketed, enabledModelIds, errorRules, fetchAliases, fetchConnections, fetchCustomModels, fetchDisabledModels, getCaps, handleAddCustomModel, handleAgRiskConfirm, handleApplyOneToOne, handleApplySinglePool, handleAutoPingConnection, handleCacheAffinityToggle, handleClearCooldown, handleConcurrencyLimitChange, handleDelete, handleDeleteAlias, handleDeleteCustomModel, handleDisableAll, handleDisableFailedModels, handleDisableModel, handleEarliestResetToggle, handleEgressBucketedChange, handleEnableAll, handleEnableModel, handleIFlowCookieSuccess, handleImportQoderModels, handleImportTokenSubmit, handleOAuthSuccess, handleReconnect, handleReorderByStatus, handleRetryDelayChange, handleRoundRobinToggle, handleRunOneByOneTest, handleSaveApiKey, handleSaveAutoPingSchedule, handleSetAlias, handleStickyLimitChange, handleStopOneByOneTest, handleSwapPriority, handleSyncModels, handleTestModel, handleThinkingModeChange, handleUpdateConnection, handleUpdateConnectionStatus, handleUpdateCustomModel, handleUpdateNode, hasDualAuthModes, hiddenTestResultCount, importTokenError, importTokenValue, importingQoderModels, importingToken, isAnthropicCompatible, isCompatible, isDevinAgentic, isFreeNoAuth, isImportToken, isOAuth, isSelected, isStoredNoAuth, kiloFreeModels, loading, modelAliases, modelBulkBusy, modelFilter, modelGroup, modelOperator, modelSort, modelTestResults, models, modelsFetchedAt, modelsTestError, modelsTestMessage, oauthConnectionLabel, oneByOneCurrentConnectionId, oneByOneResults, oneByOneRunning, oneByOneStopping, oneByOneSummary, page, pageConnections, pageCount, persistedTests, profileRefreshStatus, providerApiKeyConnectionNames, providerDisplayAlias, providerGenerationRef, providerId, providerInfo, providerNode, providerStickyLimit, providerStorageAlias, providerStrategy, providerThinkingLevels, proxyPools, proxyPoolsReady, reconnectConnectionId, refreshingProfiles, requestBulkDeleteReview, requestBulkStatusReview, resolveThinkingSuffix, retryDelay, router, rpmLimit, saveErrorRules, saveRpmLimit, scheduleConnection, selectedActiveCount, selectedConnection, selectedConnectionIds, selectedConnections, selectedInactiveCount, selectedModels, selectedOrcaModel, sessionImportOnly, setAddConnectionError, setApiKeyModalAuthType, setConfirmState, setConnectionFilter, setConnectionPageNumber, setConnectionPageSize, setConnections, setDevinDesktopBrowserSignIn, setEditingCustomModel, setEnabledModelIds, setImportTokenError, setImportTokenValue, setModelBulkBusy, setModelFilter, setModelGroup, setModelOperator, setModelSort, setModelsTestError, setModelsTestMessage, setProfileRefreshStatus, setReconnectConnectionId, setRefreshingProfiles, setRpmLimit, setScheduleConnection, setSelectedConnection, setSelectedConnectionIds, setSelectedModels, setSelectedOrcaModel, setShowAddApiKeyModal, setShowAddCustomModel, setShowAgRiskModal, setShowBulkImportCodex, setShowBulkImportGrokCli, setShowBulkProxyModal, setShowCookieImportModal, setShowEditModal, setShowEditNodeModal, setShowErrorRulesModal, setShowIFlowCookieModal, setShowImportTokenModal, setShowM365SignInModal, setShowOAuthModal, setShowSyncProviderModels, setShowVisibleModels, setSyncedModels, showAddApiKeyModal, showAddCustomModel, showAgRiskModal, showBulkImportCodex, showBulkImportGrokCli, showBulkProxyModal, showConnections, showCookieImportModal, showEditModal, showEditNodeModal, showErrorRulesModal, showIFlowCookieModal, showImportTokenModal, showM365SignInModal, showOAuthModal, showSyncProviderModels, showVisibleModels, suggestedModels, supportsApiKeyAuth, supportsAuthTokenAuth, syncingModels, testingModelIds, thinkingMode, toggleSelectAllConnections, toggleSelectConnection, triggerAddConnection, triggerApiKeyConnection, triggerOAuthConnection, visibleConnections }) {
   // OpenAI-compatible nodes allow multiple API keys for the same base URL (upstream #1781);
   // Anthropic-compatible nodes stay single-connection in the provider detail UI.
   const canAddConnectionAfterFirst = !isCompatible || !isAnthropicCompatible;
@@ -66,12 +68,20 @@ export default function ProviderDetailSections({ addConnectionError, allSelected
 
   if (loading) {
     return (
-      <div className="flex flex-col gap-8">
+      <div className="flex flex-col gap-3">
         <CardSkeleton />
         <CardSkeleton />
       </div>);
 
   }
+
+  const loadWarning = connectionLoadError ? (
+    <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-dd border border-dd-danger/30 px-3 py-2 text-sm text-dd-danger">
+      {connectionLoadError}
+      <Button size="sm" icon="refresh" variant="secondary" onClick={fetchConnections}>Retry</Button>
+    </div>
+  ) : null;
+  if (!providerInfo && loadWarning) return loadWarning;
 
   if (!providerInfo) {
     return (
@@ -95,421 +105,308 @@ export default function ProviderDetailSections({ addConnectionError, allSelected
     />
   ) : null;
 
-  return (
-    <div className="flex min-w-0 flex-col gap-6 px-1 sm:gap-8 sm:px-0">
-      {/* Header */}
-      <div className="min-w-0">
-        <Link
-          href="/dashboard/providers"
-          className="inline-flex min-h-11 items-center gap-1 rounded-dd px-2 text-sm text-dd-muted outline-none hover:text-dd-accent focus-visible:shadow-dd-focus transition-colors mb-4">
-          <span className="material-symbols-outlined text-lg">arrow_back</span>
-          Back to Providers
-        </Link>
-        <Link
-          href={buildTimelineHref({ provider: providerId })}
-          className="inline-flex min-h-11 items-center gap-1 rounded-dd px-2 text-sm text-dd-muted outline-none transition-colors hover:text-dd-accent focus-visible:shadow-dd-focus mb-4 ml-4"
+  // Keep one add entry point per credential type so the account limit
+  // also applies when a compatible provider already has a connection.
+  const connectionActions = (
+    <div className="flex flex-wrap items-center gap-2">
+      {providerId === "iflow" && (
+        <Button
+          size="sm"
+          variant="secondary"
+          icon="cookie"
+          onClick={() => setShowIFlowCookieModal(true)}
+          title="Add connection using browser cookie"
         >
-          View all
-        </Link>
-        <div className="flex min-w-0 flex-wrap items-center gap-3 sm:gap-4">
-          <div className="flex size-12 shrink-0 items-center justify-center rounded-dd-lg bg-dd-surface-2">
-            {/* Configured URLs take precedence; compatible nodes otherwise try their own asset before the generic icon. */}
-            {providerInfo.iconUrl ? (
-              <ProviderIcon
-                src={providerInfo.iconUrl}
-                alt={providerInfo.name}
-                size={48}
-                className="max-h-12 max-w-12 rounded-dd object-contain"
-                fallbackText={providerInfo.textIcon || providerInfo.id.slice(0, 2).toUpperCase()}
-              />
-            ) : isCompatible ? (
-              <ProviderIcon
-                src={`${process.env.NEXT_PUBLIC_BASE_PATH || ""}/providers/${providerId}.png`}
-                fallbackSrc={isAnthropicCompatible ? "/providers/anthropic-m.png" : providerInfo.apiType === "responses" ? "/providers/oai-r.png" : "/providers/oai-cc.png"}
-                alt={providerInfo.name}
-                size={48}
-                className="max-h-12 max-w-12 rounded-dd object-contain"
-                fallbackText={providerInfo.textIcon || providerInfo.id.slice(0, 2).toUpperCase()}
-              />
-            ) : (
-              <ProviderLogo provider={providerId} size={48} />
-            )}
-          </div>
-          <div className="min-w-0 flex-1 basis-48">
-            <div className="flex items-center gap-3 flex-wrap">
-              <h1 className="truncate text-2xl font-semibold tracking-tight sm:text-3xl">{providerInfo.name}</h1>
-              {(providerInfo.notice?.apiKeyUrl || providerInfo.notice?.signupUrl || providerInfo.website) &&
+          Cookie
+        </Button>
+      )}
+      {providerId === "codex" && (
+        <Button
+          size="sm"
+          variant="secondary"
+          icon="playlist_add"
+          onClick={() => setShowBulkImportCodex(true)}
+          title={translate("Bulk import codex accounts from JSON")}
+        >
+          {translate("Bulk Add")}
+        </Button>
+      )}
+      {providerId === "grok-cli" && (
+        <Button
+          size="sm"
+          variant="secondary"
+          icon="playlist_add"
+          onClick={() => setShowBulkImportGrokCli(true)}
+          title={translate("Bulk import Grok CLI accounts from JSON")}
+        >
+          {translate("Bulk Add")}
+        </Button>
+      )}
+      {providerId === "copilot-m365-web" && (
+        <Button
+          size="sm"
+          variant="secondary"
+          icon="login"
+          onClick={() => setShowM365SignInModal(true)}
+          title="Sign in with a work or school Microsoft account"
+        >
+          Microsoft sign-in
+        </Button>
+      )}
+      {cookieImportContract && (
+        <Button
+          size="sm"
+          variant="secondary"
+          icon="cookie"
+          onClick={() => setShowCookieImportModal(true)}
+          title="Import cookies from a header, a cURL command, a HAR file or a browser extension"
+        >
+          Import cookies
+        </Button>
+      )}
+      {sessionImportOnly ? null : hasDualAuthModes ? (
+        <>
+          {isOAuth && (
+            <Button size="sm" icon="lock" variant="secondary" onClick={triggerOAuthConnection}>
+              {oauthConnectionLabel}
+            </Button>
+          )}
+          {supportsApiKeyAuth && (
+            <Button size="sm" icon="key" onClick={() => triggerApiKeyConnection("apikey")}>
+              {apiKeyConnectionLabel}
+            </Button>
+          )}
+          {supportsAuthTokenAuth && (
+            <Button size="sm" icon="token" variant="secondary" onClick={() => triggerApiKeyConnection("auth_token")}>
+              Auth Token
+            </Button>
+          )}
+        </>
+      ) : (
+        <Button size="sm" icon="add" onClick={triggerAddConnection}>
+          {isCompatible ? "Add API Key" : providerId === "iflow" ? "OAuth" : "Add Connection"}
+        </Button>
+      )}
+    </div>
+  );
+
+  return (
+    <div className="flex min-w-0 flex-col gap-3">
+      {loadWarning}
+      <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
+        <div className="flex size-12 shrink-0 items-center justify-center rounded-dd-lg bg-dd-surface-2">
+          {/* Configured URLs take precedence; compatible nodes otherwise try their own asset before the generic icon. */}
+          {providerInfo.iconUrl ? (
+            <ProviderIcon
+              src={providerInfo.iconUrl}
+              alt={providerInfo.name}
+              size={48}
+              className="max-h-12 max-w-12 rounded-dd object-contain"
+              fallbackText={providerInfo.textIcon || providerInfo.id.slice(0, 2).toUpperCase()}
+            />
+          ) : isCompatible ? (
+            <ProviderIcon
+              src={`${process.env.NEXT_PUBLIC_BASE_PATH || ""}/providers/${providerId}.png`}
+              fallbackSrc={
+                isAnthropicCompatible
+                  ? "/providers/anthropic-m.png"
+                  : providerInfo.apiType === "responses"
+                    ? "/providers/oai-r.png"
+                    : "/providers/oai-cc.png"
+              }
+              alt={providerInfo.name}
+              size={48}
+              className="max-h-12 max-w-12 rounded-dd object-contain"
+              fallbackText={providerInfo.textIcon || providerInfo.id.slice(0, 2).toUpperCase()}
+            />
+          ) : (
+            <ProviderLogo provider={providerId} size={48} />
+          )}
+        </div>
+        <div className="min-w-0 flex-1 basis-48">
+          <div className="flex items-center gap-3 flex-wrap">
+            <h1 className="break-words text-xl font-semibold tracking-tight">{providerInfo.name}</h1>
+            {(providerInfo.notice?.apiKeyUrl || providerInfo.notice?.signupUrl || providerInfo.website) && (
               <a
                 href={providerInfo.notice?.apiKeyUrl || providerInfo.notice?.signupUrl || providerInfo.website}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex min-h-11 items-center gap-1 rounded-dd px-2 text-xs text-dd-accent outline-none hover:underline focus-visible:shadow-dd-focus">
-
-                  <span className="material-symbols-outlined text-sm">open_in_new</span>
-                  {providerInfo.notice?.apiKeyUrl ? "Get API Key" : "Sign up / Learn more"}
-                </a>
-              }
-            </div>
-            <p className="text-dd-muted">
-              {connections.length} connection{connections.length === 1 ? "" : "s"}
-            </p>
+                className="inline-flex min-h-11 items-center gap-1 rounded-dd px-2 text-xs text-dd-accent outline-none hover:underline focus-visible:shadow-dd-focus"
+              >
+                <span className="material-symbols-outlined text-sm">open_in_new</span>
+                {providerInfo.notice?.apiKeyUrl ? "Get API Key" : "Sign up / Learn more"}
+              </a>
+            )}
           </div>
-          {/* Keep controls below the identity when a row cannot fit both. */}
-          <div className="ml-auto flex max-w-full flex-wrap items-center gap-2">
-            <ProviderRpmControl value={rpmLimit} placeholder={String(DEFAULT_PROVIDER_RPM[providerId] || 0)} max={MAX_PROVIDER_RPM} onChange={setRpmLimit} onSave={saveRpmLimit} />
-            <span className="hidden text-xs text-dd-muted sm:inline">Retry delay</span>
-            <div className="w-44"><Select options={RETRY_DELAY_OPTIONS.map(([value, label]) => ({ value, label }))} value={retryDelay} onChange={(value) => handleRetryDelayChange(value)} title="Static cooldown when the provider reports no reset deadline" size="sm" aria-label="Retry delay" /></div>
-          </div>
+          <p className="text-xs text-dd-muted">
+            {connections.length} connection{connections.length === 1 ? "" : "s"}
+          </p>
+        </div>
+        <div className="ml-auto flex flex-wrap items-center gap-2">
+          <Link
+            href="/dashboard/providers"
+            className="inline-flex items-center gap-1 rounded-dd px-2 py-1.5 text-xs text-dd-muted hover:text-dd-accent focus-visible:shadow-dd-focus"
+          >
+            <span className="material-symbols-outlined text-[16px]">arrow_back</span>
+            Back to Providers
+          </Link>
+          <Link
+            href={buildTimelineHref({ provider: providerId })}
+            className="inline-flex items-center gap-1 rounded-dd px-2 py-1.5 text-xs text-dd-muted hover:text-dd-accent focus-visible:shadow-dd-focus"
+          >
+            <span className="material-symbols-outlined text-[16px]">timeline</span>
+            Timeline
+          </Link>
         </div>
       </div>
-
-      {providerInfo.deprecated &&
-      <div className="flex items-center gap-2 px-3 py-2 rounded-lg bg-dd-warning/10 border border-dd-warning/30">
+      {providerInfo.deprecated && (
+        <div className="flex items-center gap-2 px-3 py-2 rounded-lg bg-dd-warning/10 border border-dd-warning/30">
           <span className="material-symbols-outlined text-[16px] text-dd-warning mt-0.5 shrink-0">warning</span>
           <p className="text-xs text-dd-danger dark:text-dd-warning leading-relaxed">{providerInfo.deprecationNotice}</p>
         </div>
-      }
+      )}
 
-      {providerInfo.notice?.text && !providerInfo.deprecated &&
-      <div className="flex flex-col gap-2 rounded-lg border border-dd-info/30 bg-dd-info/10 px-3 py-2 sm:flex-row sm:items-center">
-          <span className="material-symbols-outlined text-[16px] text-dd-info shrink-0">info</span>
-          <p className="min-w-0 flex-1 text-xs leading-relaxed text-dd-info">{providerInfo.notice.text}</p>
-          {providerInfo.notice.apiKeyUrl &&
-        <a
-          href={providerInfo.notice.apiKeyUrl}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="inline-flex justify-center rounded bg-dd-info px-2 py-1 text-xs font-medium text-dd-on-accent transition-colors hover:bg-dd-info sm:py-0.5">
-
-              Get API Key →
-            </a>
-        }
-        </div>
-      }
-
-      <NativeProviderReadiness providerId={providerId} connections={connections} />
-
-      {providerId === "openrouter" && <OpenRouterRoutingCard providerId={providerId} />}
-      {isCompatible && providerNode &&
-      <Card>
-          <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-            <div className="min-w-0">
-              <h2 className="text-lg font-semibold">{isAnthropicCompatible ? "Anthropic Compatible Details" : "OpenAI Compatible Details"}</h2>
-              <p className="break-all text-sm text-dd-muted">
-                {isAnthropicCompatible ? "Messages API" : providerNode.apiType === "responses" ? "Responses API" : "Chat Completions"} · {(providerNode.baseUrl || "").replace(/\/$/, "")}/
-                {isAnthropicCompatible ? "messages" : providerNode.apiType === "responses" ? "responses" : "chat/completions"}
-              </p>
-            </div>
-            <div className="grid grid-cols-1 gap-2 sm:flex sm:items-center">
-              <Button
-              size="sm"
-              icon="add"
-              onClick={() => {
-                setAddConnectionError("");
-                setShowAddApiKeyModal(true);
-              }}
-              className="w-full sm:w-auto">
-
-                Add API Key
-              </Button>
-              <Button
-              size="sm"
-              variant="secondary"
-              icon="edit"
-              onClick={() => setShowEditNodeModal(true)}
-              className="w-full sm:w-auto">
-
-                Edit
-              </Button>
-              <Button
-              size="sm"
-              variant="secondary"
-              icon="delete"
-              onClick={async () => {
-                setConfirmState({
-                  title: "Delete Compatible Node",
-                  message: `Delete this ${isAnthropicCompatible ? "Anthropic" : "OpenAI"} Compatible node?`,
-                  onConfirm: async () => {
-                    setConfirmState(null);
-                    try {
-                      const res = await dashboardRequest(`/api/provider-nodes/${providerId}`, { method: "DELETE" });
-                      if (res.ok) {
-                        router.push("/dashboard/providers");
-                      }
-                    } catch (error) {
-                      console.log("Error deleting provider node:", error);
-                    }
-                  }
-                });
-              }}
-              className="w-full sm:w-auto">
-
-                Delete
-              </Button>
-            </div>
+      {providerInfo.notice?.text && !providerInfo.deprecated && (
+        <p className="flex items-start gap-2 rounded-dd border border-dd-info/30 bg-dd-info/10 px-3 py-2 text-xs leading-relaxed text-dd-info">
+          <span className="material-symbols-outlined shrink-0 text-[16px]">info</span>
+          {providerInfo.notice.text}
+        </p>
+      )}
+      {isCompatible && providerNode && (
+        <Card padding="xs" className="flex min-w-0 flex-wrap items-center gap-2">
+          <div className="min-w-0 flex-1 basis-56">
+            <h2 className="text-sm font-semibold">
+              {isAnthropicCompatible ? "Anthropic Compatible Details" : "OpenAI Compatible Details"}
+            </h2>
+            <p className="break-all text-xs text-dd-muted">
+              {isAnthropicCompatible
+                ? "Messages API"
+                : providerNode.apiType === "responses"
+                  ? "Responses API"
+                  : "Chat Completions"}{" "}
+              · {(providerNode.baseUrl || "").replace(/\/$/, "")}/
+              {isAnthropicCompatible ? "messages" : providerNode.apiType === "responses" ? "responses" : "chat/completions"}
+            </p>
           </div>
+          <Button size="sm" variant="secondary" icon="edit" onClick={() => setShowEditNodeModal(true)}>
+            Edit
+          </Button>
+          <Button
+            size="sm"
+            variant="ghost"
+            icon="delete"
+            onClick={() => {
+              setConfirmState({
+                title: "Delete Compatible Node",
+                message: `Delete this ${isAnthropicCompatible ? "Anthropic" : "OpenAI"} Compatible node?`,
+                onConfirm: async () => {
+                  setConfirmState(null);
+                  try {
+                    const res = await dashboardRequest(`/api/provider-nodes/${providerId}`, { method: "DELETE" });
+                    if (!res.ok) throw new Error();
+                    router.push("/dashboard/providers");
+                  } catch {
+                    useNotificationStore.getState().error("Could not delete this provider. Try again.");
+                  }
+                },
+              });
+            }}
+          >
+            Delete
+          </Button>
         </Card>
-      }
+      )}
 
       {/* UC consumer sign-in: opt-in only; the panel renders nothing unless the server reports the flow enabled. */}
       {providerId === "uc" ? <UcSignInPanel /> : null}
 
       {/* Connections */}
-      {isFreeNoAuth && !isStoredNoAuth &&
-      <NoAuthProxyCard providerId={providerId} />
-      }
-      {showConnections &&
-      <Card>
-          <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <h2 className="text-lg font-semibold">Connections</h2>
-            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:gap-4">
-              {!isDevinAgentic && connections.length > 0 && proxyPools.length > 0 &&
-            <Button
-              size="sm"
-              variant="secondary"
-              icon="lan"
-              onClick={() => setShowBulkProxyModal(true)}>
-
-                  Apply Proxy
-                </Button>
-            }
-              {connections.length > 0 &&
-            <>
-                  {selectedConnectionIds.length > 0 &&
+      {isFreeNoAuth && !isStoredNoAuth && <NoAuthProxyCard providerId={providerId} />}
+      {showConnections && (
+        <Card padding="xs" className="flex flex-col gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <h2 className="me-auto text-base font-semibold">Connections</h2>
+            {connections.length === 0 ? (
+              connectionActions
+            ) : (
               <>
-                      <Button
-                  size="sm"
-                  variant="secondary"
-                  icon="check_circle"
-                  onClick={() => requestBulkStatusReview(true)}
-                  disabled={bulkStatusAction !== null || selectedInactiveCount === 0}>
-
-                        {bulkStatusAction === "on" ? "Turning On..." : `On Selected (${selectedConnectionIds.length})`}
-                      </Button>
-                      <Button
-                  size="sm"
-                  variant="secondary"
-                  icon="block"
-                  onClick={() => requestBulkStatusReview(false)}
-                  disabled={bulkStatusAction !== null || selectedActiveCount === 0}>
-
-                        {bulkStatusAction === "off" ? "Turning Off..." : `Off Selected (${selectedConnectionIds.length})`}
-                      </Button>
-                      <Button size="sm" variant="secondary" icon="sync" onClick={() => handleRunOneByOneTest(selectedConnections)} disabled={oneByOneRunning}>
-                        Test Selected ({selectedConnectionIds.length})
-                      </Button>
-                      <Button
-                  size="sm"
-                  variant="danger"
-                  icon="delete"
-                  onClick={requestBulkDeleteReview}
-                  disabled={bulkStatusAction !== null}>
-
-                        Delete Selected ({selectedConnectionIds.length})
-                      </Button>
-                    </>
-              }
-                  <Button
-                size="sm"
-                variant="secondary"
-                icon="sync"
-                onClick={() => handleRunOneByOneTest()}
-                disabled={oneByOneRunning}>
-
-                    {oneByOneRunning ? "Testing Connection One-by-One..." : "Test Connection One-by-One"}
+                {!isDevinAgentic && proxyPools.length > 0 && (
+                  <Button size="sm" variant="secondary" icon="lan" onClick={() => setShowBulkProxyModal(true)}>
+                    Apply Proxy
                   </Button>
-                  {["codebuddy-cn", "qoder-cn"].includes(providerId) && connections.some((connection) => connection.authType === "oauth") && (
+                )}
+                {connections.length > 1 && (
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    icon="swap_vert"
+                    onClick={handleReorderByStatus}
+                    disabled={connectionFilter.length > 0}
+                    title="Reorder by availability status"
+                  >
+                    Reorder
+                  </Button>
+                )}
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  icon="sync"
+                  onClick={() => handleRunOneByOneTest()}
+                  title="Test each connection in order"
+                  disabled={oneByOneRunning}
+                >
+                  {oneByOneRunning ? "Testing…" : "Test all"}
+                </Button>
+                {["codebuddy-cn", "qoder-cn"].includes(providerId) &&
+                  connections.some((connection) => connection.authType === "oauth") && (
                     <>
-                      <Button size="sm" variant="secondary" icon="sync" disabled={refreshingProfiles} onClick={async () => {
-                        setRefreshingProfiles(true);
-                        setProfileRefreshStatus("");
-                        let failures = 0;
-                        for (const connection of connections.filter((item) => item.authType === "oauth")) {
-                          try {
-                            const response = await dashboardRequest(`/api/providers/${encodeURIComponent(connection.id)}/refresh-profile`, { method: "POST" });
-                            if (!response.ok) failures++;
-                          } catch { failures++; }
-                        }
-                        await fetchConnections();
-                        setProfileRefreshStatus(failures ? `${failures} profile refresh failed. Try again.` : "Profiles refreshed.");
-                        setRefreshingProfiles(false);
-                      }}>
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        icon="sync"
+                        disabled={refreshingProfiles}
+                        onClick={async () => {
+                          setRefreshingProfiles(true);
+                          setProfileRefreshStatus("");
+                          let failures = 0;
+                          for (const connection of connections.filter((item) => item.authType === "oauth")) {
+                            try {
+                              const response = await dashboardRequest(
+                                `/api/providers/${encodeURIComponent(connection.id)}/refresh-profile`,
+                                { method: "POST" }
+                              );
+                              if (!response.ok) failures++;
+                            } catch {
+                              failures++;
+                            }
+                          }
+                          await fetchConnections();
+                          setProfileRefreshStatus(
+                            failures ? `${failures} profile refresh failed. Try again.` : "Profiles refreshed."
+                          );
+                          setRefreshingProfiles(false);
+                        }}
+                      >
                         {refreshingProfiles ? "Refreshing profiles..." : "Refresh profiles"}
                       </Button>
                       <span role="status">{profileRefreshStatus}</span>
                     </>
                   )}
-                  {oneByOneRunning &&
-              <Button
-                size="sm"
-                variant="ghost"
-                icon="stop"
-                onClick={handleStopOneByOneTest}
-                disabled={oneByOneStopping}>
-
-                      {oneByOneStopping ? "Stopping..." : "Stop"}
-                    </Button>
-              }
-                </>
-            }
-              {connections.length > 1 &&
-            <Button
-              size="sm"
-              variant="secondary"
-              icon="swap_vert"
-              onClick={handleReorderByStatus}
-              disabled={connectionFilter.length > 0}
-              title="Reorder by availability status">
-
-                  Reorder
-                </Button>
-            }
-              <div className="flex flex-wrap items-center gap-2">
-                <div className="inline-flex items-center gap-2 whitespace-nowrap">
-                  <span className="text-xs text-dd-muted font-medium">Round Robin</span>
-                  <Toggle
-                    ariaLabel="Toggle round robin"
-                    checked={providerStrategy === "round-robin"}
-                    onChange={handleRoundRobinToggle} />
-                </div>
-
-                {providerStrategy === "round-robin" &&
-              <div className="flex items-center gap-1.5">
-                    <span className="text-xs text-dd-muted">Sticky:</span>
-                    <input
-                  type="number"
-                  min={0}
-                  title="0 keeps one account until it is unavailable"
-                  value={providerStickyLimit}
-                  onChange={(e) => handleStickyLimitChange(e.target.value)}
-                  placeholder="1"
-                  className="h-9 w-14 rounded-dd border border-dd-border bg-dd-surface px-2 text-xs text-dd-text outline-none focus:border-dd-accent focus-visible:shadow-dd-focus" />
-
-                  </div>
-              }
-                <div className="inline-flex items-center gap-2 whitespace-nowrap">
-                  <span className="text-xs text-dd-muted font-medium ml-2">Cache Affinity</span>
-                  <Toggle
-                    ariaLabel="Toggle cache affinity"
-                    checked={providerStrategy === "cache-affinity"}
-                    onChange={handleCacheAffinityToggle} />
-                </div>
-              </div>
-              <div className="inline-flex items-center gap-2">
-                <span className="text-xs text-dd-muted font-medium">Earliest Reset</span>
-                <Toggle ariaLabel="Toggle earliest reset" checked={providerStrategy === "earliest-reset"} onChange={handleEarliestResetToggle} />
-              </div>
-              {/* Per-provider concurrency limit */}
-              <div className="flex items-center gap-2">
-                <span className="text-xs text-dd-muted font-medium">Max Concurrent</span>
-                <input
-                type="number"
-                min={0}
-                value={concurrencyLimit}
-                onChange={(e) => handleConcurrencyLimitChange(e.target.value)}
-                placeholder="∞"
-                className="min-h-11 w-16 rounded-dd border border-dd-border bg-dd-surface px-2 text-xs text-dd-text outline-none focus:border-dd-accent focus-visible:shadow-dd-focus" />
-
-              </div>
-              {/* OmniRoute #10920, adapted: egress-IP-bucketed 429 cooldown opt-in */}
-              <div className="flex items-center gap-2">
-                <span className="text-xs text-dd-muted font-medium">Egress-Bucketed 429</span>
-                <Toggle
-                ariaLabel="Toggle egress-bucketed 429 cooldown"
-                checked={egressBucketed}
-                onChange={handleEgressBucketedChange} />
-
-              </div>
-              {/* OmniRoute #11104, adapted: operator per-provider error rules */}
-              <Button
-              size="sm"
-              variant="secondary"
-              icon="rule"
-              onClick={() => setShowErrorRulesModal(true)}>
-
-                  Error Rules{errorRules.length > 0 ? ` (${errorRules.length})` : ""}
-                </Button>
-            </div>
+                {oneByOneRunning && (
+                  <Button size="sm" variant="ghost" icon="stop" onClick={handleStopOneByOneTest} disabled={oneByOneStopping}>
+                    {oneByOneStopping ? "Stopping..." : "Stop"}
+                  </Button>
+                )}
+                {canAddConnectionAfterFirst && connectionActions}
+              </>
+            )}
           </div>
-
-          {connections.length === 0 ?
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-              <div className="flex items-center gap-3">
-                <div className="inline-flex items-center justify-center w-9 h-9 rounded-full bg-dd-accent-soft text-dd-accent shrink-0">
-                  <span className="material-symbols-outlined text-[18px]">{isOAuth ? "lock" : "key"}</span>
-                </div>
-                <div className="min-w-0">
-                  <p className="text-sm text-dd-muted">No connections yet</p>
-                  {hasDualAuthModes &&
-              <p className="text-xs text-dd-muted">
-                      Choose {oauthConnectionLabel}, {apiKeyConnectionLabel}{supportsAuthTokenAuth ? ", or Auth Token" : ""}.
-                    </p>
-              }
-                </div>
-              </div>
-              <div className="flex flex-wrap gap-2">
-                {hasDualAuthModes ?
+          {connections.length === 0 ? (
+            <p className="text-sm text-dd-muted">{loadWarning ? "Connection list unconfirmed" : "No connections yet"}</p>
+          ) : (
             <>
-                    {isOAuth &&
-                    <Button size="sm" icon="lock" variant="secondary" onClick={triggerOAuthConnection}>
-                      {oauthConnectionLabel}
-                    </Button>
-                    }
-                    {supportsApiKeyAuth &&
-                    <Button size="sm" icon="key" onClick={() => triggerApiKeyConnection("apikey")}>
-                      {apiKeyConnectionLabel}
-                    </Button>
-                    }
-                    {supportsAuthTokenAuth &&
-                    <Button size="sm" icon="token" variant="secondary" onClick={() => triggerApiKeyConnection("auth_token")}>
-                      Auth Token
-                    </Button>
-                    }
-                  </> :
-
-            <>
-                    {!isCompatible && providerId === "iflow" &&
-              <Button size="sm" icon="cookie" variant="secondary" onClick={() => setShowIFlowCookieModal(true)}>
-                        Cookie
-                      </Button>
-              }
-                    {providerId === "codex" &&
-              <Button size="sm" icon="playlist_add" variant="secondary" onClick={() => setShowBulkImportCodex(true)}>
-                        {translate("Bulk Add")}
-                      </Button>
-              }
-                    {providerId === "grok-cli" &&
-              <Button size="sm" icon="playlist_add" variant="secondary" onClick={() => setShowBulkImportGrokCli(true)}>
-                        {translate("Bulk Add")}
-                      </Button>
-              }
-                    {cookieImportContract &&
-              <Button size="sm" icon="cookie" variant="secondary" onClick={() => setShowCookieImportModal(true)}>
-                      Import cookies
-                    </Button>
-              }
-                    {providerId === "copilot-m365-web" &&
-              <Button size="sm" icon="login" variant="secondary" onClick={() => setShowM365SignInModal(true)}>
-                      Microsoft sign-in
-                    </Button>
-              }
-                    {!sessionImportOnly &&
-                    <Button
-                size="sm"
-                icon="add"
-                onClick={triggerAddConnection}>
-
-                      {isCompatible ? "Add API Key" : providerId === "iflow" ? "OAuth" : "Add Connection"}
-                    </Button>
-              }
-                  </>
-            }
-              </div>
-            </div> :
-
-        <>
-              {oneByOneSummary &&
-          <div className="mb-4 rounded-dd bg-dd-surface-2 px-3 py-2 text-xs text-dd-muted">
+              {oneByOneSummary && (
+                <div className="rounded-dd bg-dd-surface-2 px-3 py-2 text-xs text-dd-muted">
                   <div className="flex flex-wrap items-center gap-3">
                     <span>Total: {oneByOneSummary.total}</span>
                     <span>Completed: {oneByOneSummary.completed}</span>
@@ -517,246 +414,420 @@ export default function ProviderDetailSections({ addConnectionError, allSelected
                     <span>Failed: {oneByOneSummary.failed}</span>
                     {oneByOneSummary.skipped > 0 && <span>Skipped: {oneByOneSummary.skipped}</span>}
                     {oneByOneSummary.unavailable > 0 && <span>Unavailable: {oneByOneSummary.unavailable}</span>}
-                    {oneByOneSummary.stopped &&
-              <span className="text-dd-warning">Stopped</span>
-              }
-                    {oneByOneRunning && oneByOneCurrentConnectionId &&
-              <span>Running: {connections.find((conn) => conn.id === oneByOneCurrentConnectionId)?.name || oneByOneCurrentConnectionId}</span>
-              }
+                    {oneByOneSummary.stopped && <span className="text-dd-warning">Stopped</span>}
+                    {oneByOneRunning && oneByOneCurrentConnectionId && (
+                      <span>
+                        Running:{" "}
+                        {connections.find((conn) => conn.id === oneByOneCurrentConnectionId)?.name || oneByOneCurrentConnectionId}
+                      </span>
+                    )}
                   </div>
-                  {oneByOneSummary.unavailable > 0 && <ul aria-label="Unavailable connection tests" className="mt-2">
-                    {connections.filter((conn) => oneByOneResults[conn.id]?.state === "unavailable").map((conn) => <li key={conn.id}>{conn.name || conn.email || conn.id}: Provider unavailable - try again later</li>)}
-                  </ul>}
-                  {hiddenTestResultCount > 0 && <div className="mt-2 flex flex-wrap items-center gap-2" role="status">
-                    <span>{hiddenTestResultCount} completed {hiddenTestResultCount === 1 ? "result" : "results"} hidden by the filter.</span>
-                    <Button size="sm" variant="secondary" onClick={() => { setConnectionFilter(""); setConnectionPageNumber(1); }}>Clear filter to view results</Button>
-                  </div>}
+                  {oneByOneSummary.unavailable > 0 && (
+                    <ul aria-label="Unavailable connection tests" className="mt-2">
+                      {connections
+                        .filter((conn) => oneByOneResults[conn.id]?.state === "unavailable")
+                        .map((conn) => (
+                          <li key={conn.id}>{conn.name || conn.email || conn.id}: Provider unavailable - try again later</li>
+                        ))}
+                    </ul>
+                  )}
+                  {hiddenTestResultCount > 0 && (
+                    <div className="mt-2 flex flex-wrap items-center gap-2" role="status">
+                      <span>
+                        {hiddenTestResultCount} completed {hiddenTestResultCount === 1 ? "result" : "results"} hidden by the
+                        filter.
+                      </span>
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        onClick={() => {
+                          setConnectionFilter("");
+                          setConnectionPageNumber(1);
+                        }}
+                      >
+                        Clear filter to view results
+                      </Button>
+                    </div>
+                  )}
                 </div>
-          }
-              {connections.length > 0 &&
-          <div className="mb-3 flex flex-wrap items-center gap-2 border-b border-dd-border-subtle pb-2">
-                  <Input aria-label="Filter connections" aria-describedby={connectionFilter.length > 0 ? "connection-filter-reorder-hint" : undefined} placeholder="Filter connections" value={connectionFilter} onChange={(event) => { setConnectionFilter(event.target.value); setConnectionPageNumber(1); }} />
-                  <span aria-live="polite" className="text-xs text-dd-muted">{selectedConnectionIds.length} selected</span>
+              )}
+              {(connections.length > 1 || connectionFilter || selectedConnectionIds.length > 0) && (
+                <div className="flex flex-wrap items-center gap-2 border-b border-dd-border-subtle pb-2">
+                  <div className="min-w-0 flex-1 basis-48">
+                    <Input
+                      aria-label="Filter connections"
+                      aria-describedby={connectionFilter.length > 0 ? "connection-filter-reorder-hint" : undefined}
+                      placeholder="Filter connections"
+                      value={connectionFilter}
+                      onChange={(event) => {
+                        setConnectionFilter(event.target.value);
+                        setConnectionPageNumber(1);
+                      }}
+                    />
+                  </div>
+                  <span aria-live="polite" className="text-xs text-dd-muted">
+                    {selectedConnectionIds.length} selected
+                  </span>
                   <label className="flex min-h-11 min-w-11 cursor-pointer items-center gap-1.5 text-xs text-dd-muted hover:text-dd-accent">
                     <input
                       type="checkbox"
                       checked={allSelected}
                       onChange={toggleSelectAllConnections}
-                      className="h-3.5 w-3.5 rounded border-dd-border text-dd-accent focus:shadow-dd-focus" />
+                      className="h-3.5 w-3.5 rounded border-dd-border text-dd-accent focus:shadow-dd-focus"
+                    />
                     Select this page
                   </label>
                 </div>
-          }
-              {connectionFilter.length > 0 && <p id="connection-filter-reorder-hint" role="status" className="mb-3 text-sm text-dd-muted">Clear the connection filter to reorder priorities.</p>}
-              {selectedConnections.length > 0 && <details className="mb-3 text-sm text-dd-muted"><summary className="min-h-11 cursor-pointer py-3">Review {selectedConnections.length} selected connections</summary><ul>{selectedConnections.map((conn) => <li key={conn.id}>{conn.name || conn.email || conn.id} ({conn.id})</li>)}</ul></details>}
-              {bulkFailures.length > 0 && <div role="alert" className="mb-3 text-sm text-dd-danger"><p>Some connections could not be updated:</p><ul>{bulkFailures.map((failure) => <li key={failure.id}>{failure.name} ({failure.id}): {failure.reason}</li>)}</ul></div>}
-              {connectionsList}
-              <label className="mt-3 flex items-center gap-2 text-xs text-dd-muted">
-                Connections per page
-                <select value={connectionPageSize} onChange={(event) => { setConnectionPageSize(Number(event.target.value)); setConnectionPageNumber(1); }} className="rounded border border-dd-border bg-transparent p-2">
-                  {[10, 25, 50, 100, 200].map((size) => <option key={size} value={size}>{size}</option>)}
-                </select>
-              </label>
-              {pageCount > 1 && <nav aria-label="Connection pages" className="mt-3 flex items-center gap-2">
-                <Button size="sm" variant="secondary" disabled={page <= 1} onClick={() => setConnectionPageNumber(page - 1)}>Previous</Button>
-                <span aria-live="polite" className="text-xs text-dd-muted">Page {page} of {pageCount} ({visibleConnections.length} matching)</span>
-                <Button size="sm" variant="secondary" disabled={page >= pageCount} onClick={() => setConnectionPageNumber(page + 1)}>Next</Button>
-              </nav>}
-              {canAddConnectionAfterFirst &&
-          <div className="mt-4 grid grid-cols-1 gap-2 sm:flex">
-                  {providerId === "iflow" &&
-            <Button
-              size="sm"
-              icon="cookie"
-              variant="secondary"
-              onClick={() => setShowIFlowCookieModal(true)}
-              title="Add connection using browser cookie"
-              className="w-full sm:w-auto">
-
-                      Cookie
-                    </Button>
-            }
-                  {providerId === "codex" &&
-            <Button
-              size="sm"
-              icon="playlist_add"
-              variant="secondary"
-              onClick={() => setShowBulkImportCodex(true)}
-              title={translate("Bulk import codex accounts from JSON")}
-              className="w-full sm:w-auto">
-
-                      {translate("Bulk Add")}
-                    </Button>
-            }
-                  {providerId === "grok-cli" &&
-            <Button
-              size="sm"
-              icon="playlist_add"
-              variant="secondary"
-              onClick={() => setShowBulkImportGrokCli(true)}
-              title={translate("Bulk import Grok CLI accounts from JSON")}
-              className="w-full sm:w-auto">
-                      {translate("Bulk Add")}
-                    </Button>
-            }
-                  {providerId === "copilot-m365-web" &&
-            <Button
-              size="sm"
-              icon="login"
-              variant="secondary"
-              onClick={() => setShowM365SignInModal(true)}
-              title="Sign in with a work or school Microsoft account"
-              className="w-full sm:w-auto">
-                      Microsoft sign-in
-                    </Button>
-            }
-                  {cookieImportContract &&
-            <Button
-              size="sm"
-              icon="cookie"
-              variant="secondary"
-              onClick={() => setShowCookieImportModal(true)}
-              title="Import cookies from a header, a cURL command, a HAR file or a browser extension"
-              className="w-full sm:w-auto">
-                      Import cookies
-                    </Button>
-            }
-                  {sessionImportOnly ? null : hasDualAuthModes ?
-            <>
-                      {isOAuth &&
-                      <Button
-                size="sm"
-                icon="lock"
-                variant="secondary"
-                onClick={triggerOAuthConnection}
-                className="w-full sm:w-auto">
-
-                        {oauthConnectionLabel}
-                      </Button>
-                      }
-                      {supportsApiKeyAuth &&
-                      <Button
-                size="sm"
-                icon="key"
-                onClick={() => triggerApiKeyConnection("apikey")}
-                className="w-full sm:w-auto">
-
-                        {apiKeyConnectionLabel}
-                      </Button>
-                      }
-                      {supportsAuthTokenAuth &&
-                      <Button
-                size="sm"
-                icon="token"
-                variant="secondary"
-                onClick={() => triggerApiKeyConnection("auth_token")}
-                className="w-full sm:w-auto">
-
-                        Auth Token
-                      </Button>
-                      }
-                    </> :
-
-            <Button
-              size="sm"
-              icon="add"
-              onClick={triggerAddConnection}
-              className="w-full sm:w-auto">
-
-                      Add
-                    </Button>
-            }
+              )}
+              {connectionFilter.length > 0 && (
+                <div className="flex flex-wrap items-center gap-2 text-xs text-dd-muted">
+                  <p id="connection-filter-reorder-hint" role="status">
+                    {!visibleConnections.length && "No matching connections. "}Clear the connection filter to reorder priorities.
+                  </p>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    onClick={() => {
+                      setConnectionFilter("");
+                      setConnectionPageNumber(1);
+                    }}
+                  >
+                    Clear filter
+                  </Button>
                 </div>
-          }
+              )}
+              {selectedConnectionIds.length > 0 && (
+                <div className="flex flex-wrap items-center gap-2">
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    icon="check_circle"
+                    onClick={() => requestBulkStatusReview(true)}
+                    disabled={bulkStatusAction !== null || selectedInactiveCount === 0}
+                  >
+                    {bulkStatusAction === "on" ? "Turning On..." : `On Selected (${selectedConnectionIds.length})`}
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    icon="block"
+                    onClick={() => requestBulkStatusReview(false)}
+                    disabled={bulkStatusAction !== null || selectedActiveCount === 0}
+                  >
+                    {bulkStatusAction === "off" ? "Turning Off..." : `Off Selected (${selectedConnectionIds.length})`}
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    icon="sync"
+                    onClick={() => handleRunOneByOneTest(selectedConnections)}
+                    disabled={oneByOneRunning}
+                  >
+                    Test Selected ({selectedConnectionIds.length})
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="danger"
+                    icon="delete"
+                    onClick={requestBulkDeleteReview}
+                    disabled={bulkStatusAction !== null}
+                  >
+                    Delete Selected ({selectedConnectionIds.length})
+                  </Button>
+                </div>
+              )}
+              {selectedConnections.length > 0 && (
+                <details className="text-xs text-dd-muted">
+                  <summary className="cursor-pointer py-1">Review {selectedConnections.length} selected connections</summary>
+                  <ul>
+                    {selectedConnections.map((conn) => (
+                      <li key={conn.id}>
+                        {conn.name || conn.email || conn.id} ({conn.id})
+                      </li>
+                    ))}
+                  </ul>
+                </details>
+              )}
+              {bulkFailures.length > 0 && (
+                <div role="alert" className="text-xs text-dd-danger">
+                  <p>Some connections could not be updated:</p>
+                  <ul>
+                    {bulkFailures.map((failure) => (
+                      <li key={failure.id}>
+                        {failure.name} ({failure.id}): {failure.reason}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+              {connectionsList}
+              {connections.length > 10 && (
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <label className="flex flex-wrap items-center gap-2 text-xs text-dd-muted">
+                    Connections per page
+                    <select
+                      value={connectionPageSize}
+                      onChange={(event) => {
+                        setConnectionPageSize(Number(event.target.value));
+                        setConnectionPageNumber(1);
+                      }}
+                      className="rounded border border-dd-border bg-transparent p-2"
+                    >
+                      {[10, 25, 50, 100, 200].map((size) => (
+                        <option key={size} value={size}>
+                          {size}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  {pageCount > 1 && (
+                    <nav aria-label="Connection pages" className="flex flex-wrap items-center gap-2">
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        disabled={page <= 1}
+                        onClick={() => setConnectionPageNumber(page - 1)}
+                      >
+                        Previous
+                      </Button>
+                      <span aria-live="polite" className="text-xs text-dd-muted">
+                        Page {page} of {pageCount} ({visibleConnections.length} matching)
+                      </span>
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        disabled={page >= pageCount}
+                        onClick={() => setConnectionPageNumber(page + 1)}
+                      >
+                        Next
+                      </Button>
+                    </nav>
+                  )}
+                </div>
+              )}
             </>
-        }
+          )}
         </Card>
-      }
+      )}
 
+      <Card padding={false} className="divide-y divide-dd-border-subtle px-3">
+        <Disclosure
+          icon="tune"
+          title="Routing & limits"
+          summary={
+            isString(providerStrategy) && providerStrategy && providerStrategy !== "default" ? providerStrategy.replaceAll("-", " ") : "Default strategy"
+          }
+        >
+          <div className="flex flex-col gap-3">
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+              <div className="inline-flex items-center gap-2">
+                <ProviderRpmControl
+                  value={rpmLimit}
+                  placeholder={String(DEFAULT_PROVIDER_RPM[providerId] || 0)}
+                  max={MAX_PROVIDER_RPM}
+                  onChange={setRpmLimit}
+                  onSave={saveRpmLimit}
+                />
+              </div>
+              <div className="w-44">
+                <Select
+                  options={RETRY_DELAY_OPTIONS.map(([value, label]) => ({ value, label }))}
+                  value={retryDelay}
+                  onChange={(value) => handleRetryDelayChange(value)}
+                  title="Static cooldown when the provider reports no reset deadline"
+                  size="sm"
+                  aria-label="Retry delay"
+                />
+              </div>
+              {showConnections && (
+                <div className="flex items-center gap-2">
+                  <span className="text-xs text-dd-muted font-medium">Max Concurrent</span>
+                  <input
+                    type="number"
+                    min={0}
+                    value={concurrencyLimit}
+                    onChange={(e) => handleConcurrencyLimitChange(e.target.value)}
+                    placeholder="∞"
+                    className="min-h-11 w-16 rounded-dd border border-dd-border bg-dd-surface px-2 text-xs text-dd-text outline-none focus:border-dd-accent focus-visible:shadow-dd-focus"
+                  />
+                </div>
+              )}
+            </div>
+            {showConnections && (
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+                <div className="inline-flex items-center gap-2 whitespace-nowrap">
+                  <span className="text-xs text-dd-muted font-medium">Round Robin</span>
+                  <Toggle
+                    ariaLabel="Toggle round robin"
+                    checked={providerStrategy === "round-robin"}
+                    onChange={handleRoundRobinToggle}
+                  />
+                </div>
+
+                {providerStrategy === "round-robin" && (
+                  <div className="flex items-center gap-1.5">
+                    <span className="text-xs text-dd-muted">Sticky:</span>
+                    <input
+                      type="number"
+                      min={0}
+                      title="0 keeps one account until it is unavailable"
+                      value={providerStickyLimit}
+                      onChange={(e) => handleStickyLimitChange(e.target.value)}
+                      placeholder="1"
+                      className="h-9 w-14 rounded-dd border border-dd-border bg-dd-surface px-2 text-xs text-dd-text outline-none focus:border-dd-accent focus-visible:shadow-dd-focus"
+                    />
+                  </div>
+                )}
+                <div className="inline-flex items-center gap-2 whitespace-nowrap">
+                  <span className="text-xs text-dd-muted font-medium">Cache Affinity</span>
+                  <Toggle
+                    ariaLabel="Toggle cache affinity"
+                    checked={providerStrategy === "cache-affinity"}
+                    onChange={handleCacheAffinityToggle}
+                  />
+                </div>
+                <div className="inline-flex items-center gap-2">
+                  <span className="text-xs text-dd-muted font-medium">Earliest Reset</span>
+                  <Toggle
+                    ariaLabel="Toggle earliest reset"
+                    checked={providerStrategy === "earliest-reset"}
+                    onChange={handleEarliestResetToggle}
+                  />
+                </div>
+                {/* OmniRoute #10920, adapted: egress-IP-bucketed 429 cooldown opt-in */}
+                <div className="flex items-center gap-2">
+                  <span className="text-xs text-dd-muted font-medium">Egress-Bucketed 429</span>
+                  <Toggle
+                    ariaLabel="Toggle egress-bucketed 429 cooldown"
+                    checked={egressBucketed}
+                    onChange={handleEgressBucketedChange}
+                  />
+                </div>
+                {/* OmniRoute #11104, adapted: operator per-provider error rules */}
+                <Button size="sm" variant="secondary" icon="rule" onClick={() => setShowErrorRulesModal(true)}>
+                  Error Rules{errorRules.length > 0 ? ` (${errorRules.length})` : ""}
+                </Button>
+              </div>
+            )}
+          </div>
+        </Disclosure>
+        <Disclosure icon="fact_check" title="Provider readiness" summary="Unverified">
+          <NativeProviderReadiness providerId={providerId} connections={connections} />
+        </Disclosure>
+      </Card>
+      {providerId === "openrouter" && <OpenRouterRoutingCard providerId={providerId} />}
       {autoSyncPanel}
 
-      {/* Models */}
-      <Card>
-        <div className="mb-4 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex items-center gap-3">
-            <h2 className="text-lg font-semibold">
-              {"Available Models"}
-            </h2>
-            {providerThinkingLevels ? (
-              <div className="w-44"><Select
-                options={providerThinkingLevels.map((opt) => ({ value: opt, label: `Thinking: ${opt.charAt(0).toUpperCase() + opt.slice(1)}` }))}
+      <Card padding="xs">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-base font-semibold">Available Models</h2>
+          {providerThinkingLevels ? (
+            <div className="w-44">
+              <Select
+                options={providerThinkingLevels.map((opt) => ({
+                  value: opt,
+                  label: `Thinking: ${opt.charAt(0).toUpperCase() + opt.slice(1)}`,
+                }))}
                 value={thinkingMode}
                 onChange={(value) => handleThinkingModeChange(value)}
                 title="Appends (level) suffix to copied model names"
                 aria-label="Thinking mode"
                 size="sm"
-              /></div>
-            ) : null}
-          </div>
-          {!isCompatible && (() => {
-            const allIds = [
-            ...models,
-            ...kiloFreeModels.filter((fm) => !models.some((m) => m.id === fm.id))].
-            filter((m) => {const k = getModelKind(m);return !k || k === "llm";}).map((m) => m.id);
-            const activeIds = allIds.filter((id) => !disabledModelIds.includes(id));
-            return (
-              <div className="flex gap-2">
-                {disabledModelIds.length > 0 &&
-                <Button size="sm" variant="secondary" icon="restart_alt" onClick={handleEnableAll}>
-                    Active All
-                  </Button>
-                }
-                {activeIds.length > 0 &&
-                <Button
-                  size="sm"
-                  variant="secondary"
-                  icon={bulkTestingModels ? "progress_activity" : "science"}
-                  onClick={() => handleDisableFailedModels(activeIds)}
-                  disabled={!(connections.length > 0 || (isFreeNoAuth && !isDevinAgentic)) || bulkTestingModels || testingModelIds.size > 0}>
-                    {bulkTestingModels ? "Testing Models..." : "Test & Disable Failed Models"}
-                  </Button>
-                }
-                {activeIds.length > 0 &&
-                <Button size="sm" variant="secondary" icon="block" onClick={() => handleDisableAll(activeIds)} disabled={bulkTestingModels}>
-                    Disable All
-                  </Button>
-                }
-              </div>);
-
-          })()}
+              />
+            </div>
+          ) : null}
         </div>
-        <p role="status" aria-live="polite" className="text-xs text-dd-danger mb-3 break-words">{modelsTestError}</p>
-        {!!modelsTestMessage &&
-        <p className="text-xs text-dd-success mb-3 break-words">{modelsTestMessage}</p>
-        }
-        {/* buildModelsList publishes compatible-provider catalogs from their
-            custom/alias ids only and never applies this allowlist to them, so
-            the control would silently do nothing for these providers. */}
-        {!isCompatible &&
-        <div className="mb-3 flex flex-wrap items-center gap-2">
-          <Button size="sm" variant="secondary" icon="visibility" onClick={() => setShowVisibleModels(true)}>
-            Visible models{enabledModelIds.length > 0 ? ` (${enabledModelIds.length})` : ""}
-          </Button>
-          <span className="text-[11px] text-text-muted">
-            {enabledModelIds.length > 0 ?
-            `Only these ${enabledModelIds.length} models are exposed on /v1/models` :
-            "All models are exposed on /v1/models"}
-          </span>
-        </div>
-        }
-        {providerId === "orcarouter" &&
-        <div className="mb-4 rounded-dd-lg border border-dd-border-subtle bg-dd-surface-2 p-3">
+        <p className="mt-1 text-xs text-dd-muted">
+          Catalog entries don’t verify authentication or inference. Manual inference results apply only to this session.
+        </p>
+        <Disclosure
+          className="my-2 border-y border-dd-border-subtle"
+          icon="visibility"
+          title="Visibility & bulk actions"
+          summary={!isCompatible && enabledModelIds.length > 0 ? `${enabledModelIds.length} allowed` : null}
+        >
+          {!isCompatible &&
+            (() => {
+              const allIds = [...models, ...kiloFreeModels.filter((fm) => !models.some((m) => m.id === fm.id))]
+                .filter((m) => {
+                  const k = getModelKind(m);
+                  return !k || k === "llm";
+                })
+                .map((m) => m.id);
+              const activeIds = allIds.filter((id) => !disabledModelIds.includes(id));
+              return (
+                <div className="mb-2 flex flex-wrap gap-2">
+                  {disabledModelIds.length > 0 && (
+                    <Button size="sm" variant="secondary" icon="restart_alt" onClick={handleEnableAll}>
+                      Enable all
+                    </Button>
+                  )}
+                  {activeIds.length > 0 && (
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      icon={bulkTestingModels ? "progress_activity" : "science"}
+                      onClick={() => handleDisableFailedModels(activeIds)}
+                      disabled={
+                        !(connections.length > 0 || (isFreeNoAuth && !isDevinAgentic)) ||
+                        bulkTestingModels ||
+                        testingModelIds.size > 0
+                      }
+                    >
+                      {bulkTestingModels ? "Testing Models..." : "Test & Disable Failed Models"}
+                    </Button>
+                  )}
+                  {activeIds.length > 0 && (
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      icon="block"
+                      onClick={() => handleDisableAll(activeIds)}
+                      disabled={bulkTestingModels}
+                    >
+                      Disable All
+                    </Button>
+                  )}
+                </div>
+              );
+            })()}
+          {/* buildModelsList publishes compatible-provider catalogs from their
+              custom/alias ids only and never applies this allowlist to them, so
+              the control would silently do nothing for these providers. */}
+          {!isCompatible && (
+            <div className="mb-3 flex flex-wrap items-center gap-2">
+              <Button size="sm" variant="secondary" icon="visibility" onClick={() => setShowVisibleModels(true)}>
+                Visible models{enabledModelIds.length > 0 ? ` (${enabledModelIds.length})` : ""}
+              </Button>
+              <span className="text-xs text-dd-muted">
+                {enabledModelIds.length > 0
+                  ? `Only these ${enabledModelIds.length} models are exposed on /v1/models`
+                  : "All models are exposed on /v1/models"}
+              </span>
+            </div>
+          )}
+          <ModelVisibilityControls
+            key={providerStorageAlias}
+            provider={providerStorageAlias}
+            models={models}
+            customModels={customModels}
+          />
+        </Disclosure>
+        <p role="status" aria-live="polite" className="text-xs text-dd-danger empty:hidden mb-2 break-words">
+          {modelsTestError}
+        </p>
+        {!!modelsTestMessage && <p className="text-xs text-dd-success mb-3 break-words">{modelsTestMessage}</p>}
+        {providerId === "orcarouter" && (
+          <div className="mb-4 rounded-dd-lg border border-dd-border-subtle bg-dd-surface-2 p-3">
             <p className="mb-2 text-xs font-medium text-dd-text">Model catalog</p>
             <OrcaModelDropdown
-            connectionIds={connections.filter((conn) => conn.isActive !== false).map((conn) => conn.id)}
-            selectedModel={selectedOrcaModel}
-            onSelect={setSelectedOrcaModel}
-            onClear={() => setSelectedOrcaModel("")} />
-
+              connectionIds={connections.filter((conn) => conn.isActive !== false).map((conn) => conn.id)}
+              selectedModel={selectedOrcaModel}
+              onSelect={setSelectedOrcaModel}
+              onClear={() => setSelectedOrcaModel("")}
+            />
           </div>
-        }
-        <p className="mb-3 text-xs text-dd-muted">Models are catalog or configuration entries; they do not verify authentication or inference. Manual inference results apply only to this session.</p>
-        <ModelVisibilityControls key={providerStorageAlias} provider={providerStorageAlias} models={models} customModels={customModels} />
+        )}
         {renderModelsSection()}
       </Card>
 

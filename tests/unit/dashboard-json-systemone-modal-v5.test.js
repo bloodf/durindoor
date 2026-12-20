@@ -342,7 +342,7 @@ describe("System One modal check", () => {
     fetchMock.mockResolvedValueOnce(json(200, { valid: true, models: [{ id: MODEL.id, name: MODEL.name }] }));
 
     await mount({});
-    await type(field("Only used for discovery"), "sk-fixture-key");
+    await type(field("Discovery only"), "sk-fixture-key");
     await click("Check");
 
     const [url, init] = fetchMock.mock.calls[0];
@@ -353,13 +353,59 @@ describe("System One modal check", () => {
       baseUrl: "http://localhost:3000/v1",
       apiKey: "sk-fixture-key",
     });
-    expect(statusText()).toBe("Choose discovered native model IDs to register.");
-    // A node that is not saved yet cannot register: the ids wait for the edit view.
-    expect(document.body.textContent).toContain("Save node, reopen Edit, then register discovered model IDs.");
+    expect(statusText()).toBe("Found 1 model. Save to choose which to register.");
+    // Registration stays unavailable until the endpoint and its prefix are saved.
+    expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(button(MODEL.name)).toBeUndefined();
     // The key stays in the password field and is never rendered back.
-    expect(field("Only used for discovery").type).toBe("password");
+    expect(field("Discovery only").type).toBe("password");
     expect(document.body.textContent).not.toContain("sk-fixture-key");
+  });
+
+  it("reuses only the matching discovery after creation without registering automatically", async () => {
+    const onCreated = vi.fn();
+    const onClose = vi.fn();
+    fetchMock.mockResolvedValueOnce(json(200, { valid: true, models: [null, { id: 5 }, MODEL, MODEL] }))
+      .mockResolvedValueOnce(json(201, { node: NODE }))
+      .mockResolvedValueOnce(hanging(201));
+    await mount({ onCreated, onClose });
+    await type(field("Local System One"), NODE.name);
+    await type(field("systemone-local"), NODE.prefix);
+    await type(field("Discovery only"), "fixture");
+    await click("Check");
+    await submit();
+    expect(onCreated).toHaveBeenCalledWith(NODE, { chooseModels: true });
+    expect(field("Discovery only")).toBeNull();
+    expect(button("Save")).toBeUndefined();
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(fetchMock.mock.calls[1][1].body).not.toContain("fixture");
+    await click(MODEL.name);
+    const [url, init] = fetchMock.mock.calls[2];
+    expect(url).toBe(REGISTER_URL);
+    expect(JSON.parse(init.body)).toEqual({ providerAlias: NODE.prefix, ...MODEL, type: "systemone" });
+    expect(statusText()).toBe(`Registered ${MODEL.id}.`);
+    expect(button(MODEL.name)).toBeUndefined();
+    await click("Done");
+    expect(onClose).toHaveBeenCalledTimes(1);
+    await mount({ isOpen: false });
+    await mount();
+    expect(field("Discovery only").value).toBe("");
+    expect(button("Save")).toBeTruthy();
+  });
+
+  it("does not offer discovered models against a different returned URL", async () => {
+    const onCreated = vi.fn();
+    const other = { ...NODE, baseUrl: "https://other.example/v1" };
+    fetchMock.mockResolvedValueOnce(json(200, { valid: true, models: [MODEL] }))
+      .mockResolvedValueOnce(json(201, { node: other }));
+    await mount({ onCreated });
+    await type(field("Local System One"), NODE.name);
+    await type(field("systemone-local"), NODE.prefix);
+    await click("Check");
+    await submit();
+    expect(onCreated).toHaveBeenCalledWith(other);
+    expect(button(MODEL.name)).toBeUndefined();
+    expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
   it("announces a skipped check without an error", async () => {
@@ -392,5 +438,114 @@ describe("System One modal check", () => {
     await click("Check");
 
     expect(alertText()).toBe("Network error while checking endpoint");
+  });
+});
+
+describe("System One modal request ownership", () => {
+  function deferReply() {
+    let resolve;
+    fetchMock.mockImplementationOnce(() => new Promise((done) => { resolve = done; }));
+    return (response) => act(async () => { resolve(response); await flush(); });
+  }
+
+  it("discards stale checks without clearing a newer check and invalidates results on key edits", async () => {
+    await mount({ node: NODE });
+    const first = deferReply();
+    await click("Check");
+    await type(field(NODE.baseUrl), "https://other.example/v1");
+    expect(statusText()).toBeUndefined();
+    const second = deferReply();
+    await click("Check");
+    await first(json(200, { valid: true, models: ["stale"] }));
+    expect(button("stale")).toBeUndefined();
+    expect(button("Check").disabled).toBe(true);
+    expect(statusText()).toBe("Checking endpoint…");
+    await second(json(200, { valid: true, models: [MODEL] }));
+    expect(button(MODEL.name)).toBeTruthy();
+    await type(field("Discovery only"), "fixture");
+    expect(button(MODEL.name)).toBeUndefined();
+    expect(statusText()).toBeUndefined();
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("keeps dirty fields across refreshes and adopts changed saved fields without rechecking", async () => {
+    await mount({ node: NODE });
+    await type(field(NODE.name), "Draft");
+    await type(field("Discovery only"), "fixture");
+    await discoverModels();
+    await mount({ node: { ...NODE } });
+    expect(button(MODEL.name)).toBeTruthy();
+    expect(field("Discovery only").value).toBe("fixture");
+    await mount({ node: { ...NODE, name: "Remote", baseUrl: "https://updated.example/v1" } });
+    expect(field(NODE.name).value).toBe("Draft");
+    expect(field(NODE.baseUrl).value).toBe("https://updated.example/v1");
+    expect(field("Discovery only").value).toBe("");
+    expect(button(MODEL.name)).toBeUndefined();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps a pending registration from removing a newly discovered model after a URL edit", async () => {
+    await discoverModels();
+    const settle = deferReply();
+    await click(MODEL.name);
+    expect(statusText()).toContain(MODEL.id);
+    await submit();
+    await type(field(NODE.baseUrl), "https://other.example/v1");
+    fetchMock.mockResolvedValueOnce(json(200, { valid: true, models: [MODEL] }));
+    await click("Check");
+    expect(button(MODEL.name).disabled).toBe(true);
+    await click(MODEL.name);
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+    await settle(hanging(201));
+    expect(button(MODEL.name).disabled).toBe(false);
+    expect(statusText()).toBe("Choose discovered native model IDs to register.");
+  });
+
+  it("ignores a delayed registration error body after changing targets", async () => {
+    await discoverModels();
+    let resolveBody;
+    fetchMock.mockResolvedValueOnce({
+      ok: false, status: 400, json: () => new Promise((resolve) => { resolveBody = resolve; }),
+    });
+    await click(MODEL.name);
+    await mount({ node: { ...NODE, id: "other", name: "Other" } });
+    await act(async () => { resolveBody({ error: "Old failure" }); });
+    expect(field(NODE.name).value).toBe("Other");
+    expect(alertText()).toBeUndefined();
+    expect(statusText()).toBeUndefined();
+    expect(button("Save").disabled).toBe(false);
+  });
+
+  it("blocks duplicate writes across reopen and ignores the old save callback", async () => {
+    const onSaved = vi.fn();
+    const settle = deferReply();
+    await mount({ node: NODE, onSaved });
+    await act(async () => {
+      for (let i = 0; i < 2; i++) nodeForm().dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+    });
+    await mount({ node: NODE, isOpen: false, onSaved });
+    await mount({ node: NODE, onSaved });
+    await submit();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    await type(field(NODE.name), "New draft");
+    await settle(json(200, { node: NODE }));
+    expect(onSaved).not.toHaveBeenCalled();
+    expect(field(NODE.name).value).toBe("New draft");
+    expect(button("Save").disabled).toBe(false);
+  });
+
+  it("keeps another target busy when the previous save fails", async () => {
+    const first = deferReply();
+    await mount({ node: NODE });
+    await submit();
+    await mount({ node: { ...NODE, id: "other" } });
+    const second = deferReply();
+    await submit();
+    await first(json(500, { error: "Old failure" }));
+    expect(alertText()).toBeUndefined();
+    expect(button("Save").disabled).toBe(true);
+    await second(json(500, { error: "Current failure" }));
+    expect(alertText()).toBe("Current failure");
+    expect(button("Save").disabled).toBe(false);
   });
 });

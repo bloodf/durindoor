@@ -9,17 +9,6 @@ import { Chip } from "@/shared/ui/components/Chip.jsx";
 import Button from "@/shared/ui/components/Button.jsx";
 import api from "@/shared/utils/api.js";
 
-/**
- * Connection groups panel (issue #747). Mounted directly on the existing
- * `/dashboard/combos` page — organizational grouping of provider
- * connections. Groups never participate in dispatch themselves; a combo's
- * allow-list editor (in `page.js`) expands a group into member ids when the
- * operator picks it. Uses Durin DS `DataTable` + `Pagination`, `Select`,
- * `ConfirmDialog`, `PromptDialog` only — token styling, no raw inputs.
- *
- * @param {object} props
- * @param {object[]} props.connections active provider connections for labels
- */
 function connectionLabel(connection) {
   return `${connection.name || connection.email || connection.provider || "Connection"} (${connection.id.slice(0, 8)})`;
 }
@@ -35,44 +24,100 @@ async function withPanelError(request) {
   }
 }
 
-export default function ConnectionGroupsPanel({ connections = [], onGroupsChange }) {
-  const [groups, setGroups] = useState([]);
-  const [loading, setLoading] = useState(true);
+/**
+ * Groups organize reusable connection lists and never affect dispatch directly.
+ * An array (including []) is parent-owned. Otherwise load independently until
+ * the parent supplies a collection. Publish confirmed snapshots after writes.
+ */
+export default function ConnectionGroupsPanel({ connections = [], groups: suppliedGroups, onGroupsChange }) {
+  const controlled = Array.isArray(suppliedGroups);
+  const [localGroups, setLocalGroups] = useState([]);
+  const groups = controlled ? suppliedGroups : localGroups;
+  const [expanded, setExpanded] = useState(false);
+  const [loading, setLoading] = useState(!controlled);
+  const [wasControlled, setWasControlled] = useState(controlled);
   const [page, setPage] = useState(1);
   const [rowsPerPage, setRowsPerPage] = useState(10);
   const [createPromptOpen, setCreatePromptOpen] = useState(false);
   const [groupPendingDelete, setGroupPendingDelete] = useState(null);
   const [assigningGroupId, setAssigningGroupId] = useState("");
   const [error, setError] = useState("");
-
+  const [readError, setReadError] = useState("");
+  const [pending, setPending] = useState(new Set());
+  const writes = useRef(new Map());
+  const mounted = useRef(false);
+  const read = useRef(null);
   const errorVersion = useRef(0);
-  const reportError = useCallback((message) => {
-    errorVersion.current += 1;
-    setError(message);
+  const publish = useRef(onGroupsChange);
+  useEffect(() => { publish.current = onGroupsChange; }, [onGroupsChange]);
+
+  // Only the newest snapshot can publish. A refresh must also preserve any
+  // failure from another group reported while the request was in flight.
+  const loadGroups = useCallback(async () => {
+    read.current?.abort();
+    const controller = new AbortController();
+    read.current = controller;
+    const { signal } = controller;
+    const startedErrorVersion = errorVersion.current;
+    try {
+      const data = await withPanelError(() => api.get("/api/connection-groups", { ...strictJson, signal }));
+      if (signal.aborted) return;
+      if (!Array.isArray(data?.groups)) throw new Error("Unable to load connection groups");
+      for (const [key, state] of writes.current) {
+        if (state === "refresh") writes.current.delete(key);
+      }
+      setPending(new Set(writes.current.keys()));
+      setReadError("");
+      if (errorVersion.current === startedErrorVersion) setError("");
+      setLocalGroups(data.groups);
+      publish.current?.(data.groups);
+    } catch (err) {
+      if (!signal.aborted) setReadError(err.message);
+    } finally {
+      if (!signal.aborted) setLoading(false);
+    }
   }, []);
 
-  /** Initial reads stop on unmount; versioning protects newer mutation errors from stale refreshes. */
-  const loadGroups = useCallback((signal) => {
-    const startedErrorVersion = errorVersion.current;
-    return withPanelError(() => api.get("/api/connection-groups", { ...strictJson, signal })).then((data) => {
-      if (signal?.aborted) return;
-      const nextGroups = data.groups || [];
-      /** A successful refresh clears feedback only when no newer mutation failure was reported. */
-      if (errorVersion.current === startedErrorVersion) setError("");
-      setGroups(nextGroups);
-      onGroupsChange?.(nextGroups);
-    }).catch((err) => {
-      if (!signal?.aborted) reportError(err.message);
-    }).finally(() => {
-      if (!signal?.aborted) setLoading(false);
-    });
-  }, [onGroupsChange, reportError]);
+  if (wasControlled !== controlled) {
+    setWasControlled(controlled);
+    setLoading(!controlled);
+    setReadError("");
+  }
 
   useEffect(() => {
-    const controller = new AbortController();
-    loadGroups(controller.signal);
-    return () => controller.abort();
-  }, [loadGroups]);
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+      read.current?.abort();
+    };
+  }, []);
+
+  useEffect(() => {
+    if (controlled) return;
+    loadGroups();
+    const initial = read.current;
+    return () => initial.abort();
+  }, [controlled, loadGroups]);
+
+  // Membership writes replace the entire list. Lock that group through the
+  // refresh, while allowing unrelated groups to save independently.
+  const mutate = async (key, request, onSuccess) => {
+    if (writes.current.has(key)) return;
+    writes.current.set(key, "saving");
+    setPending(new Set(writes.current.keys()));
+    try {
+      await withPanelError(request);
+      if (!mounted.current) return;
+      writes.current.set(key, "refresh");
+      onSuccess?.();
+      await loadGroups();
+    } catch (err) {
+      errorVersion.current += 1;
+      setError(err.message);
+      writes.current.delete(key);
+      setPending(new Set(writes.current.keys()));
+    }
+  };
 
   const connectionOptions = useMemo(
     () => connections.map((c) => ({ value: c.id, label: connectionLabel(c) })),
@@ -80,35 +125,22 @@ export default function ConnectionGroupsPanel({ connections = [], onGroupsChange
   );
   const labelForId = (id) => connectionOptions.find((o) => o.value === id)?.label || id;
 
-  const saveMembership = async (group, connectionIds) => {
-    try {
-      await withPanelError(() => api.put(`/api/connection-groups/${group.id}`, { connectionIds }, strictJson));
-      await loadGroups();
-    } catch (err) {
-      reportError(err.message);
-    }
-  };
+  const saveMembership = (group, connectionIds) => mutate(group.id,
+    () => api.put(`/api/connection-groups/${group.id}`, { connectionIds }, strictJson));
 
-  const handleCreate = async (name) => {
-    try {
-      await withPanelError(() => api.post("/api/connection-groups", { name }, strictJson));
+  const handleCreate = (name) => mutate(null,
+    () => api.post("/api/connection-groups", { name }, strictJson),
+    () => {
       setCreatePromptOpen(false);
-      await loadGroups();
-    } catch (err) {
-      reportError(err.message);
-    }
-  };
+      setExpanded(true);
+      setPage(1);
+    });
 
-  const handleDelete = async () => {
-    try {
-      await withPanelError(() => api.del(`/api/connection-groups/${groupPendingDelete.id}`, strictJson));
-      setGroupPendingDelete(null);
-      await loadGroups();
-    } catch (err) {
-      reportError(err.message);
-    }
-  };
+  const handleDelete = () => mutate(groupPendingDelete.id,
+    () => api.del(`/api/connection-groups/${groupPendingDelete.id}`, strictJson),
+    () => setGroupPendingDelete(null));
 
+  const locked = (id) => pending.has(id) || !!readError;
   const pageCount = rowsPerPage === "all" ? 1 : Math.max(1, Math.ceil(groups.length / rowsPerPage));
   const currentPage = Math.min(page, pageCount);
   const visibleGroups =
@@ -140,7 +172,7 @@ export default function ConnectionGroupsPanel({ connections = [], onGroupsChange
                 key={id}
                 size="sm"
                 label={labelForId(id)}
-                onRemove={() => saveMembership(g, g.connectionIds.filter((x) => x !== id))}
+                onRemove={locked(g.id) ? undefined : () => saveMembership(g, g.connectionIds.filter((x) => x !== id))}
               />
             ))
           )}
@@ -153,10 +185,10 @@ export default function ConnectionGroupsPanel({ connections = [], onGroupsChange
       align: "right",
       render: (g) => (
         <div className="flex justify-end gap-1.5">
-          <Button size="sm" variant="secondary" onClick={() => setAssigningGroupId(g.id)}>
+          <Button disabled={locked(g.id)} size="sm" variant="secondary" onClick={() => setAssigningGroupId(g.id)}>
             Assign
           </Button>
-          <Button size="sm" variant="danger" onClick={() => setGroupPendingDelete(g)}>
+          <Button disabled={locked(g.id)} size="sm" variant="danger" onClick={() => { setError(""); setGroupPendingDelete(g); }}>
             Delete
           </Button>
         </div>
@@ -169,48 +201,63 @@ export default function ConnectionGroupsPanel({ connections = [], onGroupsChange
     ? connectionOptions.filter((o) => !assigningGroup.connectionIds.includes(o.value))
     : [];
 
+  const feedback = error ? <span role="alert" className="block text-xs text-dd-danger">{error}</span> : null;
+
   return (
-    <section className="flex flex-col gap-3">
-      <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h2 className="text-sm font-semibold text-dd-text">Connection groups</h2>
-          <p className="text-xs text-dd-muted">
-            Groups organize connections for reuse. They never change routing by
-            themselves — assign a group to a combo&apos;s allow-list below to enforce it.
-          </p>
-        </div>
-        <Button variant="primary" icon="add" onClick={() => setCreatePromptOpen(true)}>
+    <section className="flex flex-col gap-2 border-t border-dd-border pt-2">
+      <div className="flex items-center justify-between gap-1">
+        <h2 className="text-sm font-semibold text-dd-text">
+          <button
+            type="button"
+            aria-expanded={expanded}
+            onClick={() => setExpanded((open) => !open)}
+            className="flex min-h-dd-control-sm items-center gap-1 rounded-dd focus-visible:shadow-dd-focus"
+          >
+            <span aria-hidden="true" className="material-symbols-outlined text-base">
+              {expanded ? "expand_more" : "chevron_right"}
+            </span>
+            Connection groups
+            <span className="text-xs font-normal text-dd-muted">{groups.length}</span>
+          </button>
+        </h2>
+        <Button size="sm" variant="ghost" icon="add" disabled={locked(null) || (loading && !groups.length)}
+          onClick={() => { setError(""); setCreatePromptOpen(true); }}>
           Create group
         </Button>
       </div>
 
-      {error ? <p role="alert" className="text-xs text-dd-danger">{error}</p> : null}
+      {!createPromptOpen && !groupPendingDelete && feedback}
+      {readError && (
+        <div className="flex items-center gap-2">
+          <span role="alert" className="text-xs text-dd-danger">{readError}</span>
+          <Button variant="ghost" size="sm" loading={loading} onClick={() => { setLoading(true); loadGroups(); }}>Retry</Button>
+        </div>
+      )}
 
-      <DataTable
-        columns={columns}
-        rows={visibleGroups}
-        keyFn={(g) => g.id}
-        density="compact"
-        loading={loading}
-        emptyState={{
-          icon: "folder",
-          title: "No connection groups yet",
-          message: "Create a group, then assign active connections to it.",
-        }}
-        pagination={{
-          page: currentPage,
-          pageCount,
-          total: groups.length,
-          onPage: setPage,
-          rowsPerPage,
-          onRowsPerPageChange: (value) => {
-            setRowsPerPage(value);
-            setPage(1);
-          },
-        }}
-      />
+      {expanded && !groups.length && !readError && (
+        <p className="text-xs text-dd-muted">{loading ? "Loading groups…" : "No connection groups yet"}</p>
+      )}
+      {expanded && groups.length > 0 && (
+        <DataTable
+          columns={columns}
+          rows={visibleGroups}
+          keyFn={(g) => g.id}
+          density="compact"
+          pagination={groups.length > 10 && {
+            page: currentPage,
+            pageCount,
+            total: groups.length,
+            onPage: setPage,
+            rowsPerPage,
+            onRowsPerPageChange: (value) => {
+              setRowsPerPage(value);
+              setPage(1);
+            },
+          }}
+        />
+      )}
 
-      {assigningGroup ? (
+      {expanded && assigningGroup ? (
         <div className="rounded-dd border border-dd-border bg-dd-surface p-3">
           <p className="mb-2 text-xs font-medium text-dd-muted">
             Assign a connection to &ldquo;{assigningGroup.name}&rdquo;
@@ -224,7 +271,7 @@ export default function ConnectionGroupsPanel({ connections = [], onGroupsChange
                 await saveMembership(assigningGroup, [...assigningGroup.connectionIds, id]);
               }}
               placeholder={unassignedOptions.length ? "Select a connection" : "All connections assigned"}
-              disabled={unassignedOptions.length === 0}
+              disabled={locked(assigningGroup.id) || unassignedOptions.length === 0}
             />
             <Button variant="ghost" onClick={() => setAssigningGroupId("")}>
               Close
@@ -236,17 +283,18 @@ export default function ConnectionGroupsPanel({ connections = [], onGroupsChange
       <PromptDialog
         open={createPromptOpen}
         title="Create connection group"
-        label="Group name"
+        label={<>Group name{feedback}</>}
         placeholder="Production accounts"
-        submitLabel="Create"
-        onCancel={() => setCreatePromptOpen(false)}
+        submitLabel={pending.has(null) ? "Creating…" : "Create"}
+        onCancel={() => { if (!pending.has(null)) setCreatePromptOpen(false); }}
         onSubmit={handleCreate}
       />
 
       <ConfirmDialog
         open={!!groupPendingDelete}
         title="Delete connection group"
-        message={`Delete "${groupPendingDelete?.name}"? Its connections stay active and simply become ungrouped.`}
+        pending={!!groupPendingDelete && pending.has(groupPendingDelete.id)}
+        message={<>{`Delete "${groupPendingDelete?.name}"? Its connections stay active and simply become ungrouped.`}{feedback}</>}
         confirmLabel="Delete"
         onCancel={() => setGroupPendingDelete(null)}
         onConfirm={handleDelete}

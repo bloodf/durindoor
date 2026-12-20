@@ -1,11 +1,19 @@
 "use client";
 
+import { isString } from "@/shared/utils/typeChecks.js";
 import api from "@/shared/utils/api";
 import { requestSettings } from "@/store/settingsStore";
 
 import { useEffect, useMemo, useRef, useState } from "react";
 
 const NOW_TICK_MS = 5000;
+const EMPTY_TRACES = [];
+
+function visibleTraces(snapshot, request) {
+  return snapshot?.request?.filterQuery === request?.filterQuery
+    && snapshot?.request?.windowMs === request?.windowMs
+    ? snapshot?.traces ?? EMPTY_TRACES : EMPTY_TRACES;
+}
 
 export function upsertTraces(existing, incoming, minStartMs = null) {
   const byId = new Map();
@@ -40,26 +48,37 @@ function getTimelineJson(url, options) {
  * no list limit can hide a retained trace's completion or filter transition.
  */
 export function useWindowedTraces({ enabled, filterQuery, windowMs, live, retry = 0 }) {
-  const [traces, setTraces] = useState([]);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState("");
-  const [captureOn, setCaptureOn] = useState(null);
+  // Retain the same window on refresh, but never paint a new filter with
+  // rows or errors from the previous request while the next read starts.
+  const request = useMemo(() => enabled ? { filterQuery, windowMs, retry } : null, [enabled, filterQuery, windowMs, retry]);
+  const [snapshot, setSnapshot] = useState(null);
+  const [capture, setCapture] = useState(null);
+  const traces = visibleTraces(snapshot, request);
+  const loading = enabled && snapshot?.request !== request;
+  const error = loading ? "" : snapshot?.error || "";
+  const captureOn = capture?.request === request ? capture.enabled : null;
+  const captureError = capture?.request === request ? capture.error : "";
   const [nowMs, setNowMs] = useState(() => Date.now());
   const notifyRef = useRef(null);
   const tracesRef = useRef(traces);
-  tracesRef.current = traces;
+  useEffect(() => { tracesRef.current = traces; }, [traces]);
   const previousLive = useRef(live);
   const liveRefresh = useMemo(() => ({
     schedule(event) {
-      const item = JSON.parse(event.data);
-      const id = item.id || item.traceId;
-      if (id) notifyRef.current?.schedule(id);
+      // Ignore heartbeat and malformed frames. A bad notification must not
+      // terminate delivery of subsequent trace completions.
+      let item;
+      try { item = JSON.parse(event.data); } catch { return; }
+      const id = item?.id || item?.traceId;
+      if (isString(id) && id) notifyRef.current?.schedule(id);
     },
+    resume() { notifyRef.current?.resume(); },
     cancel() { notifyRef.current?.cancel(); },
   }), []);
 
   useEffect(() => {
-    if (!enabled) return undefined;
+    if (!request) return undefined;
+    const { filterQuery, windowMs } = request;
     const controller = new AbortController();
     const options = { cache: "no-store", signal: controller.signal };
     const pending = new Set();
@@ -67,6 +86,11 @@ export function useWindowedTraces({ enabled, filterQuery, windowMs, live, retry 
     let busy = true;
     let timer;
     let resyncWindow = false;
+    const fail = (error) => {
+      if (!controller.signal.aborted) {
+        setSnapshot((previous) => ({ request, traces: visibleTraces(previous, request), error }));
+      }
+    };
     async function readWindow(now) {
       const params = new URLSearchParams(filters);
       params.set("startDate", new Date(now - windowMs).toISOString());
@@ -76,17 +100,19 @@ export function useWindowedTraces({ enabled, filterQuery, windowMs, live, retry 
       try {
         return (await getTimelineJson(`/api/timeline?${params}`, options)).traces || [];
       } catch (err) {
-        if (err.status !== undefined) throw new Error("Failed to load timeline");
+        if (err?.status !== undefined) throw new Error("Failed to load timeline");
         throw err;
       }
     }
     // A 404 means the trace is gone; any other HTTP failure keeps the rows.
     async function readMeta(id) {
       try {
-        return { id, trace: (await getTimelineJson(`/api/timeline/${encodeURIComponent(id)}/meta`, options)).trace };
+        const trace = (await getTimelineJson(`/api/timeline/${encodeURIComponent(id)}/meta`, options)).trace;
+        if (trace?.id !== id || !Number.isFinite(Date.parse(trace.started_at))) throw new Error("Incomplete trace update");
+        return { id, trace };
       } catch (err) {
-        if (err.status === 404) return { id, trace: null };
-        if (err.status !== undefined) throw new Error("Failed to load trace update");
+        if (err?.status === 404) return { id, trace: null };
+        if (err?.status !== undefined) throw new Error("Failed to load trace update");
         throw err;
       }
     }
@@ -111,17 +137,17 @@ export function useWindowedTraces({ enabled, filterQuery, windowMs, live, retry 
         if (controller.signal.aborted) return;
         const now = Date.now();
         setNowMs(now);
-        setTraces((previous) => {
-          const replaced = new Set(ids);
-          const incoming = [
-            ...windowRows.filter((trace) => !replaced.has(trace.id)),
-            ...updates.map((update) => update.trace).filter(Boolean),
-          ].filter((trace) => matchesTraceFilters(trace, filters));
-          return upsertTraces(previous.filter((trace) => !replaced.has(trace.id)), incoming, now - windowMs);
+        const replaced = new Set(ids);
+        const incoming = [
+          ...windowRows.filter((trace) => !replaced.has(trace.id)),
+          ...updates.map((update) => update.trace).filter(Boolean),
+        ].filter((trace) => matchesTraceFilters(trace, filters));
+        setSnapshot((previous) => {
+          const keep = visibleTraces(previous, request).filter((trace) => !replaced.has(trace.id));
+          return { request, traces: upsertTraces(keep, incoming, now - windowMs) };
         });
-        setError("");
       } catch (err) {
-        if (!controller.signal.aborted) setError(err.message || "Failed to load trace update");
+        fail(err?.message || "Failed to load trace update");
       } finally {
         busy = false;
         schedule();
@@ -139,9 +165,6 @@ export function useWindowedTraces({ enabled, filterQuery, windowMs, live, retry 
       },
       cancel() { clearTimeout(timer); timer = null; pending.clear(); resyncWindow = false; },
     };
-    setLoading(true);
-    setError("");
-    setTraces([]);
     (async () => {
       try {
         const now = Date.now();
@@ -149,26 +172,30 @@ export function useWindowedTraces({ enabled, filterQuery, windowMs, live, retry 
         if (controller.signal.aborted) return;
         const resolvedNow = Date.now();
         setNowMs(resolvedNow);
-        setTraces(upsertTraces([], rows, resolvedNow - windowMs).filter((trace) => matchesTraceFilters(trace, filters)));
+        const traces = upsertTraces([], rows, resolvedNow - windowMs).filter((trace) => matchesTraceFilters(trace, filters));
+        setSnapshot({ request, traces });
       } catch (err) {
-        if (!controller.signal.aborted) setError(err.message || "Failed to load timeline");
+        fail(err?.message || "Failed to load timeline");
       } finally {
         busy = false;
-        if (!controller.signal.aborted) setLoading(false);
         schedule();
       }
     })();
     requestSettings(options).then(async (response) => {
       if (!response.ok) throw new Error("Failed to load timeline settings");
       const body = await response.json();
-      if (!controller.signal.aborted) setCaptureOn(body.enableProxyTimeline === true);
-    }).catch((err) => { if (!controller.signal.aborted) setError(err.message); });
+      if (!controller.signal.aborted) setCapture({ request, enabled: body.enableProxyTimeline === true });
+    }).catch((err) => {
+      if (!controller.signal.aborted) {
+        setCapture({ request, enabled: null, error: err?.message || "Failed to load timeline settings" });
+      }
+    });
     return () => {
       notifyRef.current = null;
       controller.abort();
       clearTimeout(timer);
     };
-  }, [enabled, filterQuery, windowMs, retry]);
+  }, [request]);
 
   useEffect(() => {
     const resuming = !previousLive.current && live;
@@ -177,7 +204,7 @@ export function useWindowedTraces({ enabled, filterQuery, windowMs, live, retry 
     const tick = () => {
       const now = Date.now();
       setNowMs(now);
-      setTraces((previous) => upsertTraces(previous, [], now - windowMs));
+      setSnapshot((previous) => previous && ({ ...previous, traces: upsertTraces(previous.traces, [], now - windowMs) }));
     };
     tick();
     if (resuming) notifyRef.current?.resume();
@@ -185,5 +212,5 @@ export function useWindowedTraces({ enabled, filterQuery, windowMs, live, retry 
     return () => clearInterval(timer);
   }, [enabled, live, windowMs]);
 
-  return { traces, loading, error, captureOn, nowMs, windowStart: nowMs - windowMs, liveRefresh };
+  return { traces, loading, error: error || captureError || "", captureOn, nowMs, windowStart: nowMs - windowMs, liveRefresh };
 }

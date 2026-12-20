@@ -28,6 +28,33 @@ const statusFor = (id) => host.querySelector(`input[aria-label="Select ${id}"]`)
 
 // Synthetic SSE exercises production UI attribution, not live provider inference.
 describe("compatible model batch identity", () => {
+  it("keeps a failed add editable and only selects matching model IDs", async () => {
+    const onAdd = vi.fn().mockRejectedValueOnce(new Error("failed"));
+    await act(async () => root.render(React.createElement(CompatibleModelsSection, {
+      providerStorageAlias: "local", providerDisplayAlias: "local", modelAliases: {},
+      customModels: ["first", "second"].map((id) => ({ id, providerAlias: "local" })),
+      connections: [], copied: "", onCopy: vi.fn(), onDeleteAlias: vi.fn(), onAddCustomModel: onAdd,
+      onDeleteCustomModel: vi.fn(), onRefresh: vi.fn(),
+    })));
+    const type = async (input, text) => act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(input, text);
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    const field = host.querySelector("#new-compatible-model-input");
+    await type(field, "third");
+    await click([...host.querySelectorAll("button")].find((button) => button.textContent.endsWith("Add")));
+    expect(host.querySelector('[role="alert"]').textContent).toContain("Could not add");
+    expect(field.value).toBe("third");
+
+    const filter = host.querySelector('[aria-label="Filter models"]');
+    await type(filter, "local/second");
+    await click(host.querySelector('[aria-label="Select visible models"]'));
+    expect(host.querySelector('[aria-label="Select first"]')).toBeNull();
+    await type(filter, "");
+    expect(host.querySelector('[aria-label="Select first"]').checked).toBe(false);
+    expect(host.querySelector('[aria-label="Select second"]').checked).toBe(true);
+  });
+
   it.each([
     ["test", [{ model: "test/org/model", ok: true }], "Inference passed in this session"],
     ["team/provider", [{ model: "team/provider/org/model", ok: true }], "Inference passed in this session"],

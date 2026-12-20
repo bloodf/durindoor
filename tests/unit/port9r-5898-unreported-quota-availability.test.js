@@ -172,11 +172,19 @@ describe("Unreported Ollama Cloud quota availability and sorting (upstream PR #5
       await act(async () => {
         enableBtn.click();
       });
+      expect(putCalls).toEqual([]);
+      await act(async () => {
+        [...document.querySelectorAll('dialog footer button')].find(node => node.textContent === "Confirm enable").click();
+      });
       expect(putCalls).toEqual([{ url: "/api/providers/ollama-avail-off", body: { isActive: true } }]);
 
       putCalls.length = 0;
       await act(async () => {
         disableBtn.click();
+      });
+      expect(putCalls).toEqual([]);
+      await act(async () => {
+        [...document.querySelectorAll('dialog footer button')].find(node => node.textContent === "Confirm disable").click();
       });
       expect(putCalls).toEqual([{ url: "/api/providers/ollama-empty-on", body: { isActive: false } }]);
     } finally {

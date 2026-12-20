@@ -43,7 +43,7 @@ const pollingRoutes = {
 
 const fixture = (fixtureRoutes) => ({ storyFixture: { scenario: "default", pathname: "/dashboard/console-log", routes: fixtureRoutes } });
 
-export default {
+const meta = {
   title: "Production/operations/ConsoleLogClient",
   component: ConsoleLogClient,
   parameters: fixture(routes),
@@ -52,14 +52,23 @@ export default {
     return () => { polls = 0; };
   },
 };
+export default meta;
 
 export const Streaming = {
   parameters: fixture(routes),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await canvas.findByText(/CANCELLED 1200ms/);
-    await expect(canvas.getByRole("button", { name: /^All\s*10$/ })).toBeInTheDocument();
-    await expect(canvas.getByRole("button", { name: /^Error\s*2$/ })).toBeInTheDocument();
+    const picker = canvas.queryByRole("combobox", { name: "Filter by log level" });
+    if (picker) {
+      await expect(picker).toHaveTextContent("All 10");
+      await userEvent.click(picker);
+      await expect(await within(document.body).findByRole("option", { name: "Error 2" })).toBeVisible();
+      await userEvent.keyboard("{Escape}");
+    } else {
+      await expect(canvas.getByRole("button", { name: /^All\s*10$/ })).toBeInTheDocument();
+      await expect(canvas.getByRole("button", { name: /^Error\s*2$/ })).toBeInTheDocument();
+    }
     await expect(canvas.getByText("Streaming")).toBeInTheDocument();
   },
 };
@@ -72,11 +81,22 @@ export const Filtered = {
     await userEvent.click(canvas.getByRole("combobox", { name: "Filter by tag" }));
     await userEvent.click(await within(document.body).findByRole("option", { name: "HEADROOM" }));
     await expect(canvas.getByRole("status", { name: "2 of 10 log lines" })).toBeInTheDocument();
-    await userEvent.click(canvas.getByRole("button", { name: /^Warn/ }));
+    const picker = canvas.queryByRole("combobox", { name: "Filter by log level" });
+    if (picker) {
+      await userEvent.click(picker);
+      await userEvent.click(await within(document.body).findByRole("option", { name: "Warn 1" }));
+    } else {
+      await userEvent.click(canvas.getByRole("button", { name: /^Warn/ }));
+    }
     await userEvent.type(canvas.getByLabelText("Search console logs"), "skipped");
     await expect(canvas.getByText("skipped", { selector: "mark" })).toBeInTheDocument();
     await expect(canvas.getByRole("status", { name: "1 of 10 log lines" })).toBeInTheDocument();
   },
+};
+
+export const NarrowFiltered = {
+  ...Filtered,
+  render: () => <div className="w-80 max-w-full"><ConsoleLogClient /></div>,
 };
 
 export const Paused = {
@@ -118,5 +138,5 @@ export const TransportUnavailable = {
 };
 export const ClearRejected = {
   parameters: fixture({ ...routes, "DELETE /api/translator/console-logs": { status: 500, body: { error: "Clear rejected" } } }),
-  play: async ({ canvasElement }) => { const canvas = within(canvasElement); await canvas.findByText(/CANCELLED 1200ms/); await userEvent.click(canvas.getByRole("button", { name: "Clear", exact: true })); await expect(await canvas.findByText(/Console logs were not cleared/)).toBeVisible(); await expect(canvas.getByText(/CANCELLED 1200ms/)).toBeVisible(); },
+  play: async ({ canvasElement }) => { const canvas = within(canvasElement); await canvas.findByText(/CANCELLED 1200ms/); await userEvent.click(canvas.getByRole("button", { name: "Clear", exact: true })); await userEvent.click(await within(document.body).findByRole("button", { name: "Clear all logs" })); await expect(await canvas.findByText(/Console logs were not cleared/)).toBeVisible(); await expect(canvas.getByText(/CANCELLED 1200ms/)).toBeVisible(); },
 };

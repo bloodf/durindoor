@@ -5,6 +5,7 @@ import { requestSettings } from "@/store/settingsStore";
 import { useState } from "react";
 import Button from "@/shared/ui/components/Button.jsx";
 import { Card, CardContent, CardHeader } from "@/shared/ui/components/Card.jsx";
+import Disclosure from "@/shared/ui/components/Disclosure.jsx";
 import Input from "@/shared/ui/components/Input.jsx";
 import Toggle from "@/shared/ui/components/Toggle.jsx";
 import api from "@/shared/utils/api";
@@ -16,7 +17,6 @@ import { statusClass } from "./profileHelpers.js";
  */
 export default function NetworkSettingsSection({ activeTab, settings, setSettings, loading, confirmPassword }) {
   const [proxyForm, setProxyForm] = useState(() => ({
-    outboundProxyEnabled: settings?.outboundProxyEnabled === true,
     outboundProxyUrl: settings?.outboundProxyUrl || "",
     outboundNoProxy: settings?.outboundNoProxy || "",
     proxyTestUrl: settings?.proxyTestUrl || ""
@@ -64,7 +64,7 @@ export default function NetworkSettingsSection({ activeTab, settings, setSetting
 
   const updateOutboundProxy = async (e) => {
     e.preventDefault();
-    if (settings.outboundProxyEnabled !== true) return;
+    if (settings.outboundProxyEnabled !== true || proxyLoading || proxyTestLoading) return;
     setProxyLoading(true);
     setProxyStatus({ type: "", message: "" });
 
@@ -75,7 +75,7 @@ export default function NetworkSettingsSection({ activeTab, settings, setSetting
         body: JSON.stringify({
           outboundProxyUrl: proxyForm.outboundProxyUrl,
           outboundNoProxy: proxyForm.outboundNoProxy,
-          proxyTestUrl: proxyForm.proxyTestUrl
+          proxyTestUrl: proxyForm.proxyTestUrl.trim()
         }),
         confirmPassword
       });
@@ -105,6 +105,11 @@ export default function NetworkSettingsSection({ activeTab, settings, setSetting
         body: JSON.stringify({ proxyTestUrl: proxyForm.proxyTestUrl.trim() })
       });
       const data = await response.json();
+      if (response.ok) {
+        const proxyTestUrl = data?.proxyTestUrl ?? proxyForm.proxyTestUrl.trim();
+        setSettings((prev) => ({ ...prev, proxyTestUrl }));
+        setProxyForm((prev) => ({ ...prev, proxyTestUrl }));
+      }
       setProxyStatus(response.ok
         ? { type: "success", message: "Test URL saved" }
         : { type: "error", message: data.error || "Failed to save test URL" });
@@ -116,7 +121,7 @@ export default function NetworkSettingsSection({ activeTab, settings, setSetting
   };
 
   const testOutboundProxy = async () => {
-    if (settings.outboundProxyEnabled !== true) return;
+    if (settings.outboundProxyEnabled !== true || proxyLoading || proxyTestLoading) return;
 
     const proxyUrl = (proxyForm.outboundProxyUrl || "").trim();
     if (!proxyUrl) {
@@ -165,7 +170,6 @@ export default function NetworkSettingsSection({ activeTab, settings, setSetting
       const data = await res.json();
       if (res.ok) {
         setSettings((prev) => ({ ...prev, ...data }));
-        setProxyForm((prev) => ({ ...prev, outboundProxyEnabled: data?.outboundProxyEnabled === true }));
         setProxyStatus({
           type: "success",
           message: outboundProxyEnabled ? "Proxy enabled" : "Proxy disabled"
@@ -180,10 +184,65 @@ export default function NetworkSettingsSection({ activeTab, settings, setSetting
     }
   };
 
-  return (
-      <section role="tabpanel" aria-label="Network settings" hidden={activeTab !== "network"} className="flex flex-col gap-5">
+  const proxyEnabled = settings.outboundProxyEnabled === true;
+  const busy = loading || proxyLoading || proxyTestLoading;
+  const editProxy = (key, value) => {
+    setProxyForm((prev) => ({ ...prev, [key]: value }));
+    setProxyStatus({ type: "", message: "" });
+  };
+  const testDestination = (
+    <Disclosure title="Proxy test destination" summary={settings.proxyTestUrl ? "Custom" : "Default"}>
+      <div className="flex flex-wrap items-start gap-2">
+        <div className="min-w-0 flex-1 basis-56">
+          <Input label="Test URL" hint="Use an HTTPS destination or leave blank for the default." placeholder="https://google.com/"
+            value={proxyForm.proxyTestUrl} onChange={(event) => editProxy("proxyTestUrl", event.target.value)} disabled={busy} />
+        </div>
+        {!proxyEnabled ? <Button type="submit" size="sm" className="sm:mt-5" loading={proxyLoading} disabled={busy}>Save test URL</Button> : null}
+      </div>
+    </Disclosure>
+  );
 
-      <Card padding={false}><CardHeader icon="lan" title="Network" subtitle="Outbound services and proxy behavior" /><CardContent className="flex flex-col gap-5"><Toggle label="Outbound Proxy" description="Enable proxy for OAuth and provider outbound requests." checked={settings.outboundProxyEnabled === true} onChange={() => updateOutboundProxyEnabled(!(settings.outboundProxyEnabled === true))} disabled={loading || proxyLoading} />{settings.outboundProxyEnabled === true ? <form onSubmit={updateOutboundProxy} className="flex flex-col gap-4 border-t border-dd-border-subtle pt-5"><Input label="Proxy URL" hint="Leave empty to inherit existing environment proxy." placeholder="http://127.0.0.1:7897" value={proxyForm.outboundProxyUrl} onChange={(e) => setProxyForm((prev) => ({ ...prev, outboundProxyUrl: e.target.value }))} disabled={loading || proxyLoading} /><Input label="No Proxy" hint="Comma-separated hostnames or domains to bypass proxy." placeholder="localhost,127.0.0.1" value={proxyForm.outboundNoProxy} onChange={(e) => setProxyForm((prev) => ({ ...prev, outboundNoProxy: e.target.value }))} disabled={loading || proxyLoading} /><div className="flex flex-wrap gap-2"><Button variant="secondary" loading={proxyTestLoading} disabled={loading || proxyLoading} onClick={testOutboundProxy}>Test proxy URL</Button><Button type="submit" variant="primary" loading={proxyLoading}>Apply</Button></div></form> : null}<form onSubmit={saveProxyTestUrl} className="flex flex-col gap-3 border-t border-dd-border-subtle pt-5"><Input label="Test URL" hint="HTTPS destination for proxy tests. Leave empty for the default." placeholder="https://google.com/" value={proxyForm.proxyTestUrl} onChange={(e) => setProxyForm((prev) => ({ ...prev, proxyTestUrl: e.target.value }))} disabled={loading || proxyLoading} /><div><Button type="submit" variant="primary" loading={proxyLoading}>Save test URL</Button></div></form>{proxyStatus.message ? <p role="status" className={`text-xs ${statusClass(proxyStatus)}`}>{proxyStatus.message}</p> : null}<form onSubmit={updateFirecrawlUrl} className="flex flex-col gap-3 border-t border-dd-border-subtle pt-5"><Input label="Firecrawl URL" hint="Custom Firecrawl or self-hosted endpoint. Falls back to FIRECRAWL_BASE_URL." placeholder="https://api.firecrawl.dev" value={firecrawlUrl} onChange={(e) => setFirecrawlUrl(e.target.value)} disabled={loading || firecrawlUrlLoading} /><div><Button type="submit" variant="primary" loading={firecrawlUrlLoading}>Save</Button></div>{firecrawlUrlStatus.message ? <p role="status" className={`text-xs ${statusClass(firecrawlUrlStatus)}`}>{firecrawlUrlStatus.message}</p> : null}</form></CardContent></Card>
-      </section>
+  return (
+    <section role="tabpanel" aria-label="Network settings" hidden={activeTab !== "network"} className="flex flex-col gap-4">
+      <Card padding={false}>
+        <CardHeader icon="lan" title="Outbound connections" />
+        <CardContent className="space-y-3">
+          <Toggle label="Outbound Proxy" description="Use a proxy for OAuth and provider requests."
+            checked={proxyEnabled} onChange={updateOutboundProxyEnabled} disabled={busy} />
+          {/* One save owns the entire proxy draft when enabled. The test URL can also be set independently. */}
+          <form onSubmit={proxyEnabled ? updateOutboundProxy : saveProxyTestUrl} className="space-y-3 border-t border-dd-border-subtle pt-2">
+            {proxyEnabled ? (
+              <div className="grid gap-3 pt-1 md:grid-cols-2">
+                <Input label="Proxy URL" hint="Leave blank to inherit the environment proxy." placeholder="http://127.0.0.1:7897"
+                  value={proxyForm.outboundProxyUrl} onChange={(event) => editProxy("outboundProxyUrl", event.target.value)} disabled={busy} />
+                <Input label="No Proxy" hint="Separate hostnames or domains with commas." placeholder="localhost,127.0.0.1"
+                  value={proxyForm.outboundNoProxy} onChange={(event) => editProxy("outboundNoProxy", event.target.value)} disabled={busy} />
+              </div>
+            ) : null}
+            {testDestination}
+            {proxyEnabled ? (
+              <div className="flex flex-wrap items-center justify-end gap-2">
+                <Button size="sm" variant="secondary" loading={proxyTestLoading} disabled={busy} onClick={testOutboundProxy}>Test proxy URL</Button>
+                <Button size="sm" type="submit" variant="primary" loading={proxyLoading} disabled={busy}>Apply</Button>
+              </div>
+            ) : null}
+          </form>
+          {proxyStatus.message ? <p role="status" className={`text-xs ${statusClass(proxyStatus)}`}>{proxyStatus.message}</p> : null}
+          <div className="border-t border-dd-border-subtle pt-2">
+            <Disclosure title="Firecrawl endpoint" summary={settings.firecrawlBaseUrl ? "Custom" : "Default"}>
+              <form onSubmit={updateFirecrawlUrl} className="flex flex-wrap items-start gap-2">
+                <div className="min-w-0 flex-1 basis-56">
+                  <Input label="Firecrawl URL" hint="Leave blank to use FIRECRAWL_BASE_URL." placeholder="https://api.firecrawl.dev"
+                    value={firecrawlUrl} onChange={(event) => { setFirecrawlUrl(event.target.value); setFirecrawlUrlStatus({ type: "", message: "" }); }}
+                    disabled={loading || firecrawlUrlLoading} />
+                </div>
+                <Button type="submit" size="sm" className="sm:mt-5" loading={firecrawlUrlLoading}>Save</Button>
+              </form>
+            </Disclosure>
+            {firecrawlUrlStatus.message ? <p role="status" className={`text-xs ${statusClass(firecrawlUrlStatus)}`}>{firecrawlUrlStatus.message}</p> : null}
+          </div>
+        </CardContent>
+      </Card>
+    </section>
   );
 }

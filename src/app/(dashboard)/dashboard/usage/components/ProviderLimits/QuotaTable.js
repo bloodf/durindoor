@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import DataTable from "@/shared/ui/components/DataTable.jsx";
 import Pagination from "@/shared/ui/components/Pagination.jsx";
 import IconButton from "@/shared/ui/components/IconButton.jsx";
@@ -48,7 +48,7 @@ function sortQuotas(quotas, sortMode) {
 
 /** Token-backed quota table: DS DataTable + Pagination, preserving sort/hide/compact contract. Renders frameless — the parent provider card is the surface, so no nested bordered panel. Merged rows (`mergeMode` from grouping.js) label their aggregation honestly instead of showing fabricated absolutes. */
 export default function QuotaTable({ quotas = [], compact = false, sortMode = "default", showSortLabel = false, onHideQuota = null }) {
-  const [page, setPage] = useState(1);
+  const [paging, setPaging] = useState({ sortMode, pageSize: PAGE_SIZE, page: 1 });
 
   const normalizedQuotas = useMemo(
     () => quotas.map((quota, index) => ({ ...quota, index, remaining: quota.notReported ? null : getRemainingPercentage(quota) })),
@@ -57,8 +57,13 @@ export default function QuotaTable({ quotas = [], compact = false, sortMode = "d
   const sortedQuotas = useMemo(() => sortQuotas(normalizedQuotas, sortMode), [normalizedQuotas, sortMode]);
   const totalPages = Math.max(1, Math.ceil(sortedQuotas.length / PAGE_SIZE));
 
-  useEffect(() => { setPage(1); }, [sortMode, quotas]);
-  useEffect(() => { setPage((currentPage) => Math.min(currentPage, totalPages)); }, [totalPages]);
+  // Refreshes replace rows. Only a new ordering or page size restarts pagination.
+  const reset = paging.sortMode !== sortMode || paging.pageSize !== PAGE_SIZE;
+  const page = reset ? 1 : Math.min(paging.page, totalPages);
+  // Remember a clamp so later growth cannot restore an obsolete page.
+  if (reset || page !== paging.page) {
+    setPaging({ sortMode, pageSize: PAGE_SIZE, page });
+  }
 
   if (!quotas || quotas.length === 0) return null;
 
@@ -164,7 +169,7 @@ export default function QuotaTable({ quotas = [], compact = false, sortMode = "d
           pageCount={totalPages}
           total={sortedQuotas.length}
           rowsLabel={`Showing ${(page - 1) * PAGE_SIZE + 1}-${Math.min(page * PAGE_SIZE, sortedQuotas.length)} of ${sortedQuotas.length}`}
-          onPage={setPage}
+          onPage={(nextPage) => setPaging({ ...paging, page: nextPage })}
         />
       ) : null}
     </div>

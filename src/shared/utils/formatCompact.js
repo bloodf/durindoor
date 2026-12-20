@@ -23,3 +23,11 @@ export function formatCompactToken(value) {
   }
   return { display: `${scaled.toFixed(decimals)}${suffix}`, title };
 }
+
+/** Display USD usage estimates without rounding sub-cent charges or credits to zero. */
+export function formatUsageCost(value) {
+  if (!Number.isFinite(value) || value === 0) return "$0.00";
+  const amount = Math.abs(value);
+  if (amount < 0.0001) return value < 0 ? ">-$0.0001" : "<$0.0001";
+  return `${value < 0 ? "-" : ""}$${amount.toFixed(amount < 0.01 ? 4 : 2)}`;
+}

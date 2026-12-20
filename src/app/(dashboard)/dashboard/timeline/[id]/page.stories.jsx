@@ -23,15 +23,17 @@ const loadingRoutes = {
   "GET /api/timeline/loading": () => new Promise(() => {}),
 };
 
-export default {
+const meta = {
   title: "Production/timeline/TimelineDetailPage",
   component: TimelineDetailPage,
   parameters: { storyFixture: { scenario: "default", pathname: "/dashboard/timeline/trace-001", params: { id: "trace-001" }, routes: defaultRoutes } },
 };
+export default meta;
 export const Loaded = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(await canvas.findByText("POST /v1/chat/completions")).toBeVisible();
+    await userEvent.click(canvas.getAllByText("View payload")[0]);
     await expect(canvas.getByRole("region", { name: /Timeline event #1 details/ })).toHaveTextContent('"model": "gpt-5"');
   },
 };

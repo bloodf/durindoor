@@ -3,7 +3,7 @@ import React from 'react';
 import originalMeta, * as original from "../../../../app/(dashboard)/dashboard/cli-tools/[toolId]/ToolDetailClient.stories.jsx";
 import { reviewDecorator } from '../ReviewFrame.jsx';
 import { reviewParameters, reviewStory } from '../review-parameters.js';
-const meta = { ...originalMeta, title: "V5 review/Pages/cli-tools/ToolDetailClient", parameters: reviewParameters(originalMeta.parameters, {"source":"src/app/(dashboard)/dashboard/cli-tools/[toolId]/ToolDetailClient.stories.jsx","standalone":false}), decorators: [...(originalMeta.decorators || []), reviewDecorator] };
+const meta = { ...originalMeta, title: "V5 review/Pages/Documentation", parameters: reviewParameters(originalMeta.parameters, {"source":"src/app/(dashboard)/dashboard/cli-tools/[toolId]/ToolDetailClient.stories.jsx","standalone":false}), decorators: [...(originalMeta.decorators || []), reviewDecorator] };
 export default meta;
 export const Claude = { ...reviewStory(original.Claude, {"source":"src/app/(dashboard)/dashboard/cli-tools/[toolId]/ToolDetailClient.stories.jsx","standalone":false}), tags: [] };
 export const Codex = { ...reviewStory(original.Codex, {"source":"src/app/(dashboard)/dashboard/cli-tools/[toolId]/ToolDetailClient.stories.jsx","standalone":false}), tags: [] };

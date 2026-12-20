@@ -27,31 +27,35 @@ export function writeLastCustomUrl(url) {
 // factory is instantiated here only for API keys, uses isBrowser() instead of
 // runtime `typeof` (anti-slop gate), and the durindoor.* storage-key prefix.
 function createPresetStore({ storageKey, changeEvent, itemField, normalize = (v) => v, defaultName = (v) => v }) {
-  const read = () => {
-    if (!isBrowser()) return [];
+  const validPreset = (p) => isRecord(p) && isString(p.name) && p.name.trim() &&
+    isString(p[itemField]) && p[itemField].length > 0;
+
+  // Only an absent entry means an empty store. Display usable rows from a
+  // damaged list, but never overwrite it with a filtered or empty fallback.
+  const load = () => {
+    if (!isBrowser()) return null;
     try {
-      const raw = JSON.parse(window.localStorage.getItem(storageKey) || "[]");
-      if (!Array.isArray(raw)) return [];
-      return raw.filter((p) => p?.name && p?.[itemField]);
+      const raw = window.localStorage.getItem(storageKey);
+      if (raw === null) return [];
+      const items = JSON.parse(raw);
+      return Array.isArray(items) ? items : null;
     } catch {
-      return [];
+      return null;
     }
   };
 
   const write = (items) => {
-    if (!isBrowser()) return;
-    // Browser policy, sandboxed contexts, or quota limits can make setItem
-    // throw; degrade to a no-op so save/delete never breaks the dialog.
     try {
       window.localStorage.setItem(storageKey, JSON.stringify(items));
     } catch {
-      return;
+      return false;
     }
     window.dispatchEvent(new CustomEvent(changeEvent));
+    return true;
   };
 
   return {
-    read,
+    read: () => load()?.filter(validPreset) ?? [],
     subscribe: (handler) => {
       if (!isBrowser()) return () => {};
       window.addEventListener(changeEvent, handler);
@@ -60,9 +64,10 @@ function createPresetStore({ storageKey, changeEvent, itemField, normalize = (v)
     // Adds or replaces a preset; returns the stored name, or null when skipped
     upsert: (value, name) => {
       const v = normalize(value);
-      if (!v) return null;
+      if (!isString(v) || !v || (name != null && !isString(name))) return null;
 
-      const items = read();
+      const items = load();
+      if (!items?.every(validPreset)) return null;
       const existing = items.find((p) => normalize(p[itemField]) === v);
       if (existing && !name) return existing.name;
 
@@ -71,10 +76,14 @@ function createPresetStore({ storageKey, changeEvent, itemField, normalize = (v)
 
       const next = [...items.filter((p) => p.name !== finalName && normalize(p[itemField]) !== v), { name: finalName, [itemField]: v }]
         .sort((a, b) => a.name.localeCompare(b.name));
-      write(next);
-      return finalName;
+      return write(next) ? finalName : null;
     },
-    remove: (name) => write(read().filter((p) => p.name !== name)),
+    remove: (name) => {
+      const items = load();
+      if (!items?.every(validPreset)) return false;
+      const next = items.filter((p) => p.name !== name);
+      return next.length < items.length && write(next);
+    },
   };
 }
 

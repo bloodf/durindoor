@@ -72,6 +72,21 @@ describe("credential modals reset on close", () => {
     expect(markup()).not.toContain("cursor-secret-token");
   });
 
+  it("restores Kiro automatic region selection on reopen without submitting", async () => {
+    const props = { isOpen: true, onMethodSelect: vi.fn(), onClose: vi.fn() };
+    const selectKey = () => act(async () => {
+      Array.from(document.querySelectorAll("button")).find((node) => /api key/i.test(node.textContent)).click();
+    });
+    await render(React.createElement(KiroAuthModal, props));
+    await selectKey();
+    await typeInto(inputs().find((node) => node.value === "auto"), "eu-central-1");
+    await render(React.createElement(KiroAuthModal, { ...props, isOpen: false }));
+    await render(React.createElement(KiroAuthModal, props));
+    await selectKey();
+    expect(values()).toContain("auto");
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
   it("clears the Kiro credential fields when the modal closes", async () => {
     const onClose = vi.fn();
     const props = { isOpen: true, onMethodSelect: vi.fn(), onClose };

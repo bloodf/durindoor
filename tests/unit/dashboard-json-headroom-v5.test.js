@@ -12,6 +12,7 @@ const SETTINGS_URL = "/api/settings";
 const STATUS_URL = "/api/headroom/status";
 const STATS_URL = "/api/headroom/stats";
 const BANNER = "Headroom data could not be loaded.";
+const PREVIOUS_STATS = "Showing previous metrics.";
 
 const RUNNING = { installed: true, running: true };
 const STOPPED = { installed: true, running: false };
@@ -93,12 +94,29 @@ const shows = (label, value) => {
   expect(heading.parentElement.nextElementSibling.textContent).toBe(value);
 };
 const expectNothingLoaded = () => {
-  shows("Status", "Loading…");
-  shows("Total requests", "0");
+  shows("Status", text().includes(BANNER) ? "—" : "Loading…");
+  shows("Total requests", "—");
   expect(enabledToggle().getAttribute("aria-checked")).toBe("false");
 };
 
 describe("HeadroomClient initial load", () => {
+  it("keeps the compact period picker, desktop control and summary in sync", async () => {
+    const payload = stats(111);
+    payload.windows.all.requests = 555;
+    queues[STATS_URL].push(reply(payload));
+    await mount();
+    const picker = host.querySelector('[role="combobox"][aria-label="Summary period"]');
+    expect(picker.textContent).toContain("7 days");
+    await act(async () => picker.click());
+    const options = [...document.querySelectorAll('[role="listbox"][aria-label="Summary period"] [role="option"]')];
+    expect(options.map((option) => option.firstElementChild.textContent)).toEqual([
+      "Today", "Yesterday", "7 days", "30 days", "All time",
+    ]);
+    await act(async () => options[4].click());
+    shows("Total requests", "555");
+    expect(host.querySelector('[role="tab"][aria-selected="true"]').textContent).toBe("All time");
+  });
+
   it("keeps the request shapes and renders all three payloads", async () => {
     const pending = deferred();
     queues[STATS_URL].push(pending.promise);
@@ -137,6 +155,7 @@ describe("HeadroomClient initial load", () => {
       queues[url].push(make());
       await mount();
       expect(text()).toContain(BANNER);
+      expect(text()).not.toContain(PREVIOUS_STATS);
       expectNothingLoaded();
     });
   });
@@ -210,8 +229,27 @@ describe("HeadroomClient refresh", () => {
       expect(text()).toContain(BANNER);
       shows("Status", "Stopped");
       shows("Total requests", "111");
+      expect(host.querySelector('[role="alert"]').textContent).toContain(PREVIOUS_STATS);
+
+      next();
+      await click("Retry");
+      shows("Total requests", "222");
+      expect(text()).not.toContain(BANNER);
+      expect(text()).not.toContain(PREVIOUS_STATS);
     },
   );
+
+  it.each([null, {}])("does not label missing metrics as previous after loading %j", async (payload) => {
+    queues[STATS_URL].push(reply(payload));
+    await mount();
+    queues[STATUS_URL].push(reply(STOPPED));
+    queues[STATS_URL].push(malformed()());
+    await click("Refresh");
+    shows("Status", "Stopped");
+    shows("Total requests", "—");
+    expect(text()).toContain(BANNER);
+    expect(text()).not.toContain(PREVIOUS_STATS);
+  });
 
   it.each([["a network failure", offline], ["an HTTP failure", () => reply({ error: "nope" }, 500)]])(
     "applies nothing when the stats request ends in %s",
@@ -224,4 +262,21 @@ describe("HeadroomClient refresh", () => {
       expectUnchanged();
     },
   );
+});
+
+it("locks both preferences after a failed read and recovers through the toolbar refresh", async () => {
+  queues[SETTINGS_URL].push(reply({}, 503));
+  await mount();
+  expect(text()).toContain(BANNER);
+  expect(host.querySelector('a[href="/dashboard/token-saver/settings"]')).not.toBeNull();
+  const toggles = [...host.querySelectorAll('[role="switch"]')];
+  expect(toggles.map((toggle) => toggle.disabled)).toEqual([true, true]);
+  await act(async () => toggles[1].click());
+  expect(calls(SETTINGS_URL)).toHaveLength(1);
+  await click("Refresh");
+  expect(calls(SETTINGS_URL)).toHaveLength(2);
+  expect(enabledToggle().getAttribute("aria-checked")).toBe("true");
+  expect(toggles.map((toggle) => toggle.disabled)).toEqual([false, false]);
+  expect(text()).not.toContain(BANNER);
+  expect(host.querySelector('[aria-label="Tokens saved per day chart"]')).toBeNull();
 });

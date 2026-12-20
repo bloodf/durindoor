@@ -1,17 +1,15 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useCallback, useState } from "react";
 import { ModelSelectModal, ManualConfigModal } from "@/shared/components";
 import { Card } from "@/shared/ui/components/Card";
 import Button from "@/shared/ui/components/Button";
-import IconButton from "@/shared/ui/components/IconButton";
 import { Badge } from "@/shared/ui/components/Badge";
 import Image from "next/image";
-import BaseUrlSelect from "./BaseUrlSelect";
-import ApiKeySelect from "./ApiKeySelect";
-import { matchKnownEndpoint } from "./cliEndpointMatch";
+import { CliSettingsActions, CliConnectionFields, CliModelField } from "./CliSettingsFields";
+import { ensureV1 } from "./cliEndpointMatch";
 import DocsLink from "@/shared/components/DocsLink";
-import { loadModelAliases } from "@/shared/utils/modelAliases";
+import { previewCliUrl, useCliAliases, useCliStatus, useCliWrite } from "./cliToolState";
 import api from "@/shared/utils/api";
 
 const SETTINGS_URL = "/api/cli-tools/kilo-settings";
@@ -31,32 +29,25 @@ async function readSettingsResponse(pending) {
   }
 }
 
-export default function KiloToolCard({ tool, isExpanded, onToggle, baseUrl, apiKeys, activeProviders, cloudEnabled, initialStatus, tunnelEnabled, tunnelPublicUrl, tailscaleEnabled, tailscaleUrl }) {
-  const [status, setStatus] = useState(initialStatus || null);
-  const [checking, setChecking] = useState(false);
-  const [applying, setApplying] = useState(false);
-  const [restoring, setRestoring] = useState(false);
+export default function KiloToolCard({ tool, isExpanded, onToggle, baseUrl, apiKeys, activeProviders, keyRequired = false, cloudEnabled, initialStatus, tunnelEnabled, tunnelPublicUrl, tailscaleEnabled, tailscaleUrl }) {
+  const readStatus = useCallback(async () => {
+    try {
+      // The status payload is shown whatever the HTTP status is.
+      const { data } = await readSettingsResponse(api.get(SETTINGS_URL, { ...STRICT_JSON, defaultHeaders: false }));
+      return data;
+    } catch (error) {
+      return { installed: false, error: error.message };
+    }
+  }, []);
+  const { status, checking, refresh: checkStatus } = useCliStatus(initialStatus, isExpanded, readStatus);
+  const modelAliases = useCliAliases(isExpanded);
+  const { applying, restoring, begin, finish } = useCliWrite();
   const [message, setMessage] = useState(null);
   const [selectedApiKey, setSelectedApiKey] = useState("");
   const [selectedModel, setSelectedModel] = useState("");
   const [modalOpen, setModalOpen] = useState(false);
-  const [modelAliases, setModelAliases] = useState({});
   const [showManualConfigModal, setShowManualConfigModal] = useState(false);
   const [customBaseUrl, setCustomBaseUrl] = useState("");
-
-  useEffect(() => {
-    if (initialStatus) setStatus(initialStatus);
-  }, [initialStatus]);
-
-  useEffect(() => {
-    if (isExpanded && !status) {
-      checkStatus();
-      fetchModelAliases();
-    }
-    if (isExpanded) fetchModelAliases();
-  }, [isExpanded]);
-
-  const fetchModelAliases = () => loadModelAliases(setModelAliases);
 
   const getConfigStatus = () => {
     if (!status?.installed) return null;
@@ -65,35 +56,17 @@ export default function KiloToolCard({ tool, isExpanded, onToggle, baseUrl, apiK
 
   const configStatus = getConfigStatus();
 
-  const getEffectiveBaseUrl = () => {
-    const url = customBaseUrl || `${baseUrl}/v1`;
-    return url.endsWith("/v1") ? url : `${url}/v1`;
-  };
-
-  const getDisplayUrl = () => customBaseUrl || `${baseUrl}/v1`;
-
-  const checkStatus = async () => {
-    setChecking(true);
-    try {
-      // The status payload is shown whatever the HTTP status is.
-      const { data } = await readSettingsResponse(api.get(SETTINGS_URL, { ...STRICT_JSON, defaultHeaders: false }));
-      setStatus(data);
-    } catch (error) {
-      setStatus({ installed: false, error: error.message });
-    } finally {
-      setChecking(false);
-    }
-  };
+  const effectiveBaseUrl = ensureV1(customBaseUrl || baseUrl);
 
   const handleApply = async () => {
-    setApplying(true);
+    if ((keyRequired && !selectedApiKey.trim()) || !begin("apply")) return;
     setMessage(null);
     try {
       const keyToUse = (selectedApiKey && selectedApiKey.trim())
         ? selectedApiKey
         : (!cloudEnabled ? "sk_durindoor" : selectedApiKey);
 
-      const payload = { baseUrl: getEffectiveBaseUrl(), apiKey: keyToUse, model: selectedModel };
+      const payload = { baseUrl: effectiveBaseUrl, apiKey: keyToUse, model: selectedModel };
       const { ok, data } = await readSettingsResponse(api.post(SETTINGS_URL, payload, STRICT_JSON));
       if (ok) {
         setMessage({ type: "success", text: "Settings applied successfully!" });
@@ -104,12 +77,12 @@ export default function KiloToolCard({ tool, isExpanded, onToggle, baseUrl, apiK
     } catch (error) {
       setMessage({ type: "error", text: error.message });
     } finally {
-      setApplying(false);
+      finish();
     }
   };
 
   const handleReset = async () => {
-    setRestoring(true);
+    if (!begin("reset")) return;
     setMessage(null);
     try {
       const { ok, data } = await readSettingsResponse(api.del(SETTINGS_URL, { ...STRICT_JSON, defaultHeaders: false }));
@@ -123,22 +96,18 @@ export default function KiloToolCard({ tool, isExpanded, onToggle, baseUrl, apiK
     } catch (error) {
       setMessage({ type: "error", text: error.message });
     } finally {
-      setRestoring(false);
+      finish();
     }
   };
 
   const getManualConfigs = () => {
-    const keyToUse = (selectedApiKey && selectedApiKey.trim())
-      ? selectedApiKey
-      : (!cloudEnabled ? "sk_durindoor" : "<API_KEY_FROM_DASHBOARD>");
-
     return [{
       filename: "~/.local/share/kilo/auth.json",
       content: JSON.stringify({
         "openai-compatible": {
           type: "api-key",
-          apiKey: keyToUse,
-          baseUrl: getEffectiveBaseUrl(),
+          apiKey: "<API_KEY_FROM_DASHBOARD>",
+          baseUrl: previewCliUrl(effectiveBaseUrl),
           model: selectedModel || "provider/model-id",
         },
       }, null, 2),
@@ -184,7 +153,7 @@ export default function KiloToolCard({ tool, isExpanded, onToggle, baseUrl, apiK
                     <p className="text-sm text-dd-muted">Manual configuration is still available if DurinDoor is deployed on a remote server.</p>
                   </div>
                 </div>
-                <div className="flex items-center gap-2 pl-9">
+                <div className="flex flex-wrap items-center gap-2 sm:pl-9">
                   <Button variant="secondary" size="sm" onClick={() => setShowManualConfigModal(true)} className="!bg-dd-surface !border-dd-warning/40 !text-dd-warning">
                     <span aria-hidden="true" className="material-symbols-outlined text-[18px] mr-1">content_copy</span>
                     Manual Config
@@ -198,35 +167,21 @@ export default function KiloToolCard({ tool, isExpanded, onToggle, baseUrl, apiK
           {!checking && status?.installed && (
             <>
               <div className="flex flex-col gap-2">
-                <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-[8rem_auto_1fr] sm:items-center sm:gap-2">
-                  <span className="text-xs font-semibold text-dd-text sm:text-right sm:text-sm">Select Endpoint</span>
-                  <span aria-hidden="true" className="material-symbols-outlined hidden text-dd-muted text-[14px] sm:inline">arrow_forward</span>
-                  <BaseUrlSelect
-                    value={customBaseUrl || getDisplayUrl()}
-                    onChange={setCustomBaseUrl}
-                    requiresExternalUrl={tool.requiresExternalUrl}
-                    tunnelEnabled={tunnelEnabled}
-                    tunnelPublicUrl={tunnelPublicUrl}
-                    tailscaleEnabled={tailscaleEnabled}
-                    tailscaleUrl={tailscaleUrl}
-                  />
-                </div>
+                <CliConnectionFields
+                  endpoint={customBaseUrl || ensureV1(baseUrl)}
+                  onEndpointChange={setCustomBaseUrl}
+                  requiresExternalUrl={tool.requiresExternalUrl}
+                  tunnelEnabled={tunnelEnabled} tunnelPublicUrl={tunnelPublicUrl}
+                  tailscaleEnabled={tailscaleEnabled} tailscaleUrl={tailscaleUrl}
+                  apiKey={selectedApiKey} onKeyChange={setSelectedApiKey}
+                  apiKeys={apiKeys} keyRequired={keyRequired} cloudEnabled={cloudEnabled}
+                />
 
-                <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-[8rem_auto_1fr_auto] sm:items-center sm:gap-2">
-                  <span className="text-xs font-semibold text-dd-text sm:text-right sm:text-sm">API Key</span>
-                  <span aria-hidden="true" className="material-symbols-outlined hidden text-dd-muted text-[14px] sm:inline">arrow_forward</span>
-                  <ApiKeySelect value={selectedApiKey} onChange={setSelectedApiKey} apiKeys={apiKeys} cloudEnabled={cloudEnabled} />
-                </div>
-
-                <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-[8rem_auto_1fr_auto] sm:items-center sm:gap-2">
-                  <span className="text-xs font-semibold text-dd-text sm:text-right sm:text-sm">Model</span>
-                  <span aria-hidden="true" className="material-symbols-outlined hidden text-dd-muted text-[14px] sm:inline">arrow_forward</span>
-                  <div className="relative w-full min-w-0">
-                    <input type="text" aria-label="Model ID" value={selectedModel} onChange={(e) => setSelectedModel(e.target.value)} placeholder="provider/model-id" className="w-full min-w-0 pl-2 pr-12 py-2 bg-dd-surface rounded-dd border border-dd-border text-xs focus:outline-none focus:ring-1 focus-visible:shadow-dd-focus sm:py-1.5" />
-                    {selectedModel && <IconButton icon="close" label="Clear model" size="sm" onClick={() => setSelectedModel("")} className="absolute right-1 top-1/2 -translate-y-1/2 text-dd-muted hover:text-dd-danger" />}
-                  </div>
-                  <Button onClick={() => setModalOpen(true)} disabled={!activeProviders?.length} className={`w-full sm:w-auto rounded-dd border px-2 py-2 text-xs transition-colors sm:py-1.5 whitespace-nowrap sm:shrink-0 ${activeProviders?.length ? "bg-dd-surface border-dd-border text-dd-text hover:border-dd-accent cursor-pointer" : "opacity-50 cursor-not-allowed border-dd-border"}`}>Select Model</Button>
-                </div>
+                <CliModelField
+                  label="Model" value={selectedModel} onChange={setSelectedModel}
+                  canPick={activeProviders?.length}
+                  onPick={() => setModalOpen(true)}
+                />
               </div>
 
               {message && (
@@ -236,17 +191,11 @@ export default function KiloToolCard({ tool, isExpanded, onToggle, baseUrl, apiK
                 </div>
               )}
 
-              <div className="grid grid-cols-1 gap-2 sm:flex sm:items-center">
-                <Button variant="primary" size="sm" onClick={handleApply} disabled={(!selectedApiKey && (cloudEnabled && apiKeys.length > 0)) || !selectedModel} loading={applying}>
-                  <span aria-hidden="true" className="material-symbols-outlined text-[14px] mr-1">save</span>Apply
-                </Button>
-                <Button variant="secondary" size="sm" onClick={handleReset} disabled={restoring} loading={restoring}>
-                  <span aria-hidden="true" className="material-symbols-outlined text-[14px] mr-1">restore</span>Reset
-                </Button>
-                <Button variant="ghost" size="sm" onClick={() => setShowManualConfigModal(true)}>
-                  <span aria-hidden="true" className="material-symbols-outlined text-[14px] mr-1">content_copy</span>Manual Config
-                </Button>
-              </div>
+              <CliSettingsActions
+                tool={tool} applying={applying} restoring={restoring}
+                onApply={handleApply} onReset={handleReset} onManual={() => setShowManualConfigModal(true)}
+                applyDisabled={(keyRequired && !selectedApiKey.trim()) || (cloudEnabled && apiKeys.length > 0 && !selectedApiKey.trim()) || !selectedModel}
+              />
             </>
           )}
         </div>

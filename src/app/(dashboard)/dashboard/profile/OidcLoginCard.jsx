@@ -2,9 +2,10 @@
 
 import { requestSettings } from "@/store/settingsStore";
 
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import Button from "@/shared/ui/components/Button.jsx";
 import { Card, CardContent, CardHeader } from "@/shared/ui/components/Card.jsx";
+import { useCopyToClipboard } from "@/shared/hooks/useCopyToClipboard";
 import Field from "@/shared/ui/components/Field.jsx";
 import Input from "@/shared/ui/components/Input.jsx";
 import SegmentedControl from "@/shared/ui/components/SegmentedControl.jsx";
@@ -30,22 +31,23 @@ function oidcFormFromSettings(data) {
  * draft and the expanded state start from that snapshot.
  */
 export default function OidcLoginCard({ settings, setSettings, loading, confirmPassword, authAvailability }) {
+  const { copy, copied } = useCopyToClipboard();
   const [oidcForm, setOidcForm] = useState(() => oidcFormFromSettings(settings));
   const [oidcClientSecret, setOidcClientSecret] = useState("");
   const [oidcStatus, setOidcStatus] = useState({ type: "", message: "" });
   const [oidcLoading, setOidcLoading] = useState(false);
   const [oidcTestLoading, setOidcTestLoading] = useState(false);
   const [oidcTestStatus, setOidcTestStatus] = useState({ type: "", message: "" });
-  const [oidcRedirectUri, setOidcRedirectUri] = useState("/api/auth/oidc/callback");
+  const oidcRedirectUri = `${isBrowser() ? window.location.origin : ""}${process.env.NEXT_PUBLIC_BASE_PATH || ""}/api/auth/oidc/callback`;
   const [oidcExpanded, setOidcExpanded] = useState(() => ["sso", "oidc", "both"].includes(settings?.authMode));
 
-  useEffect(() => {
-    if (isBrowser()) {
-      setOidcRedirectUri(`${window.location.origin}${process.env.NEXT_PUBLIC_BASE_PATH || ""}/api/auth/oidc/callback`);
-    }
-  }, []);
-
+  const busy = loading || oidcLoading || oidcTestLoading;
+  const clearFeedback = () => {
+    setOidcStatus({ type: "", message: "" });
+    setOidcTestStatus({ type: "", message: "" });
+  };
   const updateOidcForm = (field, value) => {
+    clearFeedback();
     setOidcForm((prev) => ({ ...prev, [field]: value }));
   };
 
@@ -134,41 +136,20 @@ export default function OidcLoginCard({ settings, setSettings, loading, confirmP
     setOidcTestStatus({ type: "", message: "" });
 
     try {
-      const saveRes = await requestSettings({
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          authMode: oidcForm.authMode || settings.authMode || "password",
-          oidcIssuerUrl: issuerUrl,
-          oidcClientId: clientId,
-          oidcScopes: scopes || "openid profile email",
-          oidcLoginLabel: oidcForm.oidcLoginLabel.trim() || "Sign in with OIDC",
-          ...(secret ? { oidcClientSecret: secret } : null)
-        }),
-        confirmPassword
-      });
-
-      const saved = await saveRes.json().catch(() => ({}));
-      if (!saveRes.ok) {
-        setOidcTestStatus({
-          type: "error",
-          message: saved.error || "Failed to save OIDC settings before testing"
-        });
-        return;
-      }
-
-      const data = await api.post("/api/auth/oidc/test", {
-        issuerUrl: saved.oidcIssuerUrl || issuerUrl,
-        clientId: saved.oidcClientId || clientId,
-        scopes: saved.oidcScopes || scopes || "openid profile email"
-      });
+      // Test only the draft. Saving the issuer first would change the identity
+      // against which the server checks whether a stored secret may be used.
+      const draft = {
+        issuerUrl,
+        clientId,
+        scopes: scopes || "openid profile email",
+      };
+      if (secret) draft.clientSecret = secret;
+      const data = await api.post("/api/auth/oidc/test", draft);
 
       if (data?.ok) {
-        const statusMessage = data.clientSecretTested ?
-        data.clientSecretValid === true ?
-        `Connection OK. Discovery loaded from ${data.issuerUrl}. Client secret validated too.` :
-        `Connection OK. Discovery loaded from ${data.issuerUrl}. Client secret was not checked.` :
-        `Connection OK. Discovery loaded from ${data.issuerUrl}.`;
+        const statusMessage = data.clientSecretTested && data.clientSecretValid === true
+          ? `Connection OK. Discovery loaded from ${data.issuerUrl}. Client secret validated too.`
+          : `Connection OK. Discovery loaded from ${data.issuerUrl}. Client secret was not checked.`;
         setOidcTestStatus({
           type: "success",
           message: statusMessage
@@ -186,7 +167,71 @@ export default function OidcLoginCard({ settings, setSettings, loading, confirmP
     }
   };
 
+  const allowlistEmpty = !splitOidcAllowlist(oidcForm.oidcAllowedSubjects).length
+    && !splitOidcAllowlist(oidcForm.oidcAllowedEmails).length
+    && !splitOidcAllowlist(oidcForm.oidcAllowedDomains).length;
+
   return (
-      <Card padding={false}><CardHeader icon="badge" title="OIDC Dashboard Login" subtitle={authAvailability.oidcAvailable && !authAvailability.passwordAvailable ? "OIDC active" : authAvailability.oidcAvailable && authAvailability.passwordAvailable ? "Password + OIDC active" : "Optional SSO via Authentik, Keycloak, or Google"} actions={<Button variant="ghost" icon={oidcExpanded ? "expand_less" : "expand_more"} aria-label="Toggle OIDC settings" aria-expanded={oidcExpanded} disabled={loading} onClick={() => setOidcExpanded((v) => !v)} />} />{oidcExpanded ? <CardContent className="flex flex-col gap-5"><Field group label="Auth mode" hint="Choose password login, OIDC, or both."><SegmentedControl aria-label="Auth mode" options={authOptions} value={oidcForm.authMode} onChange={(value) => updateOidcForm("authMode", value)} disabled={loading || oidcLoading} /></Field><div className="grid gap-4 md:grid-cols-2"><Input label="Issuer URL" placeholder="https://auth.example.com/application/o/durindoor/" value={oidcForm.oidcIssuerUrl} onChange={(e) => updateOidcForm("oidcIssuerUrl", e.target.value)} disabled={loading || oidcLoading} /><Input label="Client ID" placeholder="durindoor-dashboard" value={oidcForm.oidcClientId} onChange={(e) => updateOidcForm("oidcClientId", e.target.value)} disabled={loading || oidcLoading} /><Input label="Client Secret" hint="This value is write-only after saving." type="password" placeholder="Leave blank to keep existing secret" value={oidcClientSecret} onChange={(e) => setOidcClientSecret(e.target.value)} disabled={loading || oidcLoading} /><Input label="Scopes" placeholder="openid profile email" value={oidcForm.oidcScopes} onChange={(e) => updateOidcForm("oidcScopes", e.target.value)} disabled={loading || oidcLoading} /><div className="md:col-span-2"><Input label="Login Button Label" placeholder="Sign in with OIDC" value={oidcForm.oidcLoginLabel} onChange={(e) => updateOidcForm("oidcLoginLabel", e.target.value)} disabled={loading || oidcLoading} /></div></div><div className="flex flex-col gap-4 border-t border-dd-border-subtle pt-5"><p className="text-xs text-dd-muted">Only identities on these allowlists can sign in through OIDC. Separate entries with commas or new lines. Email and domain entries match only when the IdP reports email_verified.</p><div className="grid gap-4 md:grid-cols-3"><Textarea label="Allowed subjects" placeholder="sub claim values" rows={3} value={oidcForm.oidcAllowedSubjects} onChange={(e) => updateOidcForm("oidcAllowedSubjects", e.target.value)} disabled={loading || oidcLoading} /><Textarea label="Allowed emails" placeholder="ops@example.com" rows={3} value={oidcForm.oidcAllowedEmails} onChange={(e) => updateOidcForm("oidcAllowedEmails", e.target.value)} disabled={loading || oidcLoading} /><Textarea label="Allowed domains" placeholder="example.com" rows={3} value={oidcForm.oidcAllowedDomains} onChange={(e) => updateOidcForm("oidcAllowedDomains", e.target.value)} disabled={loading || oidcLoading} /></div>{!splitOidcAllowlist(oidcForm.oidcAllowedSubjects).length && !splitOidcAllowlist(oidcForm.oidcAllowedEmails).length && !splitOidcAllowlist(oidcForm.oidcAllowedDomains).length ? <p role="alert" className="text-xs text-dd-warning">OIDC allowlist is empty: every OIDC login will be refused until you add a subject, email or domain.</p> : null}</div><div className="rounded-dd bg-dd-surface-2 p-3"><p className="text-xs font-medium text-dd-muted">Redirect URI</p><code className="block break-all font-mono text-xs text-dd-text">{oidcRedirectUri}</code></div><div className="flex flex-wrap gap-2"><Button variant="primary" loading={oidcLoading} onClick={() => saveOidcSettings()}>Save auth mode</Button><Button variant="secondary" loading={oidcTestLoading} onClick={testOidcConnection}>Test connection</Button></div>{oidcTestStatus.message ? <p role="status" className={`text-xs ${statusClass(oidcTestStatus)}`}>{oidcTestStatus.message}</p> : null}{oidcStatus.message ? <p role="status" className={`text-xs ${statusClass(oidcStatus)}`}>{oidcStatus.message}</p> : null}{authAvailability.oidcAvailable && !authAvailability.passwordAvailable ? <p className="text-xs text-dd-warning">OIDC login is active. Password login is disabled until you switch back.</p> : null}{authAvailability.oidcAvailable && authAvailability.passwordAvailable ? <p className="text-xs text-dd-warning">Password and OIDC login are both active.</p> : null}</CardContent> : null}</Card>
+    <Card padding={false}>
+      <CardHeader icon="badge" title="OIDC Dashboard Login"
+        subtitle={authAvailability.oidcAvailable
+          ? authAvailability.passwordAvailable ? "Password + OIDC active" : "OIDC active"
+          : "Optional SSO via Authentik, Keycloak, or Google"}
+        actions={<Button variant="ghost" size="sm" icon={oidcExpanded ? "expand_less" : "expand_more"}
+          aria-label="Toggle OIDC settings" aria-expanded={oidcExpanded} disabled={busy}
+          onClick={() => setOidcExpanded((v) => !v)} />} />
+      {oidcExpanded ? (
+        <CardContent className="space-y-4">
+          <Field group label="Auth mode" className="min-w-0 items-start [&_[role=radiogroup]]:max-w-full [&_[role=radiogroup]]:flex-wrap">
+            <SegmentedControl aria-label="Auth mode" size="sm" options={authOptions} value={oidcForm.authMode}
+              onChange={(value) => updateOidcForm("authMode", value)} disabled={busy} />
+          </Field>
+          <div className="grid gap-3 md:grid-cols-2">
+            <Input label="Issuer URL" placeholder="https://auth.example.com/application/o/durindoor/" value={oidcForm.oidcIssuerUrl}
+              onChange={(event) => updateOidcForm("oidcIssuerUrl", event.target.value)} disabled={busy} />
+            <Input label="Client ID" placeholder="durindoor-dashboard" value={oidcForm.oidcClientId}
+              onChange={(event) => updateOidcForm("oidcClientId", event.target.value)} disabled={busy} />
+            <Input label="Client Secret" hint="This value is write-only after saving." type="password" autoComplete="new-password"
+              placeholder="Leave blank to keep existing secret" value={oidcClientSecret} disabled={busy}
+              onChange={(event) => { clearFeedback(); setOidcClientSecret(event.target.value); }} />
+            <Input label="Scopes" placeholder="openid profile email" value={oidcForm.oidcScopes}
+              onChange={(event) => updateOidcForm("oidcScopes", event.target.value)} disabled={busy} />
+            <Input label="Login Button Label" placeholder="Sign in with OIDC" value={oidcForm.oidcLoginLabel}
+              onChange={(event) => updateOidcForm("oidcLoginLabel", event.target.value)} disabled={busy} />
+            <div className="min-w-0">
+              <p className="text-xs font-medium text-dd-muted">Redirect URI</p>
+              <div className="mt-1 flex items-center gap-2">
+                <code className="min-w-0 break-all font-mono text-xs text-dd-text">{oidcRedirectUri}</code>
+                <Button size="sm" variant="ghost" icon="content_copy" onClick={() => copy(oidcRedirectUri, "redirect")}>
+                  {copied === "redirect" ? "Copied" : "Copy"}
+                </Button>
+              </div>
+            </div>
+          </div>
+          <div className="space-y-3 border-t border-dd-border-subtle pt-3">
+            <p className="text-xs text-dd-muted">Only identities on these allowlists can sign in through OIDC. Separate entries with commas or new lines. Email and domain entries match only when the IdP reports email_verified.</p>
+            <div className="grid gap-3 md:grid-cols-3">
+              <Textarea label="Allowed subjects" placeholder="sub claim values" rows={3} value={oidcForm.oidcAllowedSubjects}
+                onChange={(event) => updateOidcForm("oidcAllowedSubjects", event.target.value)} disabled={busy} />
+              <Textarea label="Allowed emails" placeholder="ops@example.com" rows={3} value={oidcForm.oidcAllowedEmails}
+                onChange={(event) => updateOidcForm("oidcAllowedEmails", event.target.value)} disabled={busy} />
+              <Textarea label="Allowed domains" placeholder="example.com" rows={3} value={oidcForm.oidcAllowedDomains}
+                onChange={(event) => updateOidcForm("oidcAllowedDomains", event.target.value)} disabled={busy} />
+            </div>
+            {allowlistEmpty ? <p role="alert" className="text-xs text-dd-warning">The OIDC allowlist is empty. Every OIDC login will be refused until you add a subject, email or domain.</p> : null}
+          </div>
+          {authAvailability.oidcAvailable ? <p className="text-xs text-dd-warning">{authAvailability.passwordAvailable
+            ? "Password and OIDC login are both active."
+            : "OIDC login is active. Password login is disabled until you switch back."}</p> : null}
+          <div className="flex flex-wrap items-center justify-end gap-2">
+            <p className="me-auto text-xs text-dd-muted">Testing checks the draft without saving it.</p>
+            <Button size="sm" variant="secondary" disabled={busy} loading={oidcTestLoading} onClick={testOidcConnection}>Test connection</Button>
+            <Button size="sm" variant="primary" disabled={busy} loading={oidcLoading} onClick={() => saveOidcSettings()}>Save auth mode</Button>
+          </div>
+          {oidcTestStatus.message ? <p role="status" className={`text-xs ${statusClass(oidcTestStatus)}`}>{oidcTestStatus.message}</p> : null}
+          {oidcStatus.message ? <p role="status" className={`text-xs ${statusClass(oidcStatus)}`}>{oidcStatus.message}</p> : null}
+        </CardContent>
+      ) : null}
+    </Card>
   );
 }

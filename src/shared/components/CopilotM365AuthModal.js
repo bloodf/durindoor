@@ -116,57 +116,60 @@ export default function CopilotM365AuthModal({ isOpen, providerInfo, connectionI
   const title = `Sign in to ${providerInfo?.name || "Microsoft 365 Copilot"}`;
   return (
     <Modal surfaceClassName="max-[480px]:max-h-[calc(100dvh-2rem)] max-[480px]:w-full max-[480px]:max-w-none border-dd-border bg-dd-surface shadow-dd-elevated [&>header]:bg-dd-surface-2" open={isOpen} title={title} onClose={handleClose} size="lg">
-      <div className="flex flex-col gap-4">
-        {!flow &&
-        <>
+      <div className="flex flex-col gap-3">
+        {!flow && (
+          <>
             <p className="text-[13px] text-dd-muted">
               Sign in with a work or school Microsoft account. DurinDoor never sees your password or MFA code,
               and the connection renews its own token. Personal Microsoft accounts are not accepted.
             </p>
             {error && <p className="text-xs text-dd-danger" role="alert">{error}</p>}
-            <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-              <Button onClick={handleClose} variant="ghost">Cancel</Button>
-              <Button onClick={handleStart} variant="primary" loading={loading} disabled={loading} icon="login">Start sign-in</Button>
+            <div className="flex flex-wrap items-center justify-end gap-2">
+              <Button size="sm" onClick={handleClose} variant="ghost">Cancel</Button>
+              <Button size="sm" onClick={handleStart} variant="primary" loading={loading} disabled={loading} icon="login">Start sign-in</Button>
             </div>
           </>
-        }
+        )}
 
-        {flow &&
-        <>
+        {flow && (
+          <>
+            {/* The URL must open in the tab where Network logging is enabled. */}
             <ol className="flex list-decimal flex-col gap-2 pl-5 text-[13px] text-dd-muted">
-              <li>Open a blank browser tab, open <strong className="text-dd-text">DevTools → Network</strong> and enable <strong className="text-dd-text">Preserve log</strong>.</li>
+              <li>In a blank tab, open <strong className="text-dd-text">DevTools → Network</strong> and enable <strong className="text-dd-text">Preserve log</strong>.</li>
               <li>
-                In that tab, open the{" "}
+                Copy the link address for the{" "}
                 <a
-                href={flow.authUrl}
-                target="_blank"
-                rel="noreferrer noopener"
-                className="text-dd-accent underline outline-none focus-visible:shadow-dd-focus">
+                  href={flow.authUrl}
+                  target="_blank"
+                  rel="noreferrer noopener"
+                  className="text-dd-accent underline outline-none focus-visible:shadow-dd-focus"
+                >
                   Microsoft sign-in page
-                </a>{" "}
-                and finish account selection or MFA.
+                </a>
+                . Paste it into that tab and finish signing in.
               </li>
               <li>
-                In the Network log, find the request to{" "}
-                <code className="rounded-dd bg-dd-surface-2 px-1.5 py-0.5 font-mono text-[11px] text-dd-text">{M365_NATIVE_CALLBACK}</code>{" "}
-                and copy its full Request URL. The address bar URL is not usable.
+                In the Network log, find{" "}
+                <code className="break-all font-mono text-xs text-dd-text">{M365_NATIVE_CALLBACK}</code>.
+                Copy the full <strong className="text-dd-text">Request URL</strong>. The address bar URL is not usable.
               </li>
             </ol>
-            <Input
-            label="Callback URL"
-            value={callbackUrl}
-            onChange={(e) => setCallbackUrl(e.target.value)}
-            placeholder={`${M365_NATIVE_CALLBACK}?code=…`}
-            type="password"
-            autoComplete="off"
-            error={error || undefined} />
+            <Input size="sm"
+              label="Callback URL"
+              value={callbackUrl}
+              onChange={(e) => setCallbackUrl(e.target.value)}
+              placeholder={`${M365_NATIVE_CALLBACK}?code=…`}
+              type="password"
+              autoComplete="off"
+              error={error || undefined}
+            />
             <p className="text-xs text-dd-muted">The URL is a one-time credential. Do not share it.</p>
-            <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-              <Button onClick={reset} variant="ghost" disabled={loading}>Start over</Button>
-              <Button onClick={handleExchange} variant="primary" loading={loading} disabled={!callbackUrl.trim() || loading} icon="lock_open">Connect</Button>
+            <div className="flex flex-wrap items-center justify-end gap-2">
+              <Button size="sm" onClick={reset} variant="ghost" disabled={loading}>Start over</Button>
+              <Button size="sm" onClick={handleExchange} variant="primary" loading={loading} disabled={!callbackUrl.trim() || loading} icon="lock_open">Connect</Button>
             </div>
           </>
-        }
+        )}
       </div>
     </Modal>);
 

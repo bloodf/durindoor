@@ -38,7 +38,7 @@ const Checkbox = forwardRef(function Checkbox(
     <label
       htmlFor={inputId}
       className={[
-        "group relative flex min-h-11 min-w-11 items-start gap-2.5",
+        "group relative flex min-h-dd-control-sm min-w-dd-control-sm items-center gap-2",
         disabled ? "cursor-not-allowed opacity-60" : "cursor-pointer",
         className,
       ]
@@ -49,7 +49,7 @@ const Checkbox = forwardRef(function Checkbox(
         ref={ref}
         id={inputId}
         type="checkbox"
-        className="peer absolute left-0 top-0 size-11 cursor-inherit opacity-0"
+        className="peer absolute start-0 top-1/2 size-dd-control-sm -translate-y-1/2 cursor-inherit opacity-0"
         checked={checked}
         disabled={disabled}
         onChange={(event) => onChange?.(event.target.checked, event)}
@@ -59,7 +59,7 @@ const Checkbox = forwardRef(function Checkbox(
       />
       <span
         aria-hidden="true"
-        className="mt-px flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded border border-dd-border bg-dd-surface transition-colors peer-checked:border-dd-accent peer-checked:bg-dd-accent peer-focus-visible:shadow-dd-focus peer-aria-invalid:border-dd-danger"
+        className="flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded border border-dd-border bg-dd-surface transition-colors peer-checked:border-dd-accent peer-checked:bg-dd-accent peer-focus-visible:shadow-dd-focus peer-aria-invalid:border-dd-danger"
       >
         {checked ? (
           <span className="material-symbols-outlined text-[16px] leading-none text-dd-on-accent">

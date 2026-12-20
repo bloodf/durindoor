@@ -5,10 +5,11 @@ import { DndContext, KeyboardSensor, PointerSensor, closestCenter, useSensor, us
 import { SortableContext, rectSortingStrategy, sortableKeyboardCoordinates, useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import Button from "@/shared/ui/components/Button.jsx";
+import Disclosure from "@/shared/ui/components/Disclosure.jsx";
 import MotionIcon from "../motion/MotionIcon.jsx";
 
 function DashboardIconButton({ icon, label, disabled, onClick }) {
-  return <button type="button" aria-label={label} disabled={disabled} onClick={onClick} className="inline-flex size-11 shrink-0 items-center justify-center rounded-dd text-dd-muted outline-none transition-colors hover:bg-dd-surface-2 hover:text-dd-text focus-visible:shadow-dd-focus disabled:pointer-events-none disabled:opacity-50"><MotionIcon name={icon} /></button>;
+  return <button type="button" aria-label={label} title={label} disabled={disabled} onClick={onClick} className="inline-flex size-dd-control-sm shrink-0 items-center justify-center rounded-dd text-dd-muted outline-none transition-colors hover:bg-dd-surface-2 hover:text-dd-text focus-visible:shadow-dd-focus disabled:pointer-events-none disabled:opacity-50"><MotionIcon name={icon} /></button>;
 }
 import Input from "@/shared/ui/components/Input.jsx";
 import Select from "@/shared/ui/components/Select.jsx";
@@ -25,12 +26,20 @@ const WIDTHS = [
   { value: 4, label: "One third" },
 ];
 
-function UsageWidget({ widget, editing, index, visible, onMove, onEdit, onHide, children }) {
+function UsageWidget({ widget, editing, index, visible, onMove, onEdit, onHide, inactive, action, children }) {
   const { setNodeRef, attributes, listeners, transform, transition, isDragging } = useSortable({ id: widget.id, disabled: !editing });
+  if (inactive && !editing) {
+    return (
+      <section ref={setNodeRef} className="v5-usage-widget" aria-label={widget.title} data-widget-id={widget.id} data-span={widget.span} data-inactive>
+        <Disclosure title={widget.title} summary={inactive}>{children}</Disclosure>
+      </section>
+    );
+  }
   return <section ref={setNodeRef} className="v5-usage-widget" aria-label={widget.title} data-widget-id={widget.id} data-span={widget.span} data-editing={editing} data-dragging={isDragging || undefined} style={{ transform: CSS.Transform.toString(transform), transition }}>
     <div className="v5-usage-widget-heading">
       {editing ? <button type="button" {...attributes} {...listeners} className="v5-usage-drag-handle" aria-label={`Drag ${widget.title}`}><MotionIcon name="drag_indicator" /></button> : null}
       <h2>{widget.title}</h2>
+      {!editing && action}
       {editing ? <div className="v5-usage-widget-controls">
         <DashboardIconButton icon="arrow_upward" label={`Move ${widget.title} earlier`} disabled={index === 0} onClick={() => onMove(widget.id, visible[index - 1].id)} />
         <DashboardIconButton icon="arrow_downward" label={`Move ${widget.title} later`} disabled={index === visible.length - 1} onClick={() => onMove(widget.id, visible[index + 1].id)} />
@@ -38,12 +47,13 @@ function UsageWidget({ widget, editing, index, visible, onMove, onEdit, onHide, 
         <DashboardIconButton icon="visibility" label={`Hide ${widget.title}`} onClick={() => onHide(widget.id)} />
       </div> : null}
     </div>
-    <div className="v5-usage-widget-content">{children}</div>
+    {/* Keep the selected period and pagination mounted while arranging the layout. */}
+    <div hidden={editing} className="v5-usage-widget-content">{children}</div>
   </section>;
 }
 
 /** Draft preferences alter presentation only. Cancel restores saved order, names, widths and visibility. */
-export default function DashboardCanvas({ sections, catalog, initialLayout, storageKey, persistLayout = false, savedNotice = "Dashboard layout saved for this review.", onSave, initialSession, onSessionChange }) {
+export default function DashboardCanvas({ sections, catalog, toolbar, inactive, actions, initialLayout, storageKey, persistLayout = false, savedNotice = "Dashboard layout saved for this review.", onSave, initialSession, onSessionChange }) {
   const normalize = (value) => normalizeDashboardLayout(value, catalog);
   const [saved, setSaved] = useState(() => {
     if (initialSession?.saved) return normalize(initialSession.saved);
@@ -61,7 +71,10 @@ export default function DashboardCanvas({ sections, catalog, initialLayout, stor
   const layout = editing ? draft : saved;
   // The parent keeps each named dashboard's unfinished session until Save or Cancel.
   useEffect(() => { onSessionChange?.({ saved, draft, editing }); }, [saved, draft, editing, onSessionChange]);
-  const visible = layout.filter((widget) => widget.visible);
+  const configured = layout.filter((widget) => widget.visible);
+  // A null section shares a group-level empty state. An unknown id still needs
+  // the unavailable-source recovery UI, and edit mode must list every choice.
+  const visible = editing ? configured : configured.filter((widget) => sections[widget.id] !== null);
   const groups = [
     { label: "Usage", icon: "bar_chart", matches: (widget) => widget.source?.startsWith("Usage") },
     { label: "Token Saver", icon: "savings", matches: (widget) => widget.source?.startsWith("Token Saver") || widget.source?.startsWith("PXPIPE") },
@@ -88,15 +101,45 @@ export default function DashboardCanvas({ sections, catalog, initialLayout, stor
   };
   const cancel = () => { setDraft(saved); setEditing(false); setLibrary(false); setConfig(null); setNotice("Layout changes discarded."); };
   return <div className="v5-usage-layout v5-dashboard-canvas" data-editing={editing}>
-    <div className="v5-usage-toolbar">
-      {editing ? <><details className="v5-dashboard-edit-help"><summary><MotionIcon name="tune" />Layout help</summary><p>Drag widgets or use their move buttons. Press Space on a drag handle, use arrow keys, then Space to drop. Edit names and widths, or choose widgets from the library. Save applies your layout; Cancel restores the saved layout.</p></details><div className="v5-dashboard-layout-actions" role="group" aria-label="Dashboard layout actions"><div className="v5-dashboard-layout-tools"><Button variant="secondary" onClick={() => setLibrary(true)}><MotionIcon name="add" />Add widgets</Button><Button variant="ghost" onClick={() => setDraft(normalize(null))}>Reset layout</Button></div><div className="v5-dashboard-layout-commit"><Button variant="secondary" onClick={cancel}>Cancel layout changes</Button><Button variant="primary" onClick={save}><MotionIcon name="save" />Save layout</Button></div></div></> : <Button variant="secondary" onClick={() => { setDraft(saved); setEditing(true); setNotice(""); }}><MotionIcon name="dashboard_customize" />Customize dashboard</Button>}
+    <div className="v5-usage-toolbar @container" data-inline={Boolean(toolbar) && !editing}>
+      {!editing && toolbar}
+      {editing ? (
+        <>
+          <details className="v5-dashboard-edit-help">
+            <summary><MotionIcon name="tune" />Layout help</summary>
+            <p>Drag widgets or use the arrows to reorder them. Press Space on a drag handle, use the arrow keys, then Space to drop. Edit names and widths, or add widgets from the library. Cancel restores your saved layout.</p>
+          </details>
+          <div className="v5-dashboard-layout-actions" role="group" aria-label="Dashboard layout actions">
+            <div className="v5-dashboard-layout-tools">
+              <Button size="sm" variant="secondary" onClick={() => { setWidgetQuery(""); setLibrary(true); }}><MotionIcon name="add" />Add widgets</Button>
+              <Button size="sm" variant="ghost" onClick={() => setDraft(normalize(null))}>Reset layout</Button>
+            </div>
+            <div className="v5-dashboard-layout-commit">
+              <Button size="sm" variant="secondary" aria-label="Cancel layout changes" onClick={cancel}>Cancel</Button>
+              <Button size="sm" variant="primary" onClick={save}><MotionIcon name="save" />Save layout</Button>
+            </div>
+          </div>
+        </>
+      ) : (
+        <Button size="sm" variant="secondary" aria-label="Customize dashboard" title="Customize dashboard" onClick={() => { setDraft(saved); setEditing(true); setNotice(""); }}>
+          <MotionIcon name="dashboard_customize" /><span className="sr-only @min-[33rem]:not-sr-only">Customize dashboard</span>
+        </Button>
+      )}
     </div>
     {notice ? <p role="status" className="v5-usage-layout-notice">{notice}</p> : null}
     {visible.length ? <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={({ active, over }) => { if (over) move(active.id, over.id); }}>
       <SortableContext items={visible.map((widget) => widget.id)} strategy={rectSortingStrategy}>
-        <div className="v5-usage-grid">{visible.map((widget, index) => <UsageWidget key={widget.id} {...{ widget, index, visible, editing, onMove: move, onEdit: setConfig }} onHide={(id) => update(id, { visible: false })}>{sections[widget.id] ?? <p role="status">This widget source is unavailable. Choose a replacement from the widget library.</p>}</UsageWidget>)}</div>
+        <div className="v5-usage-grid" data-grouped={visible.length < configured.length || undefined}>
+          {visible.map((widget, index) => (
+            <UsageWidget key={widget.id} widget={widget} index={index} visible={visible} editing={editing}
+              inactive={inactive?.[widget.id]} action={actions?.[widget.id]} onMove={move} onEdit={setConfig}
+              onHide={(id) => update(id, { visible: false })}>
+              {sections[widget.id] ?? <p role="status">This widget source is unavailable. Choose a replacement from the widget library.</p>}
+            </UsageWidget>
+          ))}
+        </div>
       </SortableContext>
-    </DndContext> : <div className="v5-usage-empty"><p>No dashboard widgets are visible. Choose widgets to begin.</p><Button onClick={() => { setEditing(true); setLibrary(true); }}>Choose widgets</Button></div>}
+    </DndContext> : !configured.length ? <div className="v5-usage-empty"><p>No dashboard widgets are visible. Choose widgets to begin.</p><Button size="sm" onClick={() => { setWidgetQuery(""); setEditing(true); setLibrary(true); }}>Choose widgets</Button></div> : null}
     <Modal open={library} onClose={() => setLibrary(false)} title="Widget library" footer={<Button onClick={() => setLibrary(false)}>Done</Button>}>
       <div className="v5-usage-widget-library"><Input label="Find widgets" type="search" value={widgetQuery} onChange={(event) => setWidgetQuery(event.target.value)} placeholder="Search widgets" />{groups.map((group) => { const widgets = draft.filter((widget) => group.matches(widget) && widget.title.toLowerCase().includes(widgetQuery.trim().toLowerCase())); return widgets.length ? <fieldset key={group.label} className="v5-dashboard-library-group"><legend><MotionIcon name={group.icon} /><span>{group.label}</span><span className="v5-dashboard-library-count">{widgets.length}</span></legend>{widgets.map((widget) => <Toggle key={widget.id} label={widget.title} title={widget.source} checked={widget.visible} onChange={(value) => update(widget.id, { visible: value })} />)}</fieldset> : null; })}{!draft.some((widget) => widget.title.toLowerCase().includes(widgetQuery.trim().toLowerCase())) ? <p role="status">No widgets match your search.</p> : null}</div>
     </Modal>

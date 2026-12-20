@@ -74,6 +74,28 @@ for (const [kind, Form] of [["shared", SharedForm], ["dashboard", DashboardForm]
       return within(document.body.querySelector("dialog"));
     };
 
+    it("folds optional settings, validates limits and submits once with cleared limits inherited", async () => {
+      let finish;
+      const onSave = vi.fn(() => new Promise((resolve) => { finish = resolve; }));
+      const ui = await render(fixture, onSave);
+      const prompt = ui.getByText("Prompt").closest("details");
+      const ceiling = ui.getByText("Capability ceiling").closest("details");
+      expect(prompt.open).toBe(false);
+      expect(ceiling.open).toBe(false);
+      await act(async () => ceiling.querySelector("summary").click());
+      const limit = ui.getByRole("spinbutton", { name: "Context window" });
+      const save = ui.getByRole("button", { name: "Save", exact: true });
+      await act(async () => fireEvent.input(limit, { target: { value: "-10" } }));
+      expect(ceiling.textContent).toContain("Use a positive whole number");
+      expect(save.disabled).toBe(true);
+      await act(async () => fireEvent.input(limit, { target: { value: "" } }));
+      expect(save.disabled).toBe(false);
+      await act(async () => { save.click(); save.click(); });
+      expect(onSave).toHaveBeenCalledOnce();
+      expect(onSave.mock.calls[0][0].capabilities).toEqual({ vision: false });
+      await act(async () => finish({ ok: true }));
+    });
+
     it.each([
       ["missing", undefined, "", undefined],
       ["stored null", null, "", undefined],

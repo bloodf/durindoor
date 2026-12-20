@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import React, { act } from "react";
-import { createRoot } from "react-dom/client";
+import { createRoot, hydrateRoot } from "react-dom/client";
+import { renderToString } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("recharts", () => ({
@@ -57,12 +58,58 @@ const click = async (label) => { const target = button(label); expect(target, la
 const lastStream = () => streams[streams.length - 1];
 
 describe("Token Saver monitoring dashboard", () => {
+  it("restores a saved layout before starting any subscriptions for hidden widgets", async () => {
+    await act(async () => root.unmount());
+    const element = React.createElement(TokenSaverRoute, { view: "overview" });
+    host.innerHTML = renderToString(element);
+    const saved = SAVER_WIDGETS.map((widget) => ({ ...widget, visible: widget.id === "pxpipe-savings" }));
+    localStorage.setItem(TOKEN_SAVER_LAYOUT_KEY, JSON.stringify(saved));
+    const save = vi.spyOn(localStorage, "setItem");
+    const onRecoverableError = vi.fn();
+    await act(async () => { root = hydrateRoot(host, element, { onRecoverableError }); });
+    expect(onRecoverableError).not.toHaveBeenCalled();
+    expect([...host.querySelectorAll("[data-widget-id]")].map((node) => node.dataset.widgetId)).toEqual(["pxpipe-savings"]);
+    expect(streams).toHaveLength(0);
+    expect(save).not.toHaveBeenCalled();
+  });
+
   it("renders the nine-widget canvas with labelled regions and a settings link", async () => {
     await render("overview");
     expect(host.querySelector(".v5-dashboard-page")).toBeTruthy();
     for (const widget of SAVER_WIDGETS) expect(host.querySelector(`section[aria-label="${widget.title}"]`), widget.title).toBeTruthy();
     expect(host.querySelector('a[href="/dashboard/token-saver/settings"]')?.textContent).toContain("Compression settings");
+    expect(host.querySelector('a[href="/dashboard/compression-studio"]')?.textContent).toContain("Test Savers");
     expect(streams[0].url).toBe("/api/token-saver/stream?period=30d");
+  });
+
+  it("shares one PXPIPE picker between summaries without restarting the aggregate stream", async () => {
+    fetchMock.mockImplementation(async (url, init) => url === "/api/pxpipe/stats" ? json({
+      windows: {
+        last7d: { requests: 12, tokensSavedEst: 312 },
+        today: { requests: 4, tokensSavedEst: 99 },
+      },
+      recent: [], timeline: [],
+    }) : route(String(url), init));
+    await render("overview");
+    const status = host.querySelector('[data-widget-id="pxpipe-status"]');
+    const savings = host.querySelector('[data-widget-id="pxpipe-savings"]');
+    expect(status.textContent).toContain("12");
+    expect(savings.textContent).toContain("312");
+    expect(host.querySelectorAll('button[aria-label="PXPIPE time window"]')).toHaveLength(1);
+    expect(host.querySelector('[aria-label="PXPIPE status window"],[aria-label="Savings time window"]')).toBeNull();
+    await click("PXPIPE time window");
+    await act(() => document.querySelector('[role="option"]').click());
+    expect(status.textContent).toContain("4");
+    expect(savings.textContent).toContain("99");
+    expect(status.querySelector('button[aria-label="Refresh PXPIPE status"]')).toBeTruthy();
+    expect(savings.querySelector('button[aria-label="Refresh PXPIPE savings"]')).toBeTruthy();
+    expect(fetchMock.mock.calls.filter(([url]) => url === "/api/pxpipe/stats")).toHaveLength(1);
+    expect(streams).toHaveLength(1);
+    await click("Customize dashboard");
+    await click("Hide PXPIPE savings estimate");
+    await click("Save layout");
+    expect(button("PXPIPE status window").textContent).toContain("Today");
+    expect(host.querySelector('[aria-label="PXPIPE time window"]')).toBeNull();
   });
 
   it("labels actual bytes and estimated tokens separately", async () => {
@@ -77,6 +124,49 @@ describe("Token Saver monitoring dashboard", () => {
     expect(host.textContent).toContain("Loading Token Saver metrics");
     await act(async () => lastStream().onmessage({ data: JSON.stringify({ ...STATS, requestsObserved: 0 }) }));
     expect(host.textContent).toContain("No Token Saver events yet");
+    expect(host.textContent).not.toContain("No events");
+    expect(host.querySelector('[data-widget-id="saver-summary"]')).toBeNull();
+    expect(host.querySelector('[data-widget-id="pxpipe-status"]')).toBeTruthy();
+    expect(host.querySelector('.v5-usage-toolbar [aria-label="Token Saver period"]')).toBeTruthy();
+    await click("Customize dashboard");
+    expect(button("Edit Compression overview")).toBeTruthy();
+    await click("Cancel layout changes");
+    expect(host.querySelector('[data-widget-id="saver-summary"]')).toBeNull();
+    expect(streams).toHaveLength(1);
+    await act(async () => lastStream().onmessage({ data: JSON.stringify(STATS) }));
+    expect(host.querySelector('[data-widget-id="saver-summary"]')?.textContent).toContain("2.0 KB");
+    expect(host.textContent).not.toContain("No Token Saver events yet");
+    expect(localStorage.getItem(TOKEN_SAVER_LAYOUT_KEY)).toBeNull();
+  });
+
+  it("folds confirmed idle feeds until the next measurement or a failed read", async () => {
+    const widget = (id) => host.querySelector(`[data-widget-id="pxpipe-${id}"]`);
+    fetchMock.mockImplementation(async (url, init) => {
+      if (url === "/api/pxpipe/stats") return json({
+        windows: {}, recent: [], timeline: [{ date: "2026-12-01", requests: 0, tokensSavedEst: null }],
+      });
+      return route(String(url), init);
+    });
+    await render("overview");
+    for (const id of ["history", "events", "trend"]) {
+      expect(widget(id).querySelector("details").open).toBe(false);
+    }
+    expect(widget("status").querySelector("details")).toBeNull();
+    await act(() => widget("history").querySelector("summary").click());
+    expect(widget("history").querySelector("details").open).toBe(true);
+    fetchMock.mockImplementation(async (url, init) => {
+      if (url === "/api/pxpipe/stats") return json({
+        windows: {}, recent: [{ model: "new-decision" }],
+        timeline: [{ date: "2026-12-01", requests: 1, tokensSavedEst: 0 }],
+      });
+      if (String(url).startsWith("/api/pxpipe/logs")) return json({}, false, 503);
+      return route(String(url), init);
+    });
+    await click("Refresh PXPIPE history");
+    expect(widget("history").textContent).toContain("new-decision");
+    expect(widget("events").querySelector('[role="alert"]')).toBeTruthy();
+    for (const id of ["history", "events", "trend"]) expect(widget(id).querySelector("details")).toBeNull();
+    expect(localStorage.getItem(TOKEN_SAVER_LAYOUT_KEY)).toBeNull();
   });
 
   it("keeps the last snapshot after a stream failure and Retry reconnects", async () => {
@@ -173,6 +263,10 @@ describe("Token Saver settings states", () => {
     fetchMock.mockImplementation(async (url, init) => String(url) === "/api/settings" && !init?.method ? json({}, false) : route(String(url), init));
     await render("settings");
     expect(host.querySelector('[role="alert"]')?.textContent).toContain("Unable to load settings");
+    fetchMock.mockImplementation(async (url, init) => route(String(url), init));
+    await click("Retry settings");
+    expect(host.querySelector('[aria-label="Enable RTK"]').getAttribute("aria-checked")).toBe("true");
+    expect(writes).toHaveLength(0);
   });
 });
 
@@ -184,4 +278,36 @@ describe("Token Saver settings write contract", () => {
     const calls = writes.map(([url, init]) => [url, init.method, JSON.stringify(init.headers), init.body]);
     expect(calls).toEqual([["/api/settings", "PATCH", JSON.stringify({ "Content-Type": "application/json" }), JSON.stringify({ rtkEnabled: false })]]);
   });
+});
+
+it("retains the saved language-specific Caveman policy without writing on mount", async () => {
+  fetchMock.mockImplementation(async (url, init) => String(url) === "/api/settings" && !init?.method
+    ? json({ ...SETTINGS, cavemanLevel: "wenyan", cavemanEnabled: true }) : route(String(url), init));
+  await render("settings");
+  expect(writes).toHaveLength(0);
+  const selected = host.querySelector('[aria-label="Caveman level"] [role="radio"][aria-checked="true"]');
+  expect(selected.textContent).toContain("文 Full");
+});
+
+it("reflects retried PXPIPE edits and avoids writing an unchanged threshold again", async () => {
+  await render("settings");
+  const advanced = host.querySelector("#pxpipe details");
+  expect(advanced.open).toBe(false);
+  await act(async () => advanced.querySelector("summary").click());
+  const minimum = advanced.querySelector('input[min="1"]');
+  const blur = () => act(async () => minimum.dispatchEvent(new FocusEvent("focusout", { bubbles: true })));
+  patchBehavior = () => json({ error: "Storage unavailable" }, false);
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(minimum, "28000");
+    minimum.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  await blur();
+  expect(minimum.value).toBe("25000");
+  patchBehavior = () => json({ success: true });
+  await click("Retry Minimum chars");
+  expect(minimum.value).toBe("28000");
+  expect(advanced.open).toBe(true);
+  expect(advanced.querySelector("summary").textContent).toContain("28000 chars");
+  await blur();
+  expect(writes.map(([, init]) => JSON.parse(init.body))).toEqual([{ pxpipeMinChars: 28000 }, { pxpipeMinChars: 28000 }]);
 });

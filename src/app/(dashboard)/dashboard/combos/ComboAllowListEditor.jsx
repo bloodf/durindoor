@@ -46,7 +46,6 @@ export default function ComboAllowListEditor({
   groups = [],
   onChange,
 }) {
-  const [open, setOpen] = useState(false);
   const pending = useRef(false);
   const [failure, setFailure] = useState(null);
   const [saving, setSaving] = useState(false);
@@ -73,6 +72,7 @@ export default function ComboAllowListEditor({
   // already-fully-assigned groups.
   const groupOptions = useMemo(() => {
     return (groups || [])
+      .filter((group) => Array.isArray(group?.connectionIds))
       .map((g) => {
         const newMembers = g.connectionIds.filter((id) => !allowedConnectionIds.includes(id));
         return { group: g, newMembers };
@@ -85,21 +85,6 @@ export default function ComboAllowListEditor({
       }));
   }, [groups, allowedConnectionIds]);
 
-  if (!open && allowedConnectionIds.length === 0) {
-    return (
-      <button
-        type="button"
-        onClick={() => setOpen(true)}
-        className="mt-2 inline-flex min-h-11 min-w-11 items-center gap-1 self-start rounded-dd px-1.5 text-[11px] font-medium text-dd-muted outline-none transition-colors hover:text-dd-accent focus-visible:shadow-dd-focus"
-      >
-        <span aria-hidden="true" className="material-symbols-outlined text-[14px] leading-none">
-          lock_open
-        </span>
-        Unrestricted — allow any eligible connection
-      </button>
-    );
-  }
-
   const unselected = options.filter((o) => !allowedConnectionIds.includes(o.value));
 
   return (
@@ -108,7 +93,7 @@ export default function ComboAllowListEditor({
         <span aria-hidden="true" className="material-symbols-outlined text-[13px] leading-none text-dd-muted">
           {allowedConnectionIds.length > 0 ? "lock" : "lock_open"}
         </span>
-        <span className="text-[11px] font-medium text-dd-muted">
+        <span className="text-xs font-medium text-dd-muted">
           Connection allow-list{allowedConnectionIds.length === 0 ? " (unrestricted)" : ""}
         </span>
       </div>
@@ -139,7 +124,7 @@ export default function ComboAllowListEditor({
             />
           </div>
         ) : null}
-        <div className="w-full sm:min-w-[180px] sm:w-auto">
+        {options.length > 0 && <div className="w-full sm:min-w-[180px] sm:w-auto">
           <Select
             aria-label="Add connection"
             options={unselected}
@@ -149,16 +134,12 @@ export default function ComboAllowListEditor({
             disabled={saving || unselected.length === 0}
             size="sm"
           />
-        </div>
+        </div>}
         {allowedConnectionIds.length > 0 ? (
           <Button size="sm" variant="ghost" onClick={() => persist([])} disabled={saving}>
             Clear (unrestrict)
           </Button>
-        ) : (
-          <Button size="sm" variant="ghost" onClick={() => setOpen(false)} disabled={saving}>
-            Cancel
-          </Button>
-        )}
+        ) : null}
       </div>
       {saving && <p role="status" className="text-xs text-dd-muted">Saving connection restrictions…</p>}
       {failure && <div role="alert" className="flex flex-wrap items-center gap-2 text-xs text-dd-danger"><span>{failure.message} Your change is retained for retry.</span><Button icon="refresh" size="sm" variant="secondary" onClick={() => persist(failure.draft)}>Retry</Button></div>}

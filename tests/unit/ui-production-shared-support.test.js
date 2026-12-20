@@ -75,6 +75,52 @@ describe("shared support production surfaces", () => {
     expect(onClose).toHaveBeenCalledOnce();
   });
 
+  it("reads once under Strict Mode, retries on reopen, and caches empty success", async () => {
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce({ ok: false, status: 503 })
+      .mockResolvedValueOnce({ ok: true, text: async () => "" });
+    globalThis.fetch = fetchMock;
+    const modal = (isOpen) => h(React.StrictMode, null, h(ChangelogModal, { isOpen, onClose: vi.fn() }));
+    const { update } = render(modal(true));
+    await flush();
+    expect(fetchMock).toHaveBeenCalledOnce();
+    expect(document.querySelector("[role='alert']").textContent).toContain("HTTP 503");
+    update(modal(false));
+    update(modal(true));
+    await flush();
+    expect(document.body.textContent).toContain("No changelog entries");
+    update(modal(false));
+    update(modal(true));
+    await flush();
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(document.body.textContent).toContain("Changelog loaded");
+    expect(document.body.textContent).not.toContain("Loading changelog");
+  });
+
+  it("aborts on close and ignores a late changelog body after reopening", async () => {
+    let finish;
+    const pending = new Promise((resolve) => { finish = resolve; });
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce({ ok: true, text: () => pending })
+      .mockResolvedValueOnce({ ok: true, text: async () => "# Current" });
+    globalThis.fetch = fetchMock;
+    const modal = (isOpen) => h(ChangelogModal, { isOpen, onClose: vi.fn() });
+    const { update } = render(modal(true));
+    await flush();
+    expect(document.body.textContent).toContain("Loading changelog");
+    const { signal } = fetchMock.mock.calls[0][1];
+    expect(signal.aborted).toBe(false);
+    update(modal(false));
+    expect(signal.aborted).toBe(true);
+    update(modal(true));
+    await flush();
+    finish("# Stale");
+    await flush();
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(document.body.textContent).toContain("Current");
+    expect(document.body.textContent).not.toContain("Stale");
+  });
+
   it("moves a rejected auto update to the manual-install surface with the response message", async () => {
     globalThis.fetch = vi.fn().mockResolvedValue({ ok: false, status: 409, json: () => Promise.resolve({ message: "Disabled" }) });
     const { container } = render(h(UpdatePanel, { currentVersion: "1.0.0", latestVersion: "1.1.0", installCmd: "npm i -g durindoor@latest", onClose: () => {} }));

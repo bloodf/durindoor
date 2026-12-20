@@ -97,6 +97,48 @@ describe("upstream #1781 OpenAI-compatible multi-key UI", () => {
     expect(onBulkDone).toHaveBeenCalledTimes(1);
   });
 
+  it("leaves only failed rows in the bulk editor so retry cannot duplicate successes", async () => {
+    const submitted = [];
+    vi.stubGlobal("fetch", vi.fn(async (_url, init) => {
+      if (init?.method !== "POST") return { ok: true, json: async () => ({ connections: [] }) };
+      submitted.push(JSON.parse(init.body).apiKey);
+      if (submitted.length === 2) return { ok: false, status: 503, json: async () => ({}) };
+      return { ok: true, json: async () => ({ connection: { id: "saved" } }) };
+    }));
+    await act(async () => root.render(React.createElement(AddApiKeyModal, {
+      isOpen: true, provider: "openai", providerName: "OpenAI", existingConnectionNames: [], proxyPools: [],
+      onSave: vi.fn(), onBulkDone: vi.fn(), onClose: vi.fn(),
+    })));
+    const dialog = document.querySelector("dialog");
+    await act(async () => button(dialog, "Bulk Add").click());
+    const credentials = field(dialog, "Credentials");
+    await act(async () => setValue(credentials, "first|fixture-one\nsecond|fixture-two"));
+    await act(async () => button(dialog, "Add All Keys").click());
+    expect(credentials.value).toBe("second|fixture-two");
+    expect(dialog.querySelector('[role="alert"]').textContent).toContain("Only failed lines remain");
+    await act(async () => button(dialog, "Add All Keys").click());
+    expect(submitted).toEqual(["fixture-one", "fixture-two", "fixture-two"]);
+    expect(credentials.value).toBe("");
+    expect(button(dialog, "Add All Keys").disabled).toBe(true);
+  });
+
+  it("ignores an old validation result after editing credentials", async () => {
+    let finish;
+    vi.stubGlobal("fetch", vi.fn(() => new Promise((resolve) => { finish = resolve; })));
+    await act(async () => root.render(React.createElement(AddApiKeyModal, {
+      isOpen: true, provider: "openai", providerName: "OpenAI", existingConnectionNames: [], proxyPools: [],
+      onSave: vi.fn(), onClose: vi.fn(),
+    })));
+    const dialog = document.querySelector("dialog");
+    await act(async () => setValue(field(dialog, "API Key"), "fixture-one"));
+    await act(async () => button(dialog, "Check").click());
+    await act(async () => setValue(field(dialog, "API Key"), "fixture-two"));
+    await act(async () => finish({ ok: true, json: async () => ({ valid: true }) }));
+    expect(dialog.textContent).not.toContain("Valid");
+    expect(button(dialog, "Check").disabled).toBe(false);
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
   it("exposes post-first-connection add controls for OpenAI-compatible nodes while keeping Anthropic-compatible gated", () => {
     const source = readFileSync(
       path.resolve(process.cwd(), "../src/app/(dashboard)/dashboard/providers/[id]/sections/ProviderDetailSections.jsx"),

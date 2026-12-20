@@ -8,6 +8,30 @@ const routes = {
   "GET /api/tunnel/status": { body: { tunnel: { enabled: false, publicUrl: "" }, tailscale: { enabled: false, tunnelUrl: "" } } },
   "GET /api/keys": { body: { keys: [{ name: "Primary", maskedKey: "sk_••••" }] } },
   "GET /api/cli-tools/claude-settings": { body: { installed: true, has9Router: true, hasBackup: true, settings: { env: { ANTHROPIC_BASE_URL: "http://127.0.0.1:20128/v1", CLAUDE_CODE_MAX_CONTEXT_TOKENS: "198000" } } } },
+  "GET /api/cli-tools/cowork-settings": {
+    body: {
+      installed: true,
+      has9Router: true,
+      cowork: {
+        baseUrl: "http://127.0.0.1:20128/v1",
+        models: ["openai/gpt-5-mini", "openai/gpt-5"],
+        plugins: [{ name: "docs", title: "Documentation", toolNames: ["search", "read"] }],
+        localPlugins: ["files"],
+        customPlugins: [],
+      },
+      defaultPlugins: [{ name: "exa", title: "Search" }],
+      localStdioPlugins: [{ name: "files", title: "Local files" }],
+    },
+  },
+  "GET /api/cli-tools/codex-settings": {
+    body: { installed: true, has9Router: true, config: 'model = "openai/gpt-5"\n[agents.subagent]\nmodel = "openai/gpt-5-mini"\n' },
+  },
+  "GET /api/cli-tools/codex-profiles": {
+    body: { profiles: [{ name: "work", model: "openai/gpt-5", contextWindow: 200000, command: "codex -p work" }] },
+  },
+  "GET /api/cli-tools/cline-settings": {
+    body: { installed: true, has9Router: true, settings: { openAiBaseUrl: "http://127.0.0.1:20128/v1", openAiModelId: "openai/gpt-5" } },
+  },
   "GET /api/models/alias": { body: { aliases: {} } },
   "GET /api/cli-tools/antigravity-mitm/alias": { body: { aliases: {} } },
 };
@@ -19,11 +43,13 @@ const pendingRoutes = {
   "GET /api/keys": () => new Promise(() => {}),
 };
 
-export default {
+const meta = {
   title: "Durin DS/Production Pages/cli-tools/ToolDetailClient",
   component: ToolDetailClient,
   parameters: { storyFixture: { scenario: "default", pathname: "/dashboard/cli-tools/claude", params: { toolId: "claude" }, routes } },
 };
+
+export default meta;
 
 const scenario = (toolId) => ({
   args: { toolId, machineId: "story-machine" },

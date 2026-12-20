@@ -48,9 +48,9 @@ const VARIANTS = {
 };
 
 const SIZES = {
-  sm: "min-h-11 min-w-11 px-3 text-xs rounded-dd",
-  md: "min-h-11 min-w-11 px-4 text-sm rounded-dd",
-  lg: "min-h-11 min-w-11 px-6 text-sm rounded-dd",
+  sm: "min-h-11 min-w-11 dd-control-sm px-2.5 text-xs rounded-dd",
+  md: "min-h-11 min-w-11 px-3 text-[13px] rounded-dd",
+  lg: "min-h-11 min-w-11 dd-control-lg px-4 text-sm rounded-dd",
 };
 
 function ButtonIcon({ name, spin = false, size = "md" }) {
@@ -100,9 +100,9 @@ export default function Button({
   const sizeClass = SIZES[size] ?? SIZES.md;
 
   const classes = [
-    "inline-flex items-center justify-center gap-2 font-semibold transition-colors duration-150 ease-out cursor-pointer outline-none focus-visible:shadow-dd-focus",
+    "inline-flex items-center justify-center max-w-full gap-1.5 font-medium [overflow-wrap:anywhere] transition-colors duration-150 ease-out cursor-pointer outline-none focus-visible:shadow-dd-focus",
     "disabled:opacity-50 disabled:cursor-not-allowed disabled:pointer-events-none",
-    "active:scale-[0.97] motion-reduce:active:scale-100",
+    "enabled:active:brightness-95",
     variantClass,
     sizeClass,
     fullWidth ? "w-full" : null,

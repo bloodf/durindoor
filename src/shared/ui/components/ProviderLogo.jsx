@@ -110,6 +110,13 @@ const MARKS = {
   "zenmux-free": "svg", "zeroclaw": "png",
 };
 
+// SVGs loaded through <img> cannot inherit the theme's currentColor.
+// Adjust only single-ink marks. Multicolour artwork keeps its original colours.
+const DARK_INK = new Set([
+  "bazaarlink", "command-code", "elevenlabs", "leonardo", "nebius",
+  "recraft", "scaleway", "searchapi", "xai",
+]);
+
 export function ProviderLogo({ provider, fallbackText, size = 28, className = "" }) {
   const [failedId, setFailedId] = useState(null);
   const raw = String(provider || "").trim().toLowerCase();
@@ -134,6 +141,7 @@ export function ProviderLogo({ provider, fallbackText, size = 28, className = ""
     );
   }
 
+  const ink = id === "openai" || id === "cursor" ? "invert dark:invert-0" : DARK_INK.has(id) ? "dark:invert" : "";
   const src = `/providers/${id}.${ext}`;
   return (
     // eslint-disable-next-line @next/next/no-img-element
@@ -143,7 +151,7 @@ export function ProviderLogo({ provider, fallbackText, size = 28, className = ""
       width={size}
       height={size}
       loading="lazy"
-      className={`shrink-0 rounded-dd object-contain ${className}`}
+      className={`shrink-0 rounded-dd object-contain ${ink} ${className}`}
       style={{ width: size, height: size }}
       onError={() => setFailedId(id)}
     />

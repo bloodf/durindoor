@@ -42,12 +42,36 @@ describe("production single combo delete feedback", () => {
   });
 
 
+  it("retries only strategy cleanup when a single delete already succeeded", async () => {
+    let patches = 0;
+    vi.spyOn(console, "log").mockImplementation(() => {});
+    vi.stubGlobal("fetch", vi.fn(async (url, options) => {
+      if (options?.method === "DELETE") return json({ success: true });
+      if (options?.method === "PATCH") return ++patches === 1 ? { ok: false, status: 503 } : json({});
+      if (String(url).startsWith("/api/usage/combos")) return json({ rows: [] });
+      if (url === "/api/combos") return json({ combos: [{ id: "A", name: "combo-a", models: [] }] });
+      if (url === "/api/settings") return json({ comboStrategies: { "combo-a": { fallbackStrategy: "random" } } });
+      return json({ connections: [], groups: [], rows: [] });
+    }));
+    await act(async () => { root.render(React.createElement(ProductionCombosPage)); });
+    await click(button(container, "Delete"));
+    const dialog = document.querySelector("dialog");
+    await click(button(dialog, "Confirm"));
+    expect(dialog.textContent).toContain("Combo deleted");
+    expect(within(container).queryByText("combo-a")).toBeNull();
+    await click(button(dialog, "Retry cleanup"));
+    expect(document.querySelector("dialog")).toBeNull();
+    expect(fetch.mock.calls.filter(([, options]) => options?.method === "DELETE")).toHaveLength(1);
+    expect(patches).toBe(2);
+  });
+
   it.each([500, 401])("retries cleanup after PATCH HTTP %s without repeating DELETE", async (status) => {
     let patches = 0;
     vi.spyOn(console, "log").mockImplementation(() => {});
     vi.stubGlobal("fetch", vi.fn(async (url, options) => {
       if (options?.method === "DELETE") return json({ success: true });
       if (options?.method === "PATCH") return ++patches === 1 ? { ok: false, status } : json({});
+      if (String(url).startsWith("/api/usage/combos")) return json({ rows: [] });
       if (url === "/api/combos") return json({ combos: [{ id: "A", name: "combo-a", models: [] }, { id: "B", name: "combo-b", models: [] }] });
       if (url === "/api/settings") return json({ comboStrategies: { "combo-a": { fallbackStrategy: "random" }, "combo-b": { fallbackStrategy: "random" }, unrelated: { fallbackStrategy: "random" } } });
       if (String(url).startsWith("/api/providers")) return json({ connections: [] });
@@ -86,6 +110,7 @@ describe("production single combo delete feedback", () => {
       if (options?.method === "DELETE") {
         return new Promise((resolve, reject) => { resolveDelete = resolve; rejectDelete = reject; });
       }
+      if (String(url).startsWith("/api/usage/combos")) return json({ rows: [] });
       if (url === "/api/combos") return json({ combos: [combo] });
       if (String(url).startsWith("/api/providers")) return json({ connections: [] });
       if (String(url).startsWith("/api/connection-groups")) return json({ groups: [] });
@@ -156,6 +181,7 @@ describe("production single combo delete feedback", () => {
       if (options?.method === "DELETE") {
         return new Promise((resolve, reject) => { requests.push({ url, resolve, reject }); });
       }
+      if (String(url).startsWith("/api/usage/combos")) return json({ rows: [] });
       if (url === "/api/combos") return json({ combos });
       if (url === "/api/settings") return json({ comboStrategies: strategies });
       if (String(url).startsWith("/api/providers")) return json({ connections: [] });
@@ -243,6 +269,7 @@ describe("production single combo delete feedback", () => {
     vi.spyOn(console, "log").mockImplementation(() => {});
     vi.stubGlobal("fetch", vi.fn(async (url, options) => {
       if (url === "/api/combos" && options?.method === "POST") return json({ success: true });
+      if (String(url).startsWith("/api/usage/combos")) return json({ rows: [] });
       if (url === "/api/combos") {
         loads += 1;
         if (loads === 1 || (!refreshSucceeds && loads === 3)) return json({ combos });

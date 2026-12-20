@@ -20,45 +20,57 @@ function httpErrorBody(err) {
   return err.body;
 }
 
+async function readAutoImport() {
+  // Hosted mode is opt-in: only an explicit `hosted: true` disables
+  // auto-import here. The server guard still rejects it when hosted.
+  // A non-OK reply is not read and a malformed one is null; network failures reject.
+  const mode = await api
+    .get("/api/deployment-mode", { cache: "no-store", defaultHeaders: false, skipErrorBody: true })
+    .catch(httpErrorBody);
+  if (mode?.hosted === true) {
+    return { error: "Auto-import is local-only. Enter your access token and machine ID below." };
+  }
+  // The route's JSON is rendered whatever the status.
+  return api
+    .get("/api/oauth/cursor/auto-import", { ...STRICT_JSON, defaultHeaders: false })
+    .catch(httpErrorBody);
+}
+
 /**
  * Cursor Auth Modal
  * Auto-detect and import token from Cursor IDE's local SQLite database
  */
 export default function CursorAuthModal({ isOpen, onSuccess, onClose }) {
+  // Keep the existing cancel request tied to closing an active login.
+  const loginSessionRef = useRef(null);
+  useEffect(() => {
+    if (isOpen) return;
+    const sessionId = loginSessionRef.current;
+    loginSessionRef.current = null;
+    if (sessionId) {
+      void api.post("/api/oauth/cursor/login/cancel", { sessionId }).catch(() => {});
+    }
+  }, [isOpen]);
+
+  // Scope typed credentials and pending detection results to a single opening.
+  return isOpen ? <CursorSession loginSessionRef={loginSessionRef} onSuccess={onSuccess} onClose={onClose} /> : null;
+}
+
+function CursorSession({ loginSessionRef, onSuccess, onClose }) {
   const [accessToken, setAccessToken] = useState("");
   const [machineId, setMachineId] = useState("");
   const [refreshToken, setRefreshToken] = useState("");
   const [loginBusy, setLoginBusy] = useState(false);
-  const loginSessionRef = useRef(null);
+  const activeRef = useRef(false);
   const [error, setError] = useState(null);
   const [autoDetectError, setAutoDetectError] = useState(null);
   const [importing, setImporting] = useState(false);
-  const [autoDetecting, setAutoDetecting] = useState(false);
+  const [autoDetecting, setAutoDetecting] = useState(true);
   const [autoDetected, setAutoDetected] = useState(false);
   const [windowsManual, setWindowsManual] = useState(false);
 
-  const runAutoDetect = async () => {
-    setAutoDetecting(true);
-    setAutoDetectError(null);
-    setAutoDetected(false);
-    setWindowsManual(false);
-
-    try {
-      // Hosted mode is opt-in: only an explicit `hosted: true` disables
-      // auto-import here. The server guard still rejects it when hosted.
-      // A non-OK reply is not read and a malformed one is null; network failures reject.
-      const mode = await api
-        .get("/api/deployment-mode", { cache: "no-store", defaultHeaders: false, skipErrorBody: true })
-        .catch(httpErrorBody);
-      if (mode?.hosted === true) {
-        setAutoDetectError("Auto-import is local-only. Enter your access token and machine ID below.");
-        return;
-      }
-      // The route's JSON is rendered whatever the status.
-      const data = await api
-        .get("/api/oauth/cursor/auto-import", { ...STRICT_JSON, defaultHeaders: false })
-        .catch(httpErrorBody);
-
+  const runAutoDetect = () => {
+    return readAutoImport().then((data) => {
       if (data.found) {
         setAccessToken(data.accessToken);
         setMachineId(data.machineId);
@@ -69,35 +81,26 @@ export default function CursorAuthModal({ isOpen, onSuccess, onClose }) {
       } else {
         setAutoDetectError(data.error || "Could not auto-detect tokens");
       }
-    } catch (err) {
+    }).catch(() => {
       setAutoDetectError("Failed to auto-detect tokens");
-    } finally {
-      setAutoDetecting(false);
-    }
+    }).finally(() => setAutoDetecting(false));
   };
 
-  // Auto-detect tokens when the modal opens, and clear the typed credential when
-  // it closes. Without the reset the access token and machine ID survived a
-  // cancel and were still populated the next time the modal was opened — a
-  // credential left sitting in a form field, visible to anyone who reopens it.
+  const retryAutoDetect = () => {
+    setAutoDetecting(true);
+    setAutoDetectError(null);
+    setAutoDetected(false);
+    setWindowsManual(false);
+    void runAutoDetect();
+  };
+
   useEffect(() => {
-    if (!isOpen) {
-      const sessionId = loginSessionRef.current;
-      loginSessionRef.current = null;
-      if (sessionId) {
-        void api.post("/api/oauth/cursor/login/cancel", { sessionId }).catch(() => {});
-      }
-      setAccessToken("");
-      setMachineId("");
-      setRefreshToken("");
-      setError(null);
-      setAutoDetectError(null);
-      setAutoDetected(false);
-      setWindowsManual(false);
-      return;
-    }
-    runAutoDetect();
-  }, [isOpen]);
+    activeRef.current = true;
+    void runAutoDetect();
+    return () => {
+      activeRef.current = false;
+    };
+  }, []);
 
   const handleImportToken = async () => {
     if (!accessToken.trim()) {
@@ -152,17 +155,19 @@ export default function CursorAuthModal({ isOpen, onSuccess, onClose }) {
         .catch((err) => {
           throw startFailure(httpErrorBody(err));
         });
+      if (!activeRef.current) return;
       if (!session.sessionId || !session.loginUrl) throw startFailure(session);
       loginSessionRef.current = session.sessionId;
       window.open(session.loginUrl, "_blank", "noopener,noreferrer");
       const deadline = Date.now() + (session.expiresInSeconds || 60) * 1000;
       while (loginSessionRef.current === session.sessionId && Date.now() < deadline) {
         await new Promise((resolve) => setTimeout(resolve, 2000));
-        if (loginSessionRef.current !== session.sessionId) return;
+        if (!activeRef.current || loginSessionRef.current !== session.sessionId) return;
         // The poll outcome comes from the body, not the status.
         const body = await api
           .post("/api/oauth/cursor/login/poll", { sessionId: session.sessionId }, STRICT_JSON)
           .catch(httpErrorBody);
+        if (!activeRef.current || loginSessionRef.current !== session.sessionId) return;
         if (body.status === "pending") continue;
         if (body.status === "ok" || body.success) {
           loginSessionRef.current = null;
@@ -180,21 +185,32 @@ export default function CursorAuthModal({ isOpen, onSuccess, onClose }) {
   };
 
   return (
-    <Modal surfaceClassName="max-[480px]:max-h-[calc(100dvh-2rem)] max-[480px]:w-full max-[480px]:max-w-none border-dd-border bg-dd-surface shadow-dd-elevated [&>header]:bg-dd-surface-2" open={isOpen} title="Connect Cursor IDE" subtitle="Detect or paste tokens from Cursor IDE." onClose={onClose} pending={importing} closeOnEscape={!importing} closeOnOverlay={!importing}>
-      <div className="flex flex-col gap-4">
+    <Modal surfaceClassName="max-[480px]:max-h-[calc(100dvh-2rem)] max-[480px]:w-full max-[480px]:max-w-none border-dd-border bg-dd-surface shadow-dd-elevated [&>header]:bg-dd-surface-2" open title="Connect Cursor IDE" onClose={onClose} pending={importing} closeOnEscape={!importing} closeOnOverlay={!importing}>
+      <div className="flex flex-col gap-3">
         {autoDetecting ? <LoadingState title="Auto-detecting tokens…" message="Reading from Cursor IDE database" /> : <>
           {autoDetected ? <Notice tone="success" icon="check_circle" message="Tokens auto-detected from Cursor IDE successfully." /> : null}
-          {windowsManual ? <div className="flex flex-col gap-2"><Notice tone="warning" icon="info" message="Could not read Cursor database automatically." /><p className="text-xs text-dd-muted">Make sure Cursor IDE has been opened at least once, then click <strong>Retry</strong>. If the problem persists, paste your tokens manually below.</p><Button variant="secondary" onClick={runAutoDetect}>Retry</Button></div> : null}
+          {windowsManual && (
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="min-w-0 flex-1 basis-44 text-xs">
+                <p className="font-medium text-dd-warning">Could not read Cursor database automatically.</p>
+                <p className="text-dd-muted">Open Cursor IDE and retry, or paste your tokens below.</p>
+              </div>
+              <Button size="sm" variant="secondary" onClick={retryAutoDetect}>Retry</Button>
+            </div>
+          )}
           {!autoDetected && !windowsManual && !autoDetectError ? <Notice tone="info" icon="info" message="Cursor IDE not detected. Please paste your tokens manually." /> : null}
-          {autoDetectError ? <p role="alert" className="rounded-dd border border-dd-danger/30 bg-dd-danger/10 p-3 text-[13px] text-dd-danger">{autoDetectError}</p> : null}
-          <Textarea label="Access Token" required value={accessToken} onChange={(event) => setAccessToken(event.target.value)} placeholder="Access token will be auto-filled..." rows={3} className="resize-none font-mono" error={error} />
-          <Input label="Machine ID" required value={machineId} onChange={(event) => setMachineId(event.target.value)} placeholder="Machine ID will be auto-filled..." className="font-mono" />
+          {autoDetectError ? <p role="alert" className="break-words text-[13px] text-dd-danger">{autoDetectError}</p> : null}
+          <Textarea label="Access Token" required value={accessToken} onChange={(event) => setAccessToken(event.target.value)} placeholder="Paste your Cursor access token" rows={2} className="resize-none font-mono" error={error} />
+          <Input size="sm" label="Machine ID" required value={machineId} onChange={(event) => setMachineId(event.target.value)} placeholder="Paste your Cursor machine ID" className="font-mono" />
+          {/* Auto-detection may have filled this field, so keep the renewal warning visible. */}
           <Notice tone="warning" icon="info" message="Attaching a refresh token lets DurinDoor renew this session. Renewal may sign the source Cursor IDE out." />
           <Textarea label="Refresh Token (optional)" value={refreshToken} onChange={(event) => setRefreshToken(event.target.value)} placeholder="From cursorAuth/refreshToken. Leave empty to import the access token only." rows={2} className="resize-none font-mono" />
-          <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-            <Button variant="ghost" onClick={() => { void stopIdeLogin(); onClose(); }} disabled={importing}>Cancel</Button>
-            <Button variant="secondary" loading={loginBusy} onClick={() => { void startIdeLogin(); }}>Sign in with Cursor</Button>
-            <Button variant="primary" loading={importing} disabled={!accessToken.trim() || !machineId.trim()} onClick={handleImportToken}>Import Token</Button>
+          <div className="flex flex-wrap items-center justify-end gap-2">
+            <Button size="sm" variant="secondary" className="mr-auto" loading={loginBusy} onClick={() => { void startIdeLogin(); }}>Sign in with Cursor</Button>
+            <div className="flex flex-wrap justify-end gap-2">
+              <Button size="sm" variant="ghost" onClick={() => { void stopIdeLogin(); onClose(); }} disabled={importing}>Cancel</Button>
+              <Button size="sm" variant="primary" loading={importing} disabled={!accessToken.trim() || !machineId.trim()} onClick={handleImportToken}>Import Token</Button>
+            </div>
           </div>
         </>}
       </div>
@@ -204,11 +220,11 @@ export default function CursorAuthModal({ isOpen, onSuccess, onClose }) {
 
 function Notice({ tone, icon, message }) {
   const tones = { info: "border-dd-info/30 bg-dd-info/10 text-dd-info", success: "border-dd-success/30 bg-dd-success/10 text-dd-success", warning: "border-dd-warning/30 bg-dd-warning/10 text-dd-warning" };
-  return <div className={`flex gap-2 rounded-dd border p-3 text-[13px] ${tones[tone]}`}><span aria-hidden="true" className="material-symbols-outlined text-[18px] leading-none">{icon}</span><p>{message}</p></div>;
+  return <div className={`flex items-start gap-2 rounded-dd border px-2.5 py-2 text-xs ${tones[tone]}`}><span aria-hidden="true" className="material-symbols-outlined text-[18px] leading-none">{icon}</span><p>{message}</p></div>;
 }
 
 function LoadingState({ title, message }) {
-  return <div role="status" aria-live="polite" className="py-8 text-center"><span aria-hidden="true" className="material-symbols-outlined animate-spin text-[32px] leading-none text-dd-accent">progress_activity</span><h3 className="mt-3 font-semibold text-dd-text">{title}</h3><p className="mt-1 text-xs text-dd-muted">{message}</p></div>;
+  return <div role="status" aria-live="polite" className="py-3 text-center"><span aria-hidden="true" className="material-symbols-outlined animate-spin text-[24px] leading-none text-dd-accent">progress_activity</span><h3 className="mt-2 text-sm font-semibold text-dd-text">{title}</h3><p className="mt-1 text-xs text-dd-muted">{message}</p></div>;
 }
 
 CursorAuthModal.propTypes = {

@@ -16,10 +16,10 @@ const VARIANTS = {
     "bg-dd-surface-2 border border-dd-border text-dd-text hover:bg-dd-surface-3",
 };
 
-/* Glyph size stays compact; the button box is always a non-overlapping 44px target. */
+/* Use the same sizing scale as Button, including touch devices. */
 const SIZES = {
-  md: "size-11",
-  sm: "size-11",
+  md: "size-dd-control",
+  sm: "size-dd-control-sm",
 };
 
 /* Standalone icon buttons use 16–18px glyphs. */
@@ -32,7 +32,7 @@ const ICON_SIZES = {
  * @param {object} props
  * @param {string} props.icon Material Symbols ligature name (required).
  * @param {string} props.label Accessible name, applied as aria-label (required).
- * @param {"sm"|"md"} [props.size] Both sizes use a 44px square pointer target; sm uses a smaller glyph.
+ * @param {"sm"|"md"} [props.size] Use sm for row actions.
  * @param {boolean} [props.disabled]
  * @param {string} [props.className] Appended last so callers can override spacing.
  */
@@ -65,6 +65,7 @@ export default function IconButton({
       type={type}
       disabled={disabled}
       aria-label={label}
+      title={rest.title ?? label}
       className={classes}
     >
       <span

@@ -55,6 +55,24 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 describe("dashboard navigation drawer", () => {
+  it("uses the saved rail size across tabs and only writes for a local toggle", async () => {
+    const key = "durindoor.sidebar.collapsed";
+    let saved = "1";
+    const setItem = vi.fn((name, value) => { if (name === key) saved = value; });
+    vi.stubGlobal("localStorage", { getItem: (name) => name === key ? saved : null, setItem });
+    await act(async () => root.render(React.createElement(DashboardLayout, null, "Endpoint content")));
+    expect(host.querySelector('[aria-label="Expand sidebar"]')).not.toBeNull();
+    saved = "0";
+    await act(async () => window.dispatchEvent(new Event("storage")));
+    expect(setItem).not.toHaveBeenCalledWith(key, expect.anything());
+    await act(async () => host.querySelector('[aria-label="Collapse sidebar"]').click());
+    expect(setItem).toHaveBeenCalledWith(key, "1");
+    expect(host.querySelector('[aria-label="Expand sidebar"]')).not.toBeNull();
+    setItem.mockImplementation(() => { throw new Error("Storage unavailable"); });
+    await act(async () => host.querySelector('[aria-label="Expand sidebar"]').click());
+    expect(host.querySelector('[aria-label="Collapse sidebar"]')).not.toBeNull();
+  });
+
   it("closes and restores trigger focus when the brand home link is selected", async () => {
     await act(async () =>
       root.render(React.createElement(DashboardLayout, null, "Endpoint content")),

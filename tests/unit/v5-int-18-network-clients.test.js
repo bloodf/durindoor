@@ -48,6 +48,26 @@ async function render(Component, props) {
 }
 
 describe("proxy pools", () => {
+  it("distinguishes test results from activation and keeps each pending switch locked", async () => {
+    let reply;
+    vi.stubGlobal("fetch", vi.fn(async (url, options = {}) => {
+      if (options.method === "PUT") return new Promise((resolve) => { reply = resolve; });
+      return json({ proxyPools: [pool] });
+    }));
+    await render(ProxyPoolsPage, {});
+    const row = host.querySelector("article");
+    expect(row.textContent).toContain("Test passed");
+    expect(row.textContent).not.toContain("activeactive");
+    const toggle = row.querySelector('[aria-label="Disable Office relay"]');
+    await act(async () => { toggle.click(); toggle.click(); });
+    expect(fetch.mock.calls.filter(([, opts]) => opts?.method === "PUT")).toHaveLength(1);
+    expect(toggle.disabled).toBe(true);
+    await act(async () => reply(json({})));
+    expect(toggle.disabled).toBe(false);
+    expect(row.textContent).toContain("Disabled");
+    expect(row.textContent).toContain("Test passed");
+  });
+
   it("blocks a duplicate create and keeps the list when create fails", async () => {
     const calls = [];
     vi.stubGlobal("fetch", vi.fn(async (url, options = {}) => {
@@ -70,7 +90,8 @@ describe("proxy pools", () => {
     expect(posts[0][0]).toBe("/api/proxy-pools");
     expect(JSON.parse(posts[0][2])).toMatchObject({ name: "Backup relay", proxyUrl: "http://backup.example:8080", isActive: true, strictProxy: false });
     expect(host.textContent).toContain("Office relay");
-    expect(useNotificationStore.getState().notifications.some((entry) => entry.type === "error" && entry.message === "Proxy endpoint rejected")).toBe(true);
+    expect(dialog.querySelector('[role="alert"]')?.textContent).toContain("Proxy endpoint rejected");
+    expect(useNotificationStore.getState().notifications.filter((entry) => entry.type === "error")).toHaveLength(0);
   });
 
   it("blocks a duplicate delete and keeps the pool when delete fails", async () => {
@@ -128,11 +149,11 @@ describe("network client request contracts", () => {
     }));
     await render(AutoConfigureClient, { status: statusPreview });
     const announced = host.querySelector('[role="status"]');
-    expect(announced.textContent).toContain("$ npm install firecrawl");
+    expect(announced.textContent).toContain("npm install firecrawl");
     expect(announced.compareDocumentPosition(button("Run auto-configure")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     await act(async () => { button("Run auto-configure").click(); button("Run auto-configure").click(); await flush(); });
     expect(calls.filter(([, method]) => method === "POST")).toEqual([["/api/settings/auto-configure", "POST", JSON.stringify({ dryRun: false })]]);
-    expect(host.textContent).toContain("$ npm install firecrawl");
+    expect(host.textContent).toContain("npm install firecrawl");
     expect(host.textContent).toContain("Configuration service unavailable");
   });
 });
@@ -173,7 +194,13 @@ it("applies the CLI config body and labels endpoint, model, and key controls", a
   await render(ToolDetailClient, { toolId: "claude", machineId: "machine" });
   await settle();
   expect(host.querySelector('[aria-label="Endpoint"]')).toBeTruthy();
+  const keyInput = host.querySelector('input[aria-label="API key"]');
+  expect(keyInput).toBeTruthy();
+  expect(host.querySelector('[aria-label="API key preset"]')).toBeNull();
+  await setValue(keyInput, "example-input");
   expect(host.querySelector('[aria-label="API key preset"]')).toBeTruthy();
+  await setValue(keyInput, "");
+  expect(host.querySelector('[aria-label="API key preset"]')).toBeNull();
   expect(host.querySelector('[aria-label="Context window"]')).toBeTruthy();
   expect([...host.querySelectorAll("input")].some((node) => (node.getAttribute("aria-label") || "").endsWith("model"))).toBe(true);
   const apply = button("Apply");

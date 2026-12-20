@@ -342,38 +342,41 @@ export default function OrcaRouterAuthModal({ isOpen, providerInfo, onSuccess, o
   // only representation of a saved key that may be rendered.
   const maskedKey = storedKey?.keyHint || "";
 
+  const closeButton = (
+    <Button type="button" size="sm" variant="ghost" onClick={handleClose}>
+      {busy ? "Cancel" : "Close"}
+    </Button>
+  );
+
   return (
     <Modal className="max-[480px]:max-h-[calc(100dvh-2rem)] max-[480px]:w-full max-[480px]:max-w-none border-dd-border bg-dd-surface shadow-dd-elevated [&>header]:bg-dd-surface-2" isOpen={isOpen} onClose={handleClose} title={`Connect ${providerInfo?.name || "OrcaRouter"}`}>
-      <div className="flex flex-col gap-4">
-        <p className="text-xs text-dd-muted">
-          Two ways to connect: sign in with your OrcaRouter account, or paste an existing API key. Both end up as a
-          normal OrcaRouter key billed to your own account.
-        </p>
-
-        {/* Toggle group for switching between OAuth and API key sign-in. */}
-        <div className="flex gap-2" role="group" aria-label="OrcaRouter authentication method">
+      <div className="flex flex-col gap-3">
+        <div className="flex flex-wrap gap-1 self-start rounded-dd border border-dd-border-subtle p-0.5" role="group" aria-label="OrcaRouter authentication method">
           <Button
             size="sm"
-            variant={tab === "oauth" ? "primary" : "secondary"}
+            variant={tab === "oauth" ? "secondary" : "ghost"}
             onClick={() => switchTab("oauth")}
             aria-pressed={tab === "oauth"}
-            data-testid="orca-tab-auth">
-
-            OrcaRouter - Auth
+            data-testid="orca-tab-auth"
+          >
+            Browser sign-in
           </Button>
           <Button
             size="sm"
-            variant={tab === "apikey" ? "primary" : "secondary"}
+            variant={tab === "apikey" ? "secondary" : "ghost"}
             onClick={() => switchTab("apikey")}
             aria-pressed={tab === "apikey"}
-            data-testid="orca-tab-api">
-
-            OrcaRouter - API
+            data-testid="orca-tab-api"
+          >
+            API key
           </Button>
         </div>
+        <p className="text-xs text-dd-muted">
+          Both methods use a key billed to your OrcaRouter account.
+        </p>
 
         {error && (
-          <p role="alert" className="text-xs text-dd-danger">
+          <p role="alert" className="break-words text-xs text-dd-danger">
             {error}
           </p>
         )}
@@ -384,7 +387,7 @@ export default function OrcaRouterAuthModal({ isOpen, providerInfo, onSuccess, o
 
         {tab === "apikey" ? (
           <form className="flex flex-col gap-3" onSubmit={submitApiKey}>
-            <Input
+            <Input size="sm"
               label="OrcaRouter API key"
               type="password"
               autoComplete="off"
@@ -412,15 +415,21 @@ export default function OrcaRouterAuthModal({ isOpen, providerInfo, onSuccess, o
               </a>
               .
             </p>
-            <Button type="submit" size="sm" disabled={busy} icon="key">
-              {busy ? "Saving…" : "Save API key"}
-            </Button>
+            <div className="flex flex-wrap justify-end gap-2">
+              {closeButton}
+              <Button type="submit" size="sm" disabled={busy} icon="key">
+                {busy ? "Saving…" : "Save API key"}
+              </Button>
+            </div>
           </form>
         ) : (
           <div className="flex flex-col gap-3">
-            <Button size="sm" icon="lock" onClick={startOAuth} disabled={busy}>
-              {busy ? "Waiting…" : authorizeUrl ? "Restart sign-in" : "Sign in with OrcaRouter"}
-            </Button>
+            <div className="flex flex-wrap justify-end gap-2">
+              {!authorizeUrl && closeButton}
+              <Button size="sm" variant={authorizeUrl ? "secondary" : "primary"} icon="lock" onClick={startOAuth} disabled={busy}>
+                {busy ? "Waiting…" : authorizeUrl ? "Restart sign-in" : "Sign in with OrcaRouter"}
+              </Button>
+            </div>
 
             {authorizeUrl && (
               <div className="flex flex-col gap-2">
@@ -435,7 +444,7 @@ export default function OrcaRouterAuthModal({ isOpen, providerInfo, onSuccess, o
                   {authorizeUrl}
                 </a>
                 <form className="flex flex-col gap-2" onSubmit={submitCode}>
-                  <Input
+                  <Input size="sm"
                     label="Authorization code"
                     autoComplete="off"
                     spellCheck={false}
@@ -445,20 +454,17 @@ export default function OrcaRouterAuthModal({ isOpen, providerInfo, onSuccess, o
                     disabled={busy}
                     data-testid="orca-code-input" />
 
-                  <Button type="submit" size="sm" disabled={busy} data-testid="orca-connect-submit">
-                    Connect
-                  </Button>
+                  <div className="flex flex-wrap justify-end gap-2">
+                    {closeButton}
+                    <Button type="submit" size="sm" disabled={busy} data-testid="orca-connect-submit">
+                      Connect
+                    </Button>
+                  </div>
                 </form>
               </div>
             )}
           </div>
         )}
-
-        <div className="flex justify-end">
-          <Button size="sm" variant="secondary" onClick={handleClose}>
-            {busy ? "Cancel" : "Close"}
-          </Button>
-        </div>
       </div>
     </Modal>
   );

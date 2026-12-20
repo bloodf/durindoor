@@ -4,6 +4,7 @@ import {
   cloneElement,
   isValidElement,
   useEffect,
+  useLayoutEffect,
   useId,
   useRef,
   useState,
@@ -13,6 +14,45 @@ import { isBrowser, isFunction, isUndefined } from "../../utils/typeChecks.js";
 const GAP = 8;
 const HIDE_DELAY = 120;
 const TOUCH_DELAY = 2500;
+
+function hasPresence(state) {
+  return state.hovered || state.focused || state.popup || state.touch || false;
+}
+
+function dismiss(state) {
+  // Hiding a popover does not guarantee a final pointerleave.
+  const next = { ...state, popup: false, open: false };
+  return { ...next, dismissed: hasPresence(next) };
+}
+
+// Try the requested side, its opposite, then the other axis. In a cramped
+// viewport keep as much of the original trigger uncovered as possible.
+function tooltipPosition(trigger, popup, width, height, side) {
+  const clampX = (x) => Math.max(GAP, Math.min(x, width - popup.width - GAP));
+  const clampY = (y) => Math.max(GAP, Math.min(y, height - popup.height - GAP));
+  const centerX = clampX((trigger.left + trigger.right - popup.width) / 2);
+  const centerY = clampY((trigger.top + trigger.bottom - popup.height) / 2);
+  const vertical = [[centerX, trigger.top - popup.height - GAP], [centerX, trigger.bottom + GAP]];
+  const horizontal = [[trigger.left - popup.width - GAP, centerY], [trigger.right + GAP, centerY]];
+  const [primary, other] = side === "left" || side === "right"
+    ? [horizontal, vertical] : [vertical, horizontal];
+  if (side === "bottom" || side === "right") primary.reverse();
+
+  let best;
+  let leastOverlap = Infinity;
+  for (const [x, y] of [...primary, ...other]) {
+    const left = clampX(x);
+    const top = clampY(y);
+    if (left === x && top === y) return { left, top };
+    const overlap = Math.max(0, Math.min(trigger.right, left + popup.width) - Math.max(trigger.left, left))
+      * Math.max(0, Math.min(trigger.bottom, top + popup.height) - Math.max(trigger.top, top));
+    if (overlap < leastOverlap) {
+      leastOverlap = overlap;
+      best = { left, top };
+    }
+  }
+  return best;
+}
 
 /**
  * Durin DS — Tooltip.
@@ -36,23 +76,36 @@ const TOUCH_DELAY = 2500;
  * @param {React.ReactElement} props.children Existing focusable trigger; its props/handlers are preserved.
  */
 export default function Tooltip({ content, side = "top", children }) {
+  const child = isValidElement(children) ? Children.only(children) : null;
+  if (!content || !child) return children;
+  if (!allowsIconTooltip(children)) return cloneElement(child, { title: undefined });
+  return <IconTooltip child={child} content={content} side={side} />;
+}
+
+function IconTooltip({ child, content, side }) {
   const id = useId();
   const triggerRef = useRef(null);
   const popupRef = useRef(null);
   const hideTimer = useRef(null);
   const touchTimer = useRef(null);
   const expectedPopoverState = useRef(null);
-  const [triggerHovered, setTriggerHovered] = useState(false);
-  const [triggerFocused, setTriggerFocused] = useState(false);
-  const [popupHovered, setPopupHovered] = useState(false);
-  const [touchActive, setTouchActive] = useState(false);
-  const [open, setOpen] = useState(false);
-  const [dismissed, setDismissed] = useState(false);
-  const [position, setPosition] = useState({ left: -9999, top: -9999 });
-
+  const [state, setState] = useState({ open: false, dismissed: false });
+  const { open } = state;
+  const present = hasPresence(state);
   const hasDom = isBrowser();
-  const child = isValidElement(children) ? Children.only(children) : null;
-  const present = triggerHovered || triggerFocused || popupHovered || touchActive;
+
+  // Only a real change in presence starts the short gap between the trigger
+  // and bubble. Idle controls need no timers or follow-up render at mount.
+  function updatePresence(change) {
+    setState((previous) => {
+      const next = { ...previous, ...change };
+      const active = hasPresence(next);
+      next.dismissed = active && previous.dismissed && !change.touch;
+      next.open = !next.dismissed && (active || previous.open);
+      return next;
+    });
+  }
+
   const supportsPopover =
     hasDom && !isUndefined(globalThis.HTMLElement) &&
     isFunction(globalThis.HTMLElement.prototype.showPopover) &&
@@ -67,22 +120,16 @@ export default function Tooltip({ content, side = "top", children }) {
   );
 
   useEffect(() => {
-    if (!present) setDismissed(false);
-  }, [present]);
-
-  useEffect(() => {
-    clearTimeout(hideTimer.current);
-    if (present && !dismissed) {
-      setOpen(true);
-      return undefined;
-    }
-    hideTimer.current = setTimeout(() => setOpen(false), HIDE_DELAY);
+    if (!open || present) return undefined;
+    hideTimer.current = setTimeout(() => {
+      setState((current) => hasPresence(current) ? current : { ...current, open: false });
+    }, HIDE_DELAY);
     return () => clearTimeout(hideTimer.current);
-  }, [dismissed, present]);
+  }, [open, present]);
 
   // Reflect `open` onto the native popover; native dismissals keep tooltip
   // dismissed until every input-presence source ends.
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!hasDom || !supportsPopover || !popupRef.current) return undefined;
     const el = popupRef.current;
     const onToggle = (event) => {
@@ -90,8 +137,7 @@ export default function Tooltip({ content, side = "top", children }) {
       const expected = expectedPopoverState.current;
       expectedPopoverState.current = null;
       if (expected === nowOpen) return;
-      setOpen(nowOpen);
-      if (!nowOpen && present) setDismissed(true);
+      setState((current) => nowOpen ? { ...current, open: true, dismissed: false } : dismiss(current));
     };
     el.addEventListener("toggle", onToggle);
 
@@ -107,79 +153,68 @@ export default function Tooltip({ content, side = "top", children }) {
     }
 
     return () => el.removeEventListener("toggle", onToggle);
-  }, [hasDom, open, present, supportsPopover]);
+  }, [hasDom, open, supportsPopover]);
 
   useEffect(() => {
     if (!open || !hasDom) return undefined;
     const dismissOnEscape = (event) => {
       if (event.key === "Escape") {
         clearTimeout(hideTimer.current);
-        setOpen(false);
-        setDismissed(true);
+        setState(dismiss);
       }
     };
     globalThis.document.addEventListener("keydown", dismissOnEscape);
     return () => globalThis.document.removeEventListener("keydown", dismissOnEscape);
   }, [hasDom, open]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!open || !hasDom) return undefined;
 
+    const anchor = triggerRef.current;
+    const popup = popupRef.current;
+    if (!anchor || !popup) return undefined;
     const place = () => {
-      if (!triggerRef.current || !popupRef.current) return;
-      const trigger = triggerRef.current.getBoundingClientRect();
-      const popup = popupRef.current.getBoundingClientRect();
-      const viewportWidth = window.innerWidth;
-      const viewportHeight = window.innerHeight;
-      const preferred = ["top", "bottom", "left", "right"].includes(side) ? side : "top";
-      let resolvedSide = preferred;
-      if (preferred === "top" && trigger.top < popup.height + GAP) resolvedSide = "bottom";
-      if (preferred === "bottom" && viewportHeight - trigger.bottom < popup.height + GAP) resolvedSide = "top";
-      if (preferred === "left" && trigger.left < popup.width + GAP) resolvedSide = "right";
-      if (preferred === "right" && viewportWidth - trigger.right < popup.width + GAP) resolvedSide = "left";
-
-      let left = trigger.left + trigger.width / 2 - popup.width / 2;
-      let top = resolvedSide === "top" ? trigger.top - popup.height - GAP : trigger.bottom + GAP;
-      if (resolvedSide === "left" || resolvedSide === "right") {
-        left = resolvedSide === "left" ? trigger.left - popup.width - GAP : trigger.right + GAP;
-        top = trigger.top + trigger.height / 2 - popup.height / 2;
-      }
-      setPosition({
-        left: Math.max(GAP, Math.min(left, viewportWidth - popup.width - GAP)),
-        top: Math.max(GAP, Math.min(top, viewportHeight - popup.height - GAP)),
-      });
+      const { left, top } = tooltipPosition(
+        anchor.getBoundingClientRect(), popup.getBoundingClientRect(),
+        window.innerWidth, window.innerHeight, side,
+      );
+      popup.style.left = `${left}px`;
+      popup.style.top = `${top}px`;
     };
 
     place();
+    // Labels may wrap after a translation or font loads, with no window resize.
+    const observer = isFunction(globalThis.ResizeObserver) ? new ResizeObserver(place) : null;
+    observer?.observe(anchor);
+    observer?.observe(popup);
     window.addEventListener("resize", place);
     globalThis.document.addEventListener("scroll", place, true);
     return () => {
+      observer?.disconnect();
       window.removeEventListener("resize", place);
       globalThis.document.removeEventListener("scroll", place, true);
     };
-  }, [hasDom, open, side]);
+  }, [hasDom, open, side, content]);
 
-  if (!content || !child) return children;
-  if (!allowsIconTooltip(children)) return cloneElement(child, { title: undefined });
   const iconSelector = ".material-symbols-outlined, .v5-motion-icon, svg, img";
 
   const describedBy = [child.props["aria-describedby"], id].filter(Boolean).join(" ");
   const trigger = cloneElement(child, {
     "aria-describedby": describedBy,
     onMouseOver: (event) => {
-      setTriggerHovered(!!event.target.closest?.(iconSelector));
+      updatePresence({ hovered: !!event.target.closest?.(iconSelector) });
       child.props.onMouseOver?.(event);
     },
     onMouseLeave: (event) => {
-      setTriggerHovered(false);
+      updatePresence({ hovered: false });
       child.props.onMouseLeave?.(event);
     },
     onFocus: (event) => {
-      if (event.currentTarget.matches(iconSelector) || event.currentTarget.querySelector(iconSelector)) setTriggerFocused(true);
+      if (event.currentTarget.matches(iconSelector) || event.currentTarget.querySelector(iconSelector)) updatePresence({ focused: true });
       child.props.onFocus?.(event);
     },
     onBlur: (event) => {
-      setTriggerFocused(false);
+      updatePresence({ focused: false });
       child.props.onBlur?.(event);
     },
   });
@@ -191,10 +226,9 @@ export default function Tooltip({ content, side = "top", children }) {
         className="inline-flex"
         onPointerDown={(event) => {
           if (event.pointerType !== "touch" || !event.target.closest?.(iconSelector)) return;
-          setDismissed(false);
-          setTouchActive(true);
+          updatePresence({ touch: true });
           clearTimeout(touchTimer.current);
-          touchTimer.current = setTimeout(() => setTouchActive(false), TOUCH_DELAY);
+          touchTimer.current = setTimeout(() => updatePresence({ touch: false }), TOUCH_DELAY);
         }}
       >
         {trigger}
@@ -204,12 +238,12 @@ export default function Tooltip({ content, side = "top", children }) {
         id={id}
         role="tooltip"
         {...(supportsPopover ? { popover: "manual" } : {})}
-        onMouseEnter={() => setPopupHovered(true)}
-        onMouseLeave={() => setPopupHovered(false)}
-        className={`fixed z-[60] max-w-xs rounded-dd border border-dd-border bg-dd-surface-3 px-2 py-1 text-xs text-dd-text shadow-dd-elevated transition-opacity duration-150 motion-reduce:transition-none ${
+        onMouseEnter={() => updatePresence({ popup: true })}
+        onMouseLeave={() => updatePresence({ popup: false })}
+        className={`fixed z-[60] w-max max-w-[min(20rem,calc(100vw-16px))] max-h-[calc(100dvh-16px)] overflow-auto [overflow-wrap:anywhere] rounded-dd border border-dd-border bg-dd-surface-3 px-2 py-1 text-xs text-dd-text shadow-dd-elevated transition-opacity duration-150 motion-reduce:transition-none ${
           open ? "opacity-100" : "pointer-events-none invisible opacity-0"
         }`}
-        style={{ left: position.left, top: position.top, margin: 0 }}
+        style={{ inset: "auto", margin: 0 }}
       >
         {content}
       </span>

@@ -204,6 +204,21 @@ it("keeps the active model when a different model is removed", async () => {
   expect(activeShown()).toBe(true);
 });
 
+it("merges successful removals that finish in reverse order", async () => {
+  const first = deferred();
+  const second = deferred();
+  handlers.DELETE = first.handler;
+  await click("Remove model a/one");
+  handlers.DELETE = second.handler;
+  await click("Remove model b/two words");
+  await second.release(Response.json({}));
+  expect(chips()).toEqual(["a/one"]);
+  expect(activeShown()).toBe(true);
+  await first.release(Response.json({}));
+  expect(chips()).toEqual([]);
+  expect(activeShown()).toBe(false);
+});
+
 it("sends overlapping removals immediately, with no queue or cancellation", async () => {
   const write = deferred();
   handlers.DELETE = write.handler;

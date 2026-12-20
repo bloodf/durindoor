@@ -4,10 +4,10 @@ import React, { act } from "react";
 import { createRoot } from "react-dom/client";
 import DroidToolCard from "@/app/(dashboard)/dashboard/cli-tools/components/DroidToolCard.js";
 
-vi.mock("@/shared/components", () => ({ ModelSelectModal: () => null, ManualConfigModal: () => null }));
+vi.mock("@/shared/components", () => ({ ModelSelectModal: () => null, ManualConfigModal: ({ isOpen, configs }) =>
+  isOpen ? React.createElement("pre", null, configs.map(({ content }) => content).join("\n")) : null }));
 vi.mock("@/shared/components/DocsLink", () => ({ default: () => null }));
 vi.mock("@/app/(dashboard)/dashboard/cli-tools/components/BaseUrlSelect", () => ({ default: () => null }));
-vi.mock("@/app/(dashboard)/dashboard/cli-tools/components/ApiKeySelect", () => ({ default: () => null }));
 vi.mock("next/image", () => ({ default: () => null }));
 
 const URL_SETTINGS = "/api/cli-tools/droid-settings";
@@ -72,6 +72,31 @@ afterEach(async () => {
 const respond = (response) => () => Promise.resolve(response);
 const offline = () => Promise.reject(new TypeError("offline"));
 const aborted = () => Promise.reject(new DOMException("request aborted", "AbortError"));
+
+it("loads aliases once per expansion even when status is missing", async () => {
+  queue.push(respond(reply(200, INSTALLED)));
+  await render();
+  expect(fetch.mock.calls.filter(([url]) => url === "/api/models/alias")).toHaveLength(1);
+  await render({ isExpanded: false });
+  await render();
+  expect(fetch.mock.calls.filter(([url]) => url === "/api/models/alias")).toHaveLength(2);
+});
+
+it("keeps the selected key out of manual examples", async () => {
+  await render({ initialStatus: INSTALLED, baseUrl: "https://example.test/v1/?signature=private" });
+  const key = host.querySelector('input[aria-label="API key"]');
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(key, "fixture-key");
+    key.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  expect(key.value).toBe("fixture-key");
+  await click("Manual Config");
+  const example = host.querySelector("pre").textContent;
+  expect(example).toContain("<API_KEY_FROM_DASHBOARD>");
+  expect(example).not.toContain("fixture-key");
+  expect(example).toContain("<ENDPOINT_URL>");
+  expect(example).not.toContain("signature");
+});
 
 describe("Droid card status read", () => {
   it("sends a bare read and clears the loading state once the status arrives", async () => {
@@ -168,4 +193,13 @@ describe.each([
     expect(host.textContent).toContain(success);
     expect(settingsCalls()).toHaveLength(3);
   });
+});
+
+it("normalizes the version suffix and preserves an emptied model list across snapshots", async () => {
+  await render({ initialStatus: INSTALLED, baseUrl: "https://example.test/v1/" });
+  await click("Manual Config");
+  expect(JSON.parse(host.querySelector("pre").textContent).customModels[0].baseUrl).toBe("https://example.test/v1");
+  await act(async () => host.querySelector('[aria-label="Remove model p/model"]').click());
+  await render({ initialStatus: { ...INSTALLED } });
+  expect(button("Apply").disabled).toBe(true);
 });

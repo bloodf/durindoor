@@ -1,12 +1,13 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { DndContext, closestCenter, KeyboardSensor, PointerSensor, useSensor, useSensors } from "@dnd-kit/core";
 import { arrayMove, SortableContext, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import { restrictToVerticalAxis, restrictToParentElement } from "@dnd-kit/modifiers";
 import { ModelSelectModal } from "@/shared/components";
-import ComboPromptFields, { customPromptSaveFields } from "@/shared/components/ComboPromptFields";
+import { customPromptSaveFields } from "@/shared/components/ComboPromptFields";
+import ComboOptions, { invalidComboLimits } from "@/shared/components/ComboOptions";
 import Button from "@/shared/ui/components/Button.jsx";
 import Modal from "@/shared/ui/components/Modal.jsx";
 import Input from "@/shared/ui/components/Input.jsx";
@@ -42,15 +43,15 @@ function ModelItem({ id, index, model, weight = 1, requirePositiveWeight = false
   };
 
   const handleKeyDown = (e) => {
-    if (e.key === "Enter") commit();
-    if (e.key === "Escape") { setDraft(model); setEditing(false); }
+    if (e.key === "Enter") { e.preventDefault(); commit(); }
+    if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); setDraft(model); setEditing(false); }
   };
 
   return (
     <div
       ref={setNodeRef}
       style={style}
-      className={`group flex min-w-0 flex-wrap items-center gap-1.5 rounded-dd bg-dd-surface-2 py-1 transition-colors sm:flex-nowrap ${isDragging ? "shadow-dd-elevated ring-1 ring-dd-accent/30" : ""}`}
+      className={`group grid min-w-0 grid-cols-[auto_auto_minmax(0,1fr)_auto] items-center gap-1 rounded-dd bg-dd-surface-2 py-1 transition-colors sm:grid-cols-[auto_auto_minmax(0,1fr)_auto_auto_auto] ${isDragging ? "shadow-dd-elevated ring-1 ring-dd-accent/30" : ""}`}
     >
       {/* Drag handle */}
       <button
@@ -58,7 +59,7 @@ function ModelItem({ id, index, model, weight = 1, requirePositiveWeight = false
         {...listeners}
         type="button"
         aria-label={`Drag to reorder ${model || `model ${index + 1}`}`}
-        className="flex min-h-11 min-w-11 shrink-0 cursor-grab touch-none items-center justify-center rounded-dd text-dd-muted outline-none transition-colors hover:text-dd-accent focus-visible:shadow-dd-focus active:cursor-grabbing"
+        className="flex size-dd-control-sm cursor-grab touch-none items-center justify-center rounded-dd text-dd-muted outline-none transition-colors hover:text-dd-accent focus-visible:shadow-dd-focus active:cursor-grabbing"
       >
         <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor">
           <circle cx="9" cy="4" r="2"/><circle cx="15" cy="4" r="2"/>
@@ -78,22 +79,22 @@ function ModelItem({ id, index, model, weight = 1, requirePositiveWeight = false
           onChange={(e) => setDraft(e.target.value)}
           onBlur={commit}
           onKeyDown={handleKeyDown}
-          className="min-w-0 flex-1 rounded-dd border border-dd-accent/40 bg-dd-surface px-1.5 py-0.5 font-mono text-xs text-dd-text outline-none focus:shadow-dd-focus"
+          className="min-h-11 dd-control-sm min-w-0 rounded-dd border border-dd-accent/40 bg-dd-surface px-1.5 py-0.5 font-mono text-xs text-dd-text outline-none focus:shadow-dd-focus"
         />
       ) : (
-        <div
-          role="button"
-          tabIndex={0}
-          className="flex min-h-11 min-w-0 flex-1 cursor-text items-center truncate rounded-dd px-1.5 py-0.5 font-mono text-xs text-dd-text outline-none transition-colors hover:bg-dd-surface-3 focus-visible:shadow-dd-focus"
+        <button
+          type="button"
+          className="min-h-11 dd-control-sm min-w-0 cursor-text rounded-dd px-1.5 py-0.5 text-start font-mono text-xs text-dd-text outline-none transition-colors [overflow-wrap:anywhere] hover:bg-dd-surface-3 focus-visible:shadow-dd-focus"
           onClick={startEditing}
-          onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); startEditing(); } }}
           title="Click to edit"
         >
           {model}
-        </div>
+        </button>
       )}
 
-      <div className="w-16 shrink-0">
+      <div className="col-span-2 col-start-1 row-start-2 flex items-center gap-1.5 ps-1 sm:col-auto sm:row-auto sm:ps-0">
+        <span className="text-xs text-dd-muted sm:hidden">Weight</span>
+        <div className="w-16 shrink-0">
         <Field error={weight === "" || !Number.isFinite(Number(weight)) || Number(weight) < 0 || (requirePositiveWeight && Number(weight) === 0) ? "Use a positive weight" : undefined}>
           <Input
             aria-label="Weight"
@@ -107,10 +108,11 @@ function ModelItem({ id, index, model, weight = 1, requirePositiveWeight = false
             title="Selection weight; zero is fallback-only for round robin"
           />
         </Field>
+        </div>
       </div>
 
       {/* Priority arrows */}
-      <div className="flex shrink-0 items-center gap-0.5">
+      <div className="col-span-2 col-start-3 row-start-2 flex items-center justify-end gap-0.5 sm:col-auto sm:row-auto">
         <IconButton
           icon="arrow_upward"
           label="Move up"
@@ -153,6 +155,7 @@ export default function ComboFormModal({ isOpen, combo, onClose, onSave, activeP
   const [showModelSelect, setShowModelSelect] = useState(false);
   const [saveError, setSaveError] = useState("");
   const [saving, setSaving] = useState(false);
+  const submitting = useRef(false);
   const [nameError, setNameError] = useState("");
   const [modelAliases, setModelAliases] = useState({});
   // OmniRoute #11812 (port(omniroute)): one-shot member reorder, not a
@@ -169,8 +172,14 @@ export default function ComboFormModal({ isOpen, combo, onClose, onSave, activeP
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates })
   );
 
-  // Use stable index-based IDs so duplicates and similar names are handled correctly
-  const modelItems = models.map((model, i) => ({ uid: `item-${i}`, model }));
+  // Keep drafts attached to their models when order changes. Older records
+  // may have duplicates, so include their occurrence in the sortable id.
+  const occurrences = new Map();
+  const modelItems = models.map((model) => {
+    const occurrence = occurrences.get(model) || 0;
+    occurrences.set(model, occurrence + 1);
+    return { uid: `${occurrence}:${model}`, model };
+  });
 
   const handleDragEnd = (event) => {
     const { active, over } = event;
@@ -178,6 +187,7 @@ export default function ComboFormModal({ isOpen, combo, onClose, onSave, activeP
       const oldIndex = modelItems.findIndex((m) => m.uid === active.id);
       const newIndex = modelItems.findIndex((m) => m.uid === over.id);
       if (oldIndex !== -1 && newIndex !== -1) {
+        setSortMethod("manual");
         setModels((prev) => arrayMove(prev, oldIndex, newIndex));
       }
     }
@@ -219,21 +229,23 @@ export default function ComboFormModal({ isOpen, combo, onClose, onSave, activeP
   };
 
   const handleAddModel = (model) => {
-    if (!models.includes(model.value)) {
-      setModels((current) => sortComboModels([...current, model.value], sortMethod));
-    }
+    setModelError("");
+    setModels((current) => current.includes(model.value) ? current : sortComboModels([...current, model.value], sortMethod));
   };
 
   const handleDeselectModel = (model) => {
-    setModels(models.filter((m) => m !== model.value));
+    setModels((current) => current.filter((m) => m !== model.value));
+    setModelError("");
   };
 
   const handleRemoveModel = (index) => {
-    setModels(models.filter((_, i) => i !== index));
+    setModels((current) => current.filter((_, i) => i !== index));
+    setModelError("");
   };
 
   const handleMoveUp = (index) => {
     if (index === 0) return;
+    setSortMethod("manual");
     const newModels = [...models];
     [newModels[index - 1], newModels[index]] = [newModels[index], newModels[index - 1]];
     setModels(newModels);
@@ -241,6 +253,7 @@ export default function ComboFormModal({ isOpen, combo, onClose, onSave, activeP
 
   const handleMoveDown = (index) => {
     if (index === models.length - 1) return;
+    setSortMethod("manual");
     const newModels = [...models];
     [newModels[index], newModels[index + 1]] = [newModels[index + 1], newModels[index]];
     setModels(newModels);
@@ -255,6 +268,7 @@ export default function ComboFormModal({ isOpen, combo, onClose, onSave, activeP
       return;
     }
     const oldModel = models[index];
+    setSortMethod("manual");
     setModelError("");
     setModels((current) => current.map((model, modelIndex) => modelIndex === index ? newModel : model));
     setWeights((current) => {
@@ -264,9 +278,10 @@ export default function ComboFormModal({ isOpen, combo, onClose, onSave, activeP
     });
   };
   const handleSave = async () => {
-    if (saving || !validateName(name)) return;
+    if (submitting.current || !validateName(name) || invalidComboLimits(capabilities)) return;
     const members = models.map((id) => ({ id, weight: Number(weights[id] ?? 1) }));
     if (invalidWeights) return;
+    submitting.current = true;
     setSaveError("");
     setSaving(true);
     try {
@@ -278,6 +293,7 @@ export default function ComboFormModal({ isOpen, combo, onClose, onSave, activeP
     } catch {
       setSaveError("Failed to save combo. Try again.");
     } finally {
+      submitting.current = false;
       setSaving(false);
     }
   };
@@ -289,8 +305,7 @@ export default function ComboFormModal({ isOpen, combo, onClose, onSave, activeP
 
   // Layout contract (mirrors KeysPageClient and shared/components/ComboFormModal):
   // Cancel/Save live in the Modal `footer` slot so the primitive owns padding,
-  // the divider and 44px targets; the body must not render its own button row.
-  // The capability ceiling is a bordered `rounded-dd-lg p-4` fieldset.
+  // the divider and hit targets. Keep validation and saving feedback visible.
   // Covered by tests/unit/combos-modal-spacing.test.js.
   return (
     <>
@@ -302,7 +317,9 @@ export default function ComboFormModal({ isOpen, combo, onClose, onSave, activeP
         pending={saving}
         footer={
           <>
-            {models.length > 0 && !models.some((id) => Number(weights[id] ?? 1) > 0) && <p role="alert">At least one member must have a positive weight.</p>}
+            {models.length > 0 && !models.some((id) => Number(weights[id] ?? 1) > 0) && <p role="alert" className="me-auto text-xs text-dd-danger">At least one member must have a positive weight.</p>}
+            {saveError && <p role="alert" className="me-auto text-xs text-dd-danger">{saveError}</p>}
+            {invalidComboLimits(capabilities) && <p role="alert" className="me-auto text-xs text-dd-danger">Check capability limits.</p>}
             <Button onClick={onClose} variant="ghost" disabled={saving}>
               Cancel
             </Button>
@@ -310,35 +327,29 @@ export default function ComboFormModal({ isOpen, combo, onClose, onSave, activeP
               variant="primary"
               onClick={handleSave}
               loading={saving}
-              disabled={!name.trim() || !!nameError || invalidWeights}
+              disabled={!name.trim() || !!nameError || invalidWeights || invalidComboLimits(capabilities)}
             >
               {isEdit ? "Save" : "Create"}
             </Button>
           </>
         }
       >
-        <div className="flex flex-col gap-4">
+        <fieldset disabled={saving} className="flex min-w-0 flex-col gap-3">
           <Input
             label="Combo Name"
+            autoFocus
             value={name}
             onChange={handleNameChange}
             placeholder="my-combo"
             error={nameError}
-            hint="Only letters, numbers, -, _ and . allowed"
+            title="Only letters, numbers, -, _ and . allowed"
           />
-          <ComboPromptFields value={customPrompt} onChange={setCustomPrompt} disabled={saving} />
-          <label className="flex items-center gap-2 text-sm text-dd-text">
-            <input type="checkbox" checked={!noLog} onChange={(event) => setNoLog(!event.target.checked)} />
-            Logging
-          </label>
-          <p className="text-xs text-dd-subtle">When off, request and response content is not saved in request details. Usage metadata is retained.</p>
-          {saveError ? <p role="alert" className="text-xs text-dd-danger">{saveError}</p> : null}
 
           <section aria-labelledby="combo-models-heading">
-            <div className="mb-2 flex items-center justify-between gap-2">
-              <h2 id="combo-models-heading" className="text-sm font-medium text-dd-text">Models</h2>
-              <div className="flex items-center gap-2">
-                <Select
+            <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
+              <h2 id="combo-models-heading" className="text-[13px] font-medium text-dd-text">Models <span className="text-xs text-dd-muted dd-tnum">({models.length})</span></h2>
+              <div className="flex min-w-0 flex-wrap items-center gap-2">
+                {models.length > 1 && <Select
                   aria-label="Sort models"
                   value={sortMethod}
                   onChange={handleSortMethodChange}
@@ -349,21 +360,20 @@ export default function ComboFormModal({ isOpen, combo, onClose, onSave, activeP
                   }
                   size="sm"
                   fullWidth={false}
-                  disabled={models.length < 2}
-                />
-                <span className="text-xs text-dd-muted dd-tnum">{models.length}</span>
+                />}
+                <Button variant="secondary" size="sm" icon="add" onClick={() => setShowModelSelect(true)}>Add Model</Button>
               </div>
             </div>
 
             {models.length === 0 ? (
-              <div className="px-4 py-5 text-center">
-                <span aria-hidden="true" className="material-symbols-outlined mb-1 text-xl text-dd-muted">layers</span>
-                <p className="text-xs text-dd-muted">No models added yet</p>
-              </div>
+              <p className="text-xs text-dd-muted">No models added yet</p>
             ) : (
               <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd} modifiers={[restrictToVerticalAxis, restrictToParentElement]}>
                 <SortableContext items={modelItems.map((m) => m.uid)} strategy={verticalListSortingStrategy}>
-                  <div tabIndex={0} aria-label="Combo models" className="flex max-h-[55vh] min-w-0 flex-col gap-1 overflow-y-auto sm:max-h-[350px]" role="region">
+                  <div tabIndex={0} aria-label="Combo models" className="flex max-h-[38vh] min-w-0 flex-col gap-1 overflow-y-auto" role="region">
+                    <div className="hidden items-center justify-between px-1 text-[11px] text-dd-muted sm:flex">
+                      <span>Order and model</span><span className="pe-[116px]">Weight</span>
+                    </div>
                     {modelItems.map(({ uid, model }, index) => (
                       <ModelItem
                         key={uid}
@@ -387,34 +397,15 @@ export default function ComboFormModal({ isOpen, combo, onClose, onSave, activeP
             )}
             {modelError && <p role="alert" className="mt-1 text-xs text-dd-danger">{modelError}</p>}
 
-            <Button variant="secondary" size="sm" icon="add" onClick={() => setShowModelSelect(true)} className="mt-2 w-full border-dashed">
-              Add Model
-            </Button>
           </section>
-          <fieldset className="rounded-dd-lg border border-dd-border p-4">
-            <legend className="px-1 text-sm font-semibold text-dd-text">Capability ceiling</legend>
-            <p className="mb-3 text-xs text-dd-muted">Optional. Only disables derived features or lowers derived limits; blank fields preserve member-derived capabilities.</p>
-            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-              {["vision", "pdf", "audioInput", "videoInput", "imageOutput", "audioOutput", "videoOutput", "search", "tools", "reasoning"].map((key) => (
-                <Checkbox
-                  key={key}
-                  checked={capabilities[key] === false}
-                  onChange={(checked) => setCapabilities((current) => {
-                    const next = { ...current };
-                    if (checked) next[key] = false; else delete next[key];
-                    return next;
-                  })}
-                  label={`Disable ${key}`}
-                  aria-label={`Disable ${key}`}
-                />
-              ))}
-            </div>
-            <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <Input label="Context window" type="number" min="1" value={capabilities.contextWindow ?? ""} onChange={(event) => setCapabilities((current) => ({ ...current, contextWindow: event.target.value === "" ? undefined : Number(event.target.value) }))} />
-              <Input label="Max output" type="number" min="1" value={capabilities.maxOutput ?? ""} onChange={(event) => setCapabilities((current) => ({ ...current, maxOutput: event.target.value === "" ? undefined : Number(event.target.value) }))} />
-            </div>
-          </fieldset>
-        </div>
+          <div className="flex flex-wrap items-center gap-x-3">
+            <Checkbox checked={!noLog} onChange={(checked) => setNoLog(!checked)} label="Logging" />
+            <p className="min-w-0 flex-1 basis-56 text-xs text-dd-muted">
+              {noLog ? "Only usage metadata is kept." : "Save request and response content in request details."}
+            </p>
+          </div>
+          <ComboOptions prompt={customPrompt} setPrompt={setCustomPrompt} capabilities={capabilities} setCapabilities={setCapabilities} disabled={saving} />
+        </fieldset>
       </Modal>
 
       {/* Model Select Modal */}

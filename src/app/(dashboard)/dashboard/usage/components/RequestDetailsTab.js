@@ -6,8 +6,8 @@ import { useKeyedMessage } from "@/i18n/useKeyedMessage";
 import { get } from "@/shared/utils/api.js";
 
 import { getCacheCreationTokens, getOutputTokens } from "./tokenDisplay.js";
-import { useState, useEffect, useCallback, useRef } from "react";
-import { Card, CardHeader, CardContent } from "@/shared/ui/components/Card.jsx";
+import { useId, useState, useEffect, useRef } from "react";
+import { Card } from "@/shared/ui/components/Card.jsx";
 import Button from "@/shared/ui/components/Button.jsx";
 import Drawer from "@/shared/ui/components/Drawer.jsx";
 import Pagination from "@/shared/ui/components/Pagination.jsx";
@@ -15,9 +15,9 @@ import Select from "@/shared/ui/components/Select.jsx";
 import Input from "@/shared/ui/components/Input.jsx";
 import DataTable from "@/shared/ui/components/DataTable.jsx";
 import { Badge } from "@/shared/ui/components/Badge.jsx";
-import { cn } from "@/shared/utils/cn";
+import Disclosure from "@/shared/ui/components/Disclosure.jsx";
 import { AI_PROVIDERS, getProviderByAlias } from "@/shared/constants/providers";
-import { isObject, isString } from "../../../../../shared/utils/typeChecks.js";
+import { isObject, isRecord, isString } from "../../../../../shared/utils/typeChecks.js";
 
 const REQUEST_DETAIL_ROWS_PER_PAGE_OPTIONS = [10, 20, 50, 100, "all"];
 const REQUEST_DETAIL_MAX_PAGE_SIZE = 100;
@@ -49,17 +49,49 @@ const PAYLOAD_STAGES = [
   { field: "response", label: "Client response" },
 ];
 
+// The tree and clipboard expose the entire row. Reject unexpected payload fields before storing it.
+const METADATA_KEYS = new Set(["redacted", "version", "present", "type", "bytes"]);
+const PAYLOAD_TYPES = new Set(["none", "string", "object", "array", "bytes", "buffer", "stream", "boolean", "number"]);
+
+function validDetail(row) {
+  if (!isRecord(row) || !(isString(row.id) || Number.isSafeInteger(row.id))) return false;
+  if ([row.model, row.provider, row.status, row.timestamp, row.latency?.total, row.pxpipe?.reason,
+    row.pxpipe?.savedPct, row.pxpipe?.imageCount, row.pxpipe?.durationMs].some((value) => value != null && isObject(value))) return false;
+  return PAYLOAD_STAGES.every(({ field }) => {
+    const value = row[field];
+    return value == null || (value.redacted === true && value.version === 1 &&
+      (value.present === true || value.present === false) && PAYLOAD_TYPES.has(value.type) &&
+      (value.bytes === undefined || (Number.isSafeInteger(value.bytes) && value.bytes >= 0)) &&
+      Object.keys(value).every((key) => METADATA_KEYS.has(key)));
+  });
+}
+
+function validatePage(data, page, pageSize) {
+  const meta = data?.pagination;
+  if (!Array.isArray(data?.details) || !data.details.every(validDetail) ||
+      (meta !== undefined && !isRecord(meta)) ||
+      (meta?.page !== undefined && meta.page !== page) ||
+      (page > 1 && meta?.totalPages === undefined) ||
+      (data.details.length > 0 && (meta?.totalPages === 0 || meta?.totalItems === 0)) ||
+      (meta?.pageSize !== undefined && meta.pageSize !== pageSize) ||
+      [meta?.totalItems, meta?.totalPages].some((n) => n !== undefined && (!Number.isSafeInteger(n) || n < 0)) ||
+      (meta?.totalPages !== undefined && page > Math.max(1, meta.totalPages))) {
+    throw new TypeError("Invalid request details response");
+  }
+  return data;
+}
+
 function PayloadMetadata({ detail }) {
   return (
-    <CollapsibleSection title="Diagnostic payloads" defaultOpen={true} icon="privacy_tip">
-      <div className="flex flex-col gap-3">
+    <Disclosure title="Diagnostic payloads" defaultOpen={true} icon="privacy_tip">
+      <div className="flex flex-col gap-0.5">
         <p className="text-[13px] font-medium text-dd-text">Payloads intentionally redacted</p>
         <p className="text-[13px] text-dd-muted">Only presence, type, and byte length are retained for diagnostics.</p>
-        <dl className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+        <dl className="mt-1 grid grid-cols-2 gap-x-3 gap-y-1">
           {PAYLOAD_STAGES.map(({ field, label }) => {
             const metadata = detail?.[field] || {};
             return (
-              <div key={field} className="rounded-dd bg-dd-surface-2 p-3 text-[13px]">
+              <div key={field} className="text-xs">
                 <dt className="font-medium text-dd-text">{label}</dt>
                 <dd className="text-dd-muted">
                   {metadata.present ? `${metadata.type || "payload"}${Number.isSafeInteger(metadata.bytes) ? ` · ${metadata.bytes} bytes` : ""}` : "Not present"}
@@ -69,7 +101,7 @@ function PayloadMetadata({ detail }) {
           })}
         </dl>
       </div>
-    </CollapsibleSection>
+    </Disclosure>
   );
 }
 
@@ -103,31 +135,8 @@ function getProviderName(providerId, cache) {
   return providerConfig?.name || providerId;
 }
 
-function CollapsibleSection({ title, children, defaultOpen = false, icon = null }) {
-  const [isOpen, setIsOpen] = useState(defaultOpen);
-  return (
-    <div className="overflow-hidden rounded-dd-lg border border-dd-border bg-dd-surface">
-      <button
-        type="button"
-        aria-expanded={isOpen}
-        onClick={() => setIsOpen((value) => !value)}
-        className="flex w-full items-center justify-between p-3 text-left text-[13px] font-semibold text-dd-text outline-none transition-colors hover:bg-dd-surface-2 focus-visible:shadow-dd-focus"
-      >
-        <div className="flex items-center gap-2">
-          {icon ? <span aria-hidden="true" className="material-symbols-outlined text-[18px] text-dd-muted">{icon}</span> : null}
-          <span>{title}</span>
-        </div>
-        <span aria-hidden="true" className={cn("material-symbols-outlined text-[20px] text-dd-muted transition-transform", isOpen ? "rotate-90" : "")}>
-          chevron_right
-        </span>
-      </button>
-      {isOpen ? <div className="border-t border-dd-border-subtle p-4">{children}</div> : null}
-    </div>
-  );
-}
-
 function getCachedTokens(tokens) {
-  return tokens?.cached_tokens || tokens?.cache_read_input_tokens || 0;
+  return tokens?.cached_tokens || tokens?.cache_read_input_tokens || tokens?.prompt_tokens_details?.cached_tokens || 0;
 }
 
 function getInputTokens(tokens) {
@@ -171,10 +180,11 @@ function formatCachePercentage(tokensIn, cacheRead) {
  * carry). Payloads reaching this component are already server-redacted
  * metadata, so rendering the whole row is safe.
  */
-function JsonTreeNode({ name, data, depth = 0 }) {
+function JsonTreeNode({ name, data }) {
+  const [expanded, setExpanded] = useState(false);
   if (data === null || !isObject(data)) {
     return (
-      <div className="flex gap-2 py-0.5 pl-3 text-[12px] font-mono" style={{ marginLeft: depth * 12 }}>
+      <div className="flex gap-2 py-0.5 pl-3 text-[12px] font-mono">
         <span className="text-dd-muted">{name}:</span>
         <span className="break-all text-dd-text">{JSON.stringify(data)}</span>
       </div>
@@ -183,46 +193,26 @@ function JsonTreeNode({ name, data, depth = 0 }) {
   const entries = Array.isArray(data) ? data.map((value, index) => [index, value]) : Object.entries(data);
   if (entries.length === 0) {
     return (
-      <div className="py-0.5 pl-3 text-[12px] font-mono text-dd-muted" style={{ marginLeft: depth * 12 }}>
+      <div className="py-0.5 pl-3 text-[12px] font-mono text-dd-muted">
         {name}: {Array.isArray(data) ? "[]" : "{}"}
       </div>
     );
   }
   return (
-    <details className="pl-3" style={{ marginLeft: depth * 12 }}>
-      <summary className="list-item min-h-11 cursor-pointer py-3 text-[12px] font-mono text-dd-text outline-none focus-visible:rounded-dd focus-visible:shadow-dd-focus">
+    <details className="pl-3" onToggle={(event) => setExpanded(event.currentTarget.open)}>
+      <summary className="list-item min-h-dd-control-sm cursor-pointer py-1.5 text-[12px] font-mono text-dd-text outline-none focus-visible:rounded-dd focus-visible:shadow-dd-focus">
         {name} <span className="text-dd-muted">{Array.isArray(data) ? `[${entries.length}]` : `{${entries.length}}`}</span>
       </summary>
-      {entries.map(([key, value]) => (
-        <JsonTreeNode key={key} name={String(key)} data={value} depth={depth + 1} />
+      {expanded && entries.map(([key, value]) => (
+        <JsonTreeNode key={key} name={String(key)} data={value} />
       ))}
     </details>
   );
 }
 
-export default function RequestDetailsTab({ resetNonce = 0 } = {}) {
-  const requestDetailsTitle = useKeyedMessage(REQUEST_DETAILS_TITLE);
-  const [details, setDetails] = useState([]);
-  const [pagination, setPagination] = useState({
-    page: 1,
-    pageSize: REQUEST_DETAIL_PAGE_SIZE,
-    totalItems: 0,
-    totalPages: 0,
-  });
-  const [loading, setLoading] = useState(false);
-  const [fetchError, setFetchError] = useState(null);
-  const [selectedDetail, setSelectedDetail] = useState(null);
-  const [isDrawerOpen, setIsDrawerOpen] = useState(false);
+/** Scope copy feedback and its timer to the current inspector session. */
+function CopyDetail({ selectedDetail }) {
   const [copiedAll, setCopiedAll] = useState(false);
-  const [providers, setProviders] = useState([]);
-  const [providerNameCache, setProviderNameCache] = useState(null);
-  const [observabilityEnabled, setObservabilityEnabled] = useState(null);
-  const [filters, setFilters] = useState({
-    provider: "",
-    startDate: "",
-    endDate: "",
-  });
-  const inflightController = useRef(null);
   const copiedResetTimer = useRef(null);
   const isMounted = useRef(false);
 
@@ -234,96 +224,6 @@ export default function RequestDetailsTab({ resetNonce = 0 } = {}) {
       clearTimeout(copiedResetTimer.current);
     };
   }, []);
-
-  const fetchProviders = useCallback(async () => {
-    try {
-      const data = await get("/api/usage/providers", STRICT_JSON_READ).catch(acceptHttpErrorBody);
-      setProviders(data.providers || []);
-      const cache = await fetchProviderNames();
-      setProviderNameCache(cache.providerNameCache);
-    } catch (error) {
-      console.error("Failed to fetch providers:", error);
-    }
-  }, []);
-
-  const fetchDetails = useCallback(async (signal) => {
-    setLoading(true);
-    setFetchError(null);
-    try {
-      const buildParams = (page, pageSize) => {
-        const params = new URLSearchParams({ page: page.toString(), pageSize: pageSize.toString() });
-        if (filters.provider) params.append("provider", filters.provider);
-        if (filters.startDate) params.append("startDate", filters.startDate);
-        if (filters.endDate) params.append("endDate", filters.endDate);
-        return params;
-      };
-      const requestPage = (page, pageSize) => get(
-        `/api/usage/request-details?${buildParams(page, pageSize).toString()}`,
-        { ...STRICT_JSON_READ, skipErrorBody: true, signal },
-      ).catch((error) => {
-        if (isHttpError(error)) throw new RequestDetailsHttpError(`Request details failed: ${error.status}`);
-        throw error;
-      });
-      const allMode = pagination.pageSize === "all";
-      const firstPage = allMode ? 1 : pagination.page;
-      const firstPageSize = allMode ? REQUEST_DETAIL_MAX_PAGE_SIZE : pagination.pageSize;
-      const data = await requestPage(firstPage, firstPageSize);
-      if (signal.aborted) return;
-      let rows = data.details || [];
-      const totalItems = data.pagination?.totalItems ?? rows.length;
-      const totalPages = data.pagination?.totalPages ?? 1;
-      if (allMode) {
-        for (let page = 2; page <= totalPages && rows.length < totalItems; page += 1) {
-          const next = await requestPage(page, REQUEST_DETAIL_MAX_PAGE_SIZE);
-          if (signal.aborted) return;
-          const chunk = next.details || [];
-          if (chunk.length === 0) break;
-          rows = rows.concat(chunk);
-        }
-      }
-      setDetails(rows);
-      setPagination((prev) => ({
-        ...prev,
-        page: allMode ? 1 : (data.pagination?.page ?? prev.page),
-        totalItems: data.pagination?.totalItems ?? prev.totalItems,
-        totalPages: allMode ? 1 : totalPages,
-      }));
-    } catch (error) {
-      if (error?.name === "AbortError") return;
-      if (!(error instanceof RequestDetailsHttpError)) {
-        console.error("Failed to fetch request details:", error);
-      }
-      if (!signal.aborted) setFetchError(error.message || "Failed to fetch request details");
-    } finally {
-      if (!signal.aborted) setLoading(false);
-    }
-  }, [pagination.page, pagination.pageSize, filters]);
-
-  useEffect(() => {
-    fetchProviders();
-  }, [fetchProviders]);
-
-  useEffect(() => {
-    const controller = new AbortController();
-    requestSettings({ signal: controller.signal })
-      .then((r) => (r.ok ? r.json() : null))
-      .then((data) => { if (data && !controller.signal.aborted) setObservabilityEnabled(data.enableObservability === true); })
-      .catch(() => {});
-    return () => controller.abort();
-  }, []);
-
-  useEffect(() => {
-    if (inflightController.current) inflightController.current.abort();
-    const controller = new AbortController();
-    inflightController.current = controller;
-    fetchDetails(controller.signal);
-    return () => controller.abort();
-  }, [fetchDetails, resetNonce]);
-
-  const handleViewDetail = (detail) => {
-    setSelectedDetail(detail);
-    setIsDrawerOpen(true);
-  };
 
   // Copy the whole (already-redacted) detail row as one block instead of
   // making the user copy each field. Port of OmniRoute #11083.
@@ -340,20 +240,150 @@ export default function RequestDetailsTab({ resetNonce = 0 } = {}) {
     }
   };
 
+  return (
+    <Button variant="secondary" size="sm" icon={copiedAll ? "check" : "content_copy"} onClick={handleCopyAll}>
+      {copiedAll ? "Copied" : "Copy all"}
+    </Button>
+  );
+}
+
+function RedactedTree({ detail }) {
+  const [expanded, setExpanded] = useState(false);
+  return (
+    <Disclosure title="Raw detail (JSON tree)" icon="data_object" onToggle={(event) => setExpanded(event.currentTarget.open)}>
+      {expanded && Object.entries(detail).map(([key, value]) => (
+        <JsonTreeNode key={key} name={key} data={value} />
+      ))}
+    </Disclosure>
+  );
+}
+
+export default function RequestDetailsTab({ resetNonce = 0 } = {}) {
+  const requestDetailsTitle = useKeyedMessage(REQUEST_DETAILS_TITLE);
+  const [query, setQuery] = useState({
+    page: 1, pageSize: REQUEST_DETAIL_PAGE_SIZE, resetNonce,
+    filters: { provider: "", startDate: "", endDate: "" },
+  });
+  const { filters } = query;
+  const dateFieldsId = useId();
+  const [datesOpen, setDatesOpen] = useState(false);
+  const datesActive = Boolean(filters.startDate || filters.endDate);
+  // Only a completed query can publish rows. On failure retain the last matching
+  // filter's rows together with their original page and size, including failed All reads.
+  const [result, setResult] = useState(null);
+  const loading = result?.query !== query;
+  const fetchError = loading ? null : result.error;
+  const details = loading ? [] : result.rows;
+  const pagination = result?.pagination;
+  const [selectedDetail, setSelectedDetail] = useState(null);
+  const [providers, setProviders] = useState([]);
+  const [providerNameCache, setProviderNameCache] = useState(null);
+  const [observabilityEnabled, setObservabilityEnabled] = useState(null);
+  useEffect(() => {
+    async function fetchProviders() {
+      try {
+        const data = await get("/api/usage/providers", STRICT_JSON_READ).catch(acceptHttpErrorBody);
+        setProviders(data.providers || []);
+        const cache = await fetchProviderNames();
+        setProviderNameCache(cache.providerNameCache);
+      } catch (error) {
+        console.error("Failed to fetch providers:", error);
+      }
+    }
+    fetchProviders();
+  }, []);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    requestSettings({ signal: controller.signal })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => { if (data && !controller.signal.aborted) setObservabilityEnabled(data.enableObservability === true); })
+      .catch(() => {});
+    return () => controller.abort();
+  }, []);
+
+  // Discard cleared history before painting, including an open inspector.
+  if (query.resetNonce !== resetNonce) {
+    setQuery({ ...query, resetNonce, page: 1 });
+    setSelectedDetail(null);
+    setResult(null);
+  }
+
+  useEffect(() => {
+    const controller = new AbortController();
+    const { signal } = controller;
+    async function fetchDetails() {
+      const buildParams = (page, pageSize) => {
+        const params = new URLSearchParams({ page: page.toString(), pageSize: pageSize.toString() });
+        if (filters.provider) params.append("provider", filters.provider);
+        if (filters.startDate) params.append("startDate", filters.startDate);
+        if (filters.endDate) params.append("endDate", filters.endDate);
+        return params;
+      };
+      const requestPage = (page, pageSize) => get(
+        `/api/usage/request-details?${buildParams(page, pageSize).toString()}`,
+        { ...STRICT_JSON_READ, skipErrorBody: true, signal },
+      ).catch((error) => {
+        if (isHttpError(error)) throw new RequestDetailsHttpError(`Request details failed: ${error.status}`);
+        throw error;
+      }).then((data) => validatePage(data, page, pageSize));
+      const allMode = query.pageSize === "all";
+      const firstPage = allMode ? 1 : query.page;
+      const firstPageSize = allMode ? REQUEST_DETAIL_MAX_PAGE_SIZE : query.pageSize;
+      const data = await requestPage(firstPage, firstPageSize);
+      if (signal.aborted) return;
+      let rows = data.details;
+      const totalItems = data.pagination?.totalItems ?? rows.length;
+      const totalPages = data.pagination?.totalPages ?? 1;
+      if (allMode) {
+        for (let page = 2; page <= totalPages && rows.length < totalItems; page += 1) {
+          const next = await requestPage(page, REQUEST_DETAIL_MAX_PAGE_SIZE);
+          if (signal.aborted) return;
+          const chunk = next.details;
+          if (chunk.length === 0) break;
+          rows = rows.concat(chunk);
+        }
+      }
+      if (!signal.aborted) {
+        setResult({
+          query, rows, error: null,
+          pagination: { page: firstPage, pageSize: query.pageSize, totalItems, totalPages: allMode ? 1 : totalPages },
+        });
+      }
+    }
+    fetchDetails().catch((error) => {
+      if (signal.aborted) return;
+      const aborted = error?.name === "AbortError";
+      if (!aborted && !(error instanceof RequestDetailsHttpError)) {
+        console.error("Failed to fetch request details:", error);
+      }
+      setResult((previous) => ({
+        query,
+        rows: previous?.query.filters === filters && previous.query.resetNonce === query.resetNonce ? previous.rows : [],
+        pagination: previous?.pagination,
+        error: aborted ? null : error?.message || "Failed to fetch request details",
+      }));
+    });
+    return () => controller.abort();
+  }, [query, filters]);
+
   const handlePageChange = (newPage) => {
-    setPagination((prev) => ({ ...prev, page: newPage }));
+    if (!Number.isSafeInteger(newPage) || newPage < 1 || newPage > pagination.totalPages) return;
+    setSelectedDetail(null);
+    setQuery({ ...query, page: newPage, pageSize: pagination.pageSize });
   };
 
   const handlePageSizeChange = (newPageSize) => {
     const size = newPageSize === "all"
       ? "all"
       : Math.min(REQUEST_DETAIL_MAX_PAGE_SIZE, Math.max(1, Number(newPageSize) || REQUEST_DETAIL_PAGE_SIZE));
-    setPagination((prev) => ({ ...prev, pageSize: size, page: 1 }));
+    setSelectedDetail(null);
+    setQuery({ ...query, pageSize: size, page: 1 });
   };
 
-  const handleClearFilters = () => {
-    setFilters({ provider: "", startDate: "", endDate: "" });
-    setPagination((prev) => ({ ...prev, page: 1 }));
+  const updateFilters = (changes) => {
+    setSelectedDetail(null);
+    setQuery((prev) => ({ ...prev, filters: { ...prev.filters, ...changes }, page: 1 }));
   };
 
   const providerOptions = [
@@ -362,9 +392,18 @@ export default function RequestDetailsTab({ resetNonce = 0 } = {}) {
   ];
 
   const columns = [
-    { key: "timestamp", label: "Timestamp", render: (row) => new Date(row.timestamp).toLocaleString() },
-    { key: "model", label: "Model", mono: true, rowHeader: true, render: (row) => <span className="max-w-[260px] truncate font-mono text-[13px]" title={row.model}>{row.model}</span> },
-    { key: "provider", label: "Provider", render: (row) => <span className="font-medium text-dd-text">{getProviderName(row.provider, providerNameCache)}</span> },
+    { key: "model", label: "Model / Provider", rowHeader: true, render: (row) => (
+      <div className="w-40 sm:w-52">
+        <span className="block truncate font-mono text-xs" title={row.model}>{row.model}</span>
+        <span className="block truncate text-xs text-dd-muted">{getProviderName(row.provider, providerNameCache)}</span>
+      </div>
+    ) },
+    { key: "action", label: "Action", align: "center", render: (row) => (
+      <Button variant="secondary" size="sm" onClick={() => setSelectedDetail(row)}>Detail</Button>
+    ) },
+    { key: "timestamp", label: "Timestamp", render: (row) => (
+      <time className="block w-28 text-xs">{new Date(row.timestamp).toLocaleString()}</time>
+    ) },
     { key: "inputTokens", label: "Input", align: "right", mono: true, render: (row) => getInputTokens(row.tokens).toLocaleString() },
     { key: "cached", label: "Cached", align: "right", mono: true, render: (row) => (getCachedTokens(row.tokens) > 0 ? getCachedTokens(row.tokens).toLocaleString() : "—") },
     { key: "cacheHitPct", label: "Cache hit", align: "right", mono: true, render: (row) => {
@@ -376,37 +415,39 @@ export default function RequestDetailsTab({ resetNonce = 0 } = {}) {
     { key: "latency", label: "Latency", render: (row) => {
       const tps = getTokensPerSecond(row);
       return (
-        <div className="flex flex-col gap-0.5 text-[12px] text-dd-muted">
+        <div className="grid grid-cols-[auto_auto] gap-x-2 whitespace-nowrap text-xs text-dd-muted">
           <span>TTFT: <span className="font-mono text-dd-text">{formatTtft(row.latency?.ttft)}</span></span>
           <span>Total: <span className="font-mono text-dd-text">{row.latency?.total || 0}ms</span></span>
           {tps != null ? <span>Tok/s: <span className="font-mono text-dd-text">{tps.toFixed(1)}</span></span> : null}
         </div>
       );
     } },
-    { key: "action", label: "Action", align: "center", render: (row) => (
-      <Button variant="secondary" size="sm" onClick={() => handleViewDetail(row)}>Detail</Button>
-    ) },
   ];
 
   return (
-    <div className="flex min-w-0 flex-col gap-6 text-[13px]">
-      <Card padding={false}>
-        <CardHeader icon="filter_list" title="Filters" subtitle="Refine the request log to a provider and time window" />
-        <CardContent>
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            <Select aria-label="Provider" options={providerOptions} value={filters.provider} onChange={(value) => setFilters((prev) => ({ ...prev, provider: value }))} />
-            <Input label="Start date" type="datetime-local" value={filters.startDate} onChange={(event) => setFilters((prev) => ({ ...prev, startDate: event.target.value }))} />
-            <Input label="End date" type="datetime-local" value={filters.endDate} onChange={(event) => setFilters((prev) => ({ ...prev, endDate: event.target.value }))} />
-            <div className="flex flex-col items-stretch gap-2 sm:items-end sm:justify-end">
-              <span className="hidden text-[13px] font-medium text-dd-text opacity-0 lg:block" aria-hidden="true">Clear</span>
-              <div className="flex gap-2">
-                <Button variant="ghost" onClick={handleClearFilters} disabled={!filters.provider && !filters.startDate && !filters.endDate} className="flex-1">Clear filters</Button>
-                <Button variant="secondary" icon="refresh" onClick={() => { if (inflightController.current) inflightController.current.abort(); const c = new AbortController(); inflightController.current = c; fetchDetails(c.signal); }} loading={loading} aria-label="Refresh">Refresh</Button>
-              </div>
-            </div>
+    <div className="flex min-w-0 flex-col gap-2 text-[13px]">
+      <div className="grid min-w-0 grid-cols-1 items-end gap-2 sm:grid-cols-2 xl:grid-cols-[minmax(0,1fr)_auto_auto_auto]">
+        <Select size="sm" aria-label="Provider" options={providerOptions} value={filters.provider} onChange={(provider) => updateFilters({ provider })} />
+        <div className="flex min-w-0 flex-wrap items-center gap-1 sm:contents">
+          <div className="mr-auto sm:hidden">
+            <Button size="sm" variant="secondary" aria-expanded={datesOpen} aria-controls={dateFieldsId}
+              icon={datesOpen ? "expand_less" : "expand_more"} onClick={() => setDatesOpen((open) => !open)}>
+              {datesActive ? "Date range active" : "Date range"}
+            </Button>
           </div>
-        </CardContent>
-      </Card>
+          {/* Keep one pair of controls mounted across breakpoints so resizing preserves edits. */}
+          <div id={dateFieldsId} className={`${datesOpen ? "grid grid-cols-1 gap-2" : "hidden"} order-last w-full sm:order-none sm:contents`}>
+            <Input size="sm" className="min-w-0 max-w-full" label="Start date" type="datetime-local" value={filters.startDate} onChange={(event) => updateFilters({ startDate: event.target.value })} />
+            <Input size="sm" className="min-w-0 max-w-full" label="End date" type="datetime-local" value={filters.endDate} onChange={(event) => updateFilters({ endDate: event.target.value })} />
+          </div>
+          <div className="flex min-w-0 max-w-full flex-wrap items-center justify-end gap-1">
+            {filters.provider || datesActive ? (
+              <Button size="sm" variant="ghost" onClick={() => updateFilters({ provider: "", startDate: "", endDate: "" })}>Clear filters</Button>
+            ) : null}
+            <Button size="sm" variant="secondary" icon="refresh" onClick={() => setQuery({ ...query })} loading={loading} aria-label="Refresh">Refresh</Button>
+          </div>
+        </div>
+      </div>
 
       {fetchError ? (
         <div role="alert" className="rounded-dd-lg border border-dd-danger bg-dd-surface-2 px-3 py-2 text-[13px] text-dd-danger">
@@ -414,101 +455,99 @@ export default function RequestDetailsTab({ resetNonce = 0 } = {}) {
         </div>
       ) : null}
 
-      <Card padding={false}>
-        <DataTable
-          framed={false}
-          columns={columns}
-          rows={details}
-          keyFn={(row) => row.id}
-          density="compact"
-          loading={loading}
-          emptyState={observabilityEnabled === false
-            ? {
-                icon: "visibility_off",
-                title: "Request details logging is turned off",
-                message: "Enable Observability in Settings to start recording every request here.",
-                action: { label: "Open Settings", icon: "settings", href: "/dashboard/profile" },
-              }
-            : { icon: "inbox", title: "No request details found" }}
-        />
-        {!loading && details.length > 0 ? (
-          <div className="border-t border-dd-border-subtle px-3 py-2">
-            <Pagination
-              page={pagination.page}
-              pageCount={Math.max(1, pagination.totalPages)}
-              total={pagination.totalItems}
-              rowsPerPage={pagination.pageSize}
-              rowsPerPageOptions={REQUEST_DETAIL_ROWS_PER_PAGE_OPTIONS}
-              onPage={handlePageChange}
-              onRowsPerPageChange={handlePageSizeChange}
-            />
-          </div>
-        ) : null}
-      </Card>
+      {/* A failed read cannot establish an empty result. Keep matching rows and their pager available. */}
+      {!fetchError || details.length > 0 ? (
+        <Card padding={false}>
+          <DataTable
+            framed={false}
+            columns={columns}
+            rows={details}
+            keyFn={(row) => row.id}
+            density="compact"
+            loading={loading}
+            emptyState={observabilityEnabled === false
+              ? {
+                  icon: "visibility_off",
+                  title: "Request details logging is turned off",
+                  message: "Enable Observability in Settings to start recording every request here.",
+                  action: { label: "Open Settings", icon: "settings", href: "/dashboard/profile" },
+                }
+              : { icon: "inbox", title: "No request details found" }}
+          />
+          {!loading && details.length > 0 ? (
+            <div className="border-t border-dd-border-subtle px-3 py-2">
+              <Pagination
+                page={pagination.page}
+                pageCount={Math.max(1, pagination.totalPages)}
+                total={pagination.totalItems}
+                rowsPerPage={pagination.pageSize}
+                rowsPerPageOptions={REQUEST_DETAIL_ROWS_PER_PAGE_OPTIONS}
+                onPage={handlePageChange}
+                onRowsPerPageChange={handlePageSizeChange}
+              />
+            </div>
+          ) : null}
+        </Card>
+      ) : null}
 
       <Drawer
-        open={isDrawerOpen}
-        onClose={() => setIsDrawerOpen(false)}
+        open={Boolean(selectedDetail)}
+        onClose={() => setSelectedDetail(null)}
         title={<span data-i18n-skip="true">{requestDetailsTitle}</span>}
         width={520}
       >
         {selectedDetail ? (
-          <div className="flex flex-col gap-4">
-            <div className="flex justify-end">
-              <Button variant="secondary" size="sm" icon={copiedAll ? "check" : "content_copy"} onClick={handleCopyAll}>
-                {copiedAll ? "Copied" : "Copy all"}
-              </Button>
+          <div key={selectedDetail.id} className="min-w-0 divide-y divide-dd-border-subtle [overflow-wrap:anywhere]">
+            <div className="flex items-center justify-between gap-2 pb-2">
+              <Badge tone={selectedDetail.status === "success" ? "success" : "danger"} size="sm">{selectedDetail.status}</Badge>
+              <CopyDetail selectedDetail={selectedDetail} />
             </div>
-            <CollapsibleSection title="Summary" defaultOpen={true} icon="info">
-              <div className="grid min-w-0 grid-cols-1 gap-3 text-[13px] sm:grid-cols-2">
-                <div className="flex flex-col gap-1">
+            <Disclosure title="Summary" defaultOpen={true} icon="info">
+              <div className="grid min-w-0 grid-cols-2 gap-x-3 gap-y-2 text-xs">
+                <div className="flex flex-col gap-0.5">
                   <span className="text-dd-muted">ID</span>
                   <span className="break-all font-mono text-dd-text" data-i18n-skip="true">{selectedDetail.id}</span>
                 </div>
-                <div className="flex flex-col gap-1">
+                <div className="flex flex-col gap-0.5">
                   <span className="text-dd-muted">Timestamp</span>
                   <span className="text-dd-text">{new Date(selectedDetail.timestamp).toLocaleString()}</span>
                 </div>
-                <div className="flex flex-col gap-1">
+                <div className="flex flex-col gap-0.5">
                   <span className="text-dd-muted">Provider</span>
                   <span className="font-medium text-dd-text">{getProviderName(selectedDetail.provider, providerNameCache)}</span>
                 </div>
-                <div className="flex flex-col gap-1">
+                <div className="flex flex-col gap-0.5">
                   <span className="text-dd-muted">Model</span>
                   <span className="font-mono text-dd-text" data-i18n-skip="true">{selectedDetail.model}</span>
                 </div>
-                <div className="flex flex-col gap-1">
-                  <span className="text-dd-muted">Status</span>
-                  <Badge tone={selectedDetail.status === "success" ? "success" : "danger"} size="sm">{selectedDetail.status}</Badge>
-                </div>
-                <div className="flex flex-col gap-1">
+                <div className="flex flex-col gap-0.5">
                   <span className="text-dd-muted">Latency</span>
                   <span className="font-mono text-dd-text">
                     TTFT {formatTtft(selectedDetail.latency?.ttft)} / Total {selectedDetail.latency?.total || 0}ms
                     {getTokensPerSecond(selectedDetail) != null ? ` / ${getTokensPerSecond(selectedDetail).toFixed(1)} tok/s` : ""}
                   </span>
                 </div>
-                <div className="flex flex-col gap-1">
+                <div className="flex flex-col gap-0.5">
                   <span className="text-dd-muted">Input tokens</span>
                   <span className="font-mono text-dd-text">{getInputTokens(selectedDetail.tokens).toLocaleString()}</span>
                 </div>
-                <div className="flex flex-col gap-1">
+                <div className="flex flex-col gap-0.5">
                   <span className="text-dd-muted">Output tokens</span>
                   <span className="font-mono text-dd-text">{getOutputTokens(selectedDetail.tokens).toLocaleString()}</span>
                 </div>
-                <div className="flex flex-col gap-1">
+                <div className="flex flex-col gap-0.5">
                   <span className="text-dd-muted">Cache creation</span>
                   <span className="font-mono text-dd-text">{getCacheCreationTokens(selectedDetail.tokens).toLocaleString()}</span>
                 </div>
-                <div className="flex flex-col gap-1">
+                <div className="flex flex-col gap-0.5">
                   <span className="text-dd-muted">Cached</span>
                   <span className="font-mono text-dd-text">{getCacheReadTokens(selectedDetail.tokens).toLocaleString()}</span>
                 </div>
               </div>
-            </CollapsibleSection>
+            </Disclosure>
 
             {selectedDetail.pxpipe ? (
-              <div className="rounded-dd-lg border border-dd-border bg-dd-surface p-4">
+              <div className="py-2">
                 <div className="mb-3 flex items-center gap-2">
                   <span aria-hidden="true" className="material-symbols-outlined text-[18px] text-dd-muted">image</span>
                   <span className="text-[13px] font-semibold text-dd-text">PXPIPE</span>
@@ -516,19 +555,19 @@ export default function RequestDetailsTab({ resetNonce = 0 } = {}) {
                 </div>
                 {selectedDetail.pxpipe.applied ? (
                   <div className="grid grid-cols-2 gap-3 text-[13px] sm:grid-cols-4">
-                    <div className="flex flex-col gap-1">
+                    <div className="flex flex-col gap-0.5">
                       <span className="text-xs text-dd-muted">Original (est.)</span>
                       <span className="font-mono text-dd-text">{(selectedDetail.pxpipe.tokensBeforeEst || 0).toLocaleString()} tokens</span>
                     </div>
-                    <div className="flex flex-col gap-1">
+                    <div className="flex flex-col gap-0.5">
                       <span className="text-xs text-dd-muted">Compressed (est.)</span>
                       <span className="font-mono text-dd-text">{(selectedDetail.pxpipe.tokensAfterEst || 0).toLocaleString()} tokens</span>
                     </div>
-                    <div className="flex flex-col gap-1">
+                    <div className="flex flex-col gap-0.5">
                       <span className="text-xs text-dd-muted">Saved</span>
                       <span className="font-mono text-dd-success">{selectedDetail.pxpipe.savedPct || 0}%</span>
                     </div>
-                    <div className="flex flex-col gap-1">
+                    <div className="flex flex-col gap-0.5">
                       <span className="text-xs text-dd-muted">Images</span>
                       <span className="font-mono text-dd-text">{selectedDetail.pxpipe.imageCount || 0} ({selectedDetail.pxpipe.durationMs || 0}ms)</span>
                     </div>
@@ -542,11 +581,8 @@ export default function RequestDetailsTab({ resetNonce = 0 } = {}) {
               </div>
             ) : null}
 
-            <CollapsibleSection title="Raw detail (JSON tree)" defaultOpen={false} icon="data_object">
-              <JsonTreeNode name="detail" data={selectedDetail} />
-            </CollapsibleSection>
-
             <PayloadMetadata detail={selectedDetail} />
+            <RedactedTree detail={selectedDetail} />
           </div>
         ) : null}
       </Drawer>

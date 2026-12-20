@@ -114,8 +114,9 @@ export const CreateError = {
     await expect(await within(document.body).findByRole("dialog", { name: /Add proxy pool/i })).toBeInTheDocument();
     await waitFor(() => {
       const alerts = within(document.body).getAllByRole("alert").filter((alert) => alert.textContent.includes("Proxy endpoint rejected"));
-      expect(alerts.length).toBeGreaterThan(0);
-      for (const alert of alerts) expect(alert).toBeVisible();
+      expect(alerts).toHaveLength(1);
+      expect(dialog.getByRole("alert")).toBe(alerts[0]);
+      expect(alerts[0]).toBeVisible();
     });
   },
 };

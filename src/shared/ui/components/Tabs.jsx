@@ -20,7 +20,7 @@ import { useRef } from "react";
 
 const NAV_KEYS = ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Home", "End"];
 
-export default function Tabs({ tabs = [], value, onChange, ...rest }) {
+export default function Tabs({ tabs = [], value, onChange, className = "", ...rest }) {
   const listRef = useRef(null);
 
   const selectTab = (tab, index) => {
@@ -41,7 +41,7 @@ export default function Tabs({ tabs = [], value, onChange, ...rest }) {
     });
     if (enabledIndexes.length === 0) return;
 
-    const currentIndex = tabs.findIndex((tab) => tab.value === value);
+    const currentIndex = tabs.findIndex((tab) => tab.value === value && !tab.disabled);
     let nextIndex;
     if (event.key === "Home") {
       nextIndex = enabledIndexes[0];
@@ -62,7 +62,7 @@ export default function Tabs({ tabs = [], value, onChange, ...rest }) {
     selectTab(tabs[nextIndex], nextIndex);
   };
 
-  const selectedIndex = tabs.findIndex((tab) => tab.value === value);
+  const selectedIndex = tabs.findIndex((tab) => tab.value === value && !tab.disabled);
   const firstEnabledIndex = tabs.findIndex((tab) => !tab.disabled);
 
   return (
@@ -71,7 +71,7 @@ export default function Tabs({ tabs = [], value, onChange, ...rest }) {
       ref={listRef}
       role="tablist"
       onKeyDown={handleKeyDown}
-      className="flex border-b border-dd-border"
+      className={`flex min-w-0 max-w-full overflow-x-auto border-b border-dd-border-subtle ${className}`}
     >
       {tabs.map((tab, index) => {
         const active = tab.value === value;
@@ -80,7 +80,7 @@ export default function Tabs({ tabs = [], value, onChange, ...rest }) {
           (active || (selectedIndex === -1 && index === firstEnabledIndex));
 
         const tabClassName = [
-          "relative inline-flex min-h-11 items-center gap-1.5 px-3 py-2 text-[13px] font-medium outline-none transition-colors focus-visible:shadow-dd-focus",
+          "relative inline-flex min-h-dd-control shrink-0 items-center gap-1.5 whitespace-nowrap px-3 py-1.5 text-[13px] font-medium outline-none transition-colors focus-visible:shadow-dd-focus",
           active ? "text-dd-accent" : "text-dd-muted enabled:hover:text-dd-text",
           tab.disabled ? "cursor-not-allowed opacity-50" : "cursor-pointer",
         ].join(" ");
@@ -113,7 +113,7 @@ export default function Tabs({ tabs = [], value, onChange, ...rest }) {
             {active ? (
               <span
                 aria-hidden="true"
-                className="absolute inset-x-0 -bottom-px h-0.5 rounded-t-full bg-dd-accent"
+                className="absolute inset-x-0 bottom-0 h-0.5 rounded-t-full bg-dd-accent"
               />
             ) : null}
           </button>

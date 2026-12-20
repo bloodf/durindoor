@@ -18,6 +18,7 @@ const baseRoutes = {
   "GET /api/providers": { body: { connections: [connection] } },
   "GET /api/provider-nodes": { body: { nodes: [] } },
   "GET /api/settings": { body: { disabledFreeProviders: [] } },
+  "GET /api/models/availability": { body: { models: [], unavailableCount: 0 } },
 };
 
 const meta = {
@@ -42,9 +43,11 @@ export const StatusFiltering = {
     await userEvent.click(status);
     await userEvent.click(await within(document.body).findByRole("option", { name: "All", exact: true }));
     await expect(status).toHaveTextContent("All");
+    await expect(canvas.getByRole("button", { name: "Test all API Key connections" })).toBeEnabled();
     await userEvent.click(status);
     await userEvent.click(await within(document.body).findByRole("option", { name: "Not configured" }));
     await expect(status).toHaveTextContent("Not configured");
+    await expect(canvas.queryByRole("button", { name: /^Test all/ })).toBeNull();
   },
 };
 
@@ -75,6 +78,7 @@ export const AllStatusScenarios = {
           },
         },
         "GET /api/provider-nodes": { body: { nodes: [] } },
+        "GET /api/models/availability": { body: { models: [], unavailableCount: 0 } },
         "GET /api/settings": { body: { disabledFreeProviders: ["kiro"] } },
         "POST /api/providers/test-batch": {
           body: {
@@ -92,12 +96,13 @@ export const AllStatusScenarios = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await userEvent.click(await canvas.findByRole("button", { name: "Test all API Key connections" }));
-    await expect(await canvas.findByRole("heading", { name: "Test Results" })).toBeVisible();
-    await expect(canvas.getByText("API Key Test")).toBeVisible();
-    await expect(canvas.getByText("1 passed")).toBeVisible();
-    await expect(canvas.getByText("1 failed")).toBeVisible();
-    await expect(canvas.getByText("42ms")).toBeVisible();
-    await expect(canvas.getByText("AUTH")).toBeVisible();
+    const results = within(await within(document.body).findByRole("dialog", { name: "Test Results" }));
+    await expect(results.getByRole("heading", { name: "Test Results" })).toBeVisible();
+    await expect(results.getByText("API Key Test")).toBeVisible();
+    await expect(results.getByText("1 passed")).toBeVisible();
+    await expect(results.getByText("1 failed")).toBeVisible();
+    await expect(results.getByText("42ms")).toBeVisible();
+    await expect(results.getByText("AUTH")).toBeVisible();
     await expect(canvas.getByText("1 Error (AUTH)")).toBeVisible();
   },
 };
@@ -122,9 +127,10 @@ export const BatchProviderUnavailable = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await userEvent.click(await canvas.findByRole("button", { name: "Test all API Key connections" }));
-    await expect(await canvas.findByText("1 unavailable")).toBeVisible();
-    await expect(canvas.getByText("UNAVAILABLE", { exact: true })).toBeVisible();
-    await expect(canvas.getByText("Provider unavailable - try again later")).toBeVisible();
+    const results = within(await within(document.body).findByRole("dialog", { name: "Test Results" }));
+    await expect(await results.findByText("1 unavailable")).toBeVisible();
+    await expect(results.getByText("UNAVAILABLE", { exact: true })).toBeVisible();
+    await expect(results.getByText("Provider unavailable - try again later")).toBeVisible();
   },
 };
 

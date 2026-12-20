@@ -21,10 +21,10 @@ export default function ComboPromptFields({ value, onChange, disabled }) {
       value={value}
       onChange={(event) => onChange(event.target.value)}
       disabled={disabled}
-      rows={4}
+      rows={3}
       hint={own
-        ? "This combo uses its own prompt instead of the global combo prompts. Clear it to inherit the global prompts."
-        : "This combo inherits the global combo prompts in their saved order. Enter a prompt to use your own for this combo."}
+        ? "This combo uses its own prompt. Clear it to inherit global prompts."
+        : "This combo inherits the global prompts in their saved order."}
     />
   );
 }

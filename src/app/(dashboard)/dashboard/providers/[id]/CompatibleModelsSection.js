@@ -3,6 +3,8 @@
 import { useState, useRef, useEffect } from "react";
 import PropTypes from "prop-types";
 import api from "@/shared/utils/api";
+import { isString } from "@/shared/utils/typeChecks.js";
+import IconButton from "@/shared/ui/components/IconButton.jsx";
 import { Button, ConfirmModal } from "@/shared/components";
 import { getProviderCustomModelRows } from "@/shared/utils/providerCustomModels";
 import { filterModelsForImport } from "@/shared/utils/modelImportFilter";
@@ -31,78 +33,36 @@ function CompatibleModelRow({ modelId, fullModel, copied, onCopy, onDeleteAlias,
     : "text-dd-muted";
 
   return (
-    <div className={`flex items-center gap-3 p-3 rounded-lg border ${borderColor} hover:bg-dd-surface-2/50`}>
+    <div className={`flex min-w-0 flex-wrap items-center gap-2 rounded-dd border px-2 py-1.5 ${borderColor} hover:bg-dd-surface-2`}>
       {checkbox}
-      <span
-        className={`material-symbols-outlined shrink-0 text-base ${iconClass}`}
-      >
+      <span className={`material-symbols-outlined shrink-0 text-base ${iconClass}`} aria-hidden="true">
         {deleteStatus === "deleting" ? "delete" : testStatus === "ok" ? "check_circle" : testStatus === "error" ? "cancel" : testStatus === "skipped" ? "info" : "smart_toy"}
       </span>
-      <div className="flex-1 min-w-0">
-        <p className="text-sm font-medium truncate">{modelId}</p>
+      {/* Truncate only the displayed ID. The title and copy action keep the full provider prefix. */}
+      <div className="flex min-w-0 flex-1 basis-36 flex-col">
+        <code className="min-w-0 truncate font-mono text-xs text-dd-text" title={fullModel}>{fullModel}</code>
         <InferenceStatus status={testStatus} testing={isTesting} />
-        {/* Truncate the model-id chip within min-w-0 so long provider/model IDs never overlap action buttons or overflow 360px viewports. */}
-        <div className="mt-1 flex min-w-0 items-center gap-1">
-          <code className="min-w-0 truncate text-xs text-dd-muted font-mono bg-dd-surface-2 px-1.5 py-0.5 rounded" title={fullModel}>{fullModel}</code>
-          <div className="relative shrink-0 group/btn">
-            <button
-              type="button"
-              aria-label={copied === `model-${modelId}` ? `${modelId} copied` : `Copy ${modelId}`}
-              onClick={() => onCopy(fullModel, `model-${modelId}`)}
-              className="-m-2 inline-flex size-11 items-center justify-center rounded text-dd-muted hover:bg-dd-surface-2 hover:text-dd-accent"
-            >
-              <span aria-hidden="true" className="material-symbols-outlined text-sm">
-                {copied === `model-${modelId}` ? "check" : "content_copy"}
-              </span>
-            </button>
-            <span className="pointer-events-none absolute top-5 left-1/2 -translate-x-1/2 text-[10px] text-dd-muted whitespace-nowrap opacity-0 group-hover/btn:opacity-100 transition-opacity">
-              {copied === `model-${modelId}` ? "Copied!" : "Copy"}
-            </span>
-          </div>
-          {onTest && (
-            <div className="relative shrink-0 group/btn">
-              <button
-                type="button"
-                aria-label={isTesting ? `Testing ${modelId}` : `Test ${modelId}`}
-                onClick={onTest}
-                disabled={isTesting}
-                className="-m-2 inline-flex size-11 items-center justify-center rounded text-dd-muted hover:bg-dd-surface-2 hover:text-dd-accent transition-colors"
-              >
-                <span aria-hidden="true" className={`material-symbols-outlined text-sm ${isTesting ? "animate-spin motion-reduce:animate-none" : ""}`}>
-                  {isTesting ? "progress_activity" : "science"}
-                </span>
-              </button>
-              <span className="pointer-events-none absolute top-5 left-1/2 -translate-x-1/2 text-[10px] text-dd-muted whitespace-nowrap opacity-0 group-hover/btn:opacity-100 transition-opacity">
-                {isTesting ? "Testing..." : "Test"}
-              </span>
-            </div>
-          )}
-        </div>
       </div>
-      {onEdit && (
-        <button
-          type="button"
-          aria-label={`Edit ${modelId} capabilities`}
-          onClick={onEdit}
-          className="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded hover:bg-dd-surface-2 text-dd-muted"
-        >
-          <span aria-hidden="true" className="material-symbols-outlined text-sm">edit</span>
-        </button>
-      )}
-      <button
-        type="button"
-        aria-label={`Remove ${modelId}`}
-        onClick={onDeleteAlias}
-        className="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded hover:bg-dd-danger/10 text-dd-danger"
-      >
-        <span aria-hidden="true" className="material-symbols-outlined text-sm">delete</span>
-      </button>
+      <div className="ms-auto flex shrink-0 items-center">
+        {onTest && (
+          <IconButton size="sm" icon={isTesting ? "progress_activity" : "science"}
+            label={isTesting ? `Testing ${modelId}` : `Test ${modelId}`} onClick={onTest} disabled={isTesting} />
+        )}
+        <IconButton size="sm" icon={copied === `model-${modelId}` ? "check" : "content_copy"}
+          label={copied === `model-${modelId}` ? `${modelId} copied` : `Copy ${modelId}`}
+          onClick={() => onCopy(fullModel, `model-${modelId}`)} />
+        {onEdit && <IconButton size="sm" icon="edit" label={`Edit ${modelId} capabilities`} onClick={onEdit} />}
+        <IconButton size="sm" icon="delete" label={`Remove ${modelId}`} onClick={onDeleteAlias}
+          disabled={deleteStatus === "deleting"} className="hover:text-dd-danger" />
+      </div>
     </div>
   );
 }
 
 export default function CompatibleModelsSection({ providerStorageAlias, providerDisplayAlias, modelAliases, customModels, copied, onCopy, onDeleteAlias, onAddCustomModel, onDeleteCustomModel, onEditCustomModel, onRefresh, connections, isAnthropic }) {
   const [newModel, setNewModel] = useState("");
+  const [query, setQuery] = useState("");
+  const [feedback, setFeedback] = useState(null);
   const [adding, setAdding] = useState(false);
   const [importing, setImporting] = useState(false);
   const [importFilter, setImportFilter] = useState("all");
@@ -145,42 +105,58 @@ export default function CompatibleModelsSection({ providerStorageAlias, provider
     type: "llm",
   });
 
-  const { selectedIds, selectedItems, allSelected, toggleItem, toggleAll, clearSelection } = useMultiSelect(allModels, "id");
+  const { selectedItems, toggleItem, clearSelection, setSelectedIds } = useMultiSelect(allModels, "id");
+  const selectedIds = selectedItems.map((model) => model.id);
+  const filter = query.trim().toLowerCase();
+  const visibleModels = filter ? allModels.filter(({ id, alias }) =>
+    [id, alias, `${providerDisplayAlias}/${id}`].some((value) => value?.toLowerCase().includes(filter))
+  ) : allModels;
+  const visibleIds = new Set(visibleModels.map((model) => model.id));
+  const hiddenCount = selectedIds.filter((id) => !visibleIds.has(id)).length;
+  const allSelected = visibleModels.length > 0 && visibleModels.every(({ id }) => selectedIds.includes(id));
+  const toggleAll = () => setSelectedIds(allSelected
+    ? selectedIds.filter((id) => !visibleIds.has(id))
+    : [...new Set([...selectedIds, ...visibleIds])]);
 
   const selectedItemsRef = useRef(selectedItems);
   useEffect(() => { selectedItemsRef.current = selectedItems; }, [selectedItems]);
 
   const handleBulkDelete = () => {
-    if (bulkDeleting || selectedItems.length === 0) return;
-    if (bulkTesting) return;
+    if (bulkDeleting || bulkTesting || selectedItems.length === 0) return;
+    // Confirm and delete the same snapshot, even if the catalog refreshes.
+    const targets = selectedItems;
     setConfirmState({
       title: "Delete Compatible Models",
-      message: `Delete ${selectedItems.length} selected model(s)?`,
+      message: `Delete ${targets.length} selected model(s)?${hiddenCount ? ` ${hiddenCount} are hidden by the current filter.` : ""}`,
       onConfirm: async () => {
-        if (confirmFiredRef.current) return; confirmFiredRef.current = true;
+        if (confirmFiredRef.current) return;
+        confirmFiredRef.current = true;
         setConfirmState(null);
+        setFeedback(null);
         setBulkDeleting(true);
-        const currentSelected = selectedItemsRef.current;
-        setDeleteStatus(Object.fromEntries(currentSelected.map(m => [m.id, "deleting"])));
+        setDeleteStatus(Object.fromEntries(targets.map((model) => [model.id, "deleting"])));
+        const failed = [];
         try {
-          let ok = 0; let failed = 0;
-          for (const model of currentSelected) {
+          for (const model of targets) {
             try {
               if (model.source === "custom") {
                 const params = new URLSearchParams({ providerAlias: providerStorageAlias, id: model.id, type: "llm" });
                 await api.del(`/api/models/custom?${params}`, { defaultHeaders: false });
-                ok++;
               } else if (model.alias) {
                 await api.del(`/api/models/alias?alias=${encodeURIComponent(model.alias)}`, { defaultHeaders: false });
-                ok++;
               } else {
-                failed++;
+                failed.push(model.id);
               }
-            } catch (err) { console.error("Delete failed:", model.id, err); failed++; }
+            } catch {
+              failed.push(model.id);
+            }
           }
-          if (ok > 0) await onRefresh();
+          if (failed.length < targets.length) await onRefresh();
+          if (failed.length) setFeedback({ error: true, message: `Could not remove ${failed.length} model(s). They remain selected for retry.` });
+        } catch {
+          setFeedback({ error: true, message: "Could not refresh the model list. Reload to see which models were removed." });
         } finally {
-          clearSelection();
+          setSelectedIds(failed);
           setDeleteStatus({});
           setBulkDeleting(false);
           confirmFiredRef.current = false;
@@ -245,7 +221,11 @@ export default function CompatibleModelsSection({ providerStorageAlias, provider
   const handleBulkTest = async () => {
     if (bulkTesting || selectedItems.length === 0) return;
     if (bulkDeleting) return;
-    if (selectedItems.length > 200) return;
+    if (selectedItems.length > 200) {
+      setFeedback({ error: true, message: "Select up to 200 models for each test." });
+      return;
+    }
+    setFeedback(null);
     const currentSelected = selectedItemsRef.current;
     setBulkTesting(true);
     const abortCtrl = new AbortController();
@@ -273,6 +253,7 @@ export default function CompatibleModelsSection({ providerStorageAlias, provider
       });
 
       if (!res.ok) {
+        setFeedback({ error: true, message: "Could not start the model tests. Try again." });
         setModelTestResults(prev => {
           const updated = { ...prev };
           currentSelected.forEach(m => {
@@ -291,7 +272,7 @@ export default function CompatibleModelsSection({ providerStorageAlias, provider
           const status = probeOutcome(result);
           setModelTestResults(prev => ({ ...prev, [modelId]: status }));
         } else if (result.error) {
-          console.error("Batch test server error:", result.error);
+          setFeedback({ error: true, message: "The model test did not finish. Retry any untested models." });
         }
       });
 
@@ -304,7 +285,7 @@ export default function CompatibleModelsSection({ providerStorageAlias, provider
         return changed ? updated : prev;
       });
     } catch (err) {
-      if (err.name !== "AbortError") console.error("Bulk test failed:", err);
+      if (err.name !== "AbortError") setFeedback({ error: true, message: "The model test was interrupted. Retry any untested models." });
       setModelTestResults(prev => {
         const updated = { ...prev };
         currentSelected.forEach(m => {
@@ -322,16 +303,18 @@ export default function CompatibleModelsSection({ providerStorageAlias, provider
     if (!newModel.trim() || adding) return;
     const modelId = newModel.trim();
     if (allModels.some((model) => model.id === modelId)) {
-      alert("Model already exists for this provider.");
+      setFeedback({ error: true, message: "Model already exists for this provider." });
       return;
     }
 
     setAdding(true);
+    setFeedback(null);
     try {
-      await onAddCustomModel(modelId);
+      if (await onAddCustomModel(modelId) === false) throw new Error();
       setNewModel("");
-    } catch (error) {
-      console.log("Error adding model:", error);
+      setQuery("");
+    } catch {
+      setFeedback({ error: true, message: "Could not add this model. Check its ID and try again." });
     } finally {
       setAdding(false);
     }
@@ -342,25 +325,32 @@ export default function CompatibleModelsSection({ providerStorageAlias, provider
     const activeConnection = connections.find((conn) => conn.isActive !== false);
     if (!activeConnection) return;
 
+    setFeedback(null);
     setImporting(true);
     try {
       const data = await api.get(`/api/providers/${activeConnection.id}/models`, { defaultHeaders: false });
+      if (!Array.isArray(data?.models)) throw new Error();
       const models = filterModelsForImport(data.models, importFilter);
       if (models.length === 0) {
-        alert(importFilter === "all"
+        setFeedback({ message: importFilter === "all"
           ? "No models returned from /models."
-          : "No models match the selected price filter. Try All models if pricing is unavailable.");
+          : "No models match the selected price filter. Try All models if pricing is unavailable." });
         return;
       }
       const { imported, failed, skipped } = await importCompatibleModels(models, allModels, onAddCustomModel);
-      if (failed > 0) {
-        alert(`Imported ${imported} models; ${failed} failed; ${skipped} skipped. Retry to import failed models.`);
-      } else if (imported === 0) {
-        alert("No new models were added.");
-      }
+      if (imported) setQuery("");
+      setFeedback({
+        error: failed > 0,
+        message: `${imported} imported, ${skipped} skipped, ${failed} failed.${failed ? " Retry to import failed models." : ""}`,
+      });
     } catch (error) {
-      if (error.status) alert(error.body?.error || "Failed to import models");
-      else console.log("Error importing models:", error);
+      const message = error?.body?.error;
+      setFeedback({
+        error: true,
+        message: isString(message) && message.trim()
+          ? message
+          : "Could not import the model list. Check the connection and try again.",
+      });
     } finally {
       setImporting(false);
     }
@@ -369,15 +359,12 @@ export default function CompatibleModelsSection({ providerStorageAlias, provider
   const canImport = connections.some((conn) => conn.isActive !== false);
 
   return (
-    <div className="flex flex-col gap-4">
-      <p className="text-sm text-dd-muted">
-        Add {isAnthropic ? "Anthropic" : "OpenAI"}-compatible models manually or import them from the /models endpoint.
-      </p>
-
-      <div className="flex items-end gap-2 flex-wrap">
-        <div className="flex-1 min-w-[240px]">
+    <div className="flex min-w-0 flex-col gap-2">
+      <div className="flex flex-wrap items-end gap-2">
+        <div className="min-w-0 flex-1 basis-48">
           <label htmlFor="new-compatible-model-input" className="text-xs text-dd-muted mb-1 block">Model ID</label>
           <input
+            disabled={adding || importing}
             id="new-compatible-model-input"
             type="text"
             value={newModel}
@@ -387,7 +374,7 @@ export default function CompatibleModelsSection({ providerStorageAlias, provider
             className="min-h-11 w-full px-3 py-2 text-sm border border-dd-border rounded-lg bg-dd-surface focus:outline-none focus:border-dd-accent"
           />
         </div>
-        <Button size="sm" icon="add" onClick={handleAdd} disabled={!newModel.trim() || adding}>
+        <Button size="sm" icon="add" onClick={handleAdd} disabled={!newModel.trim() || adding || importing}>
           {adding ? "Adding..." : "Add"}
         </Button>
         <div>
@@ -396,7 +383,7 @@ export default function CompatibleModelsSection({ providerStorageAlias, provider
             id="compatible-model-import-filter"
             value={importFilter}
             onChange={(e) => setImportFilter(e.target.value)}
-            disabled={!canImport || importing}
+            disabled={!canImport || importing || adding}
             className="min-h-11 px-3 py-2 text-sm border border-dd-border rounded-lg bg-dd-surface focus:outline-none focus:border-dd-accent"
           >
             <option value="all">All models</option>
@@ -404,12 +391,17 @@ export default function CompatibleModelsSection({ providerStorageAlias, provider
             <option value="paid">Paid only</option>
           </select>
         </div>
-        <Button size="sm" variant="secondary" icon="download" onClick={handleImport} disabled={!canImport || importing}>
+        <Button size="sm" variant="secondary" icon="download" onClick={handleImport} disabled={!canImport || importing || adding}>
           {importing ? "Importing..." : "Import discovered models"}
         </Button>
       </div>
 
-      {canImport && (
+      {feedback && (
+        <p role={feedback.error ? "alert" : "status"} className={`text-xs ${feedback.error ? "text-dd-danger" : "text-dd-muted"}`}>
+          {feedback.message}
+        </p>
+      )}
+      {canImport && importFilter !== "all" && (
         <p className="text-xs text-dd-muted">
           Price filters use the provider catalog. Models with unknown pricing are included only in All models.
         </p>
@@ -424,22 +416,26 @@ export default function CompatibleModelsSection({ providerStorageAlias, provider
       {allModels.length > 0 && (
         <>
           <div className="flex flex-wrap items-center gap-2">
+            <input type="search" aria-label="Filter models" placeholder="Filter models" value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              className="min-w-0 flex-1 basis-48 rounded-dd border border-dd-border bg-dd-surface px-2 py-1.5 text-xs" />
             <label className="flex min-h-11 items-center gap-1.5 text-xs text-dd-muted cursor-pointer">
               <input
                 type="checkbox"
-                aria-label="Select all models"
+                aria-label={filter ? "Select visible models" : "Select all models"}
+                disabled={!visibleModels.length || bulkDeleting || bulkTesting}
                 checked={allSelected}
                 onChange={toggleAll}
                 className="size-4 rounded border-dd-border"
               />
-              {allSelected ? "Unselect all" : "Select all"}
+              {allSelected ? "Deselect" : "Select"} {filter ? "visible" : "all"} ({visibleModels.length})
             </label>
           </div>
 
           {selectedIds.length > 0 && (
             <div className="flex flex-wrap items-center gap-2 rounded-lg border border-dd-accent/30 bg-dd-accent-soft px-3 py-2">
               <span className="material-symbols-outlined text-[18px] text-dd-accent">checklist</span>
-              <span className="text-xs font-medium text-dd-accent">{selectedIds.length} selected</span>
+              <span className="text-xs font-medium text-dd-accent">{selectedIds.length} selected{hiddenCount > 0 && ` · ${hiddenCount} hidden`}</span>
               <div className="ml-auto flex flex-wrap items-center gap-2">
                 <Button size="sm" variant="secondary" icon="delete" onClick={handleBulkDelete} disabled={bulkDeleting}>
                   Delete Selected ({selectedIds.length})
@@ -462,8 +458,9 @@ export default function CompatibleModelsSection({ providerStorageAlias, provider
             </div>
           )}
 
-          <div className="flex flex-col gap-3">
-            {allModels.map(({ id, alias, source }) => (
+          {!visibleModels.length && <p className="text-xs text-dd-muted">No matching models.</p>}
+          <div className="grid min-w-0 grid-cols-[repeat(auto-fill,minmax(min(100%,27rem),1fr))] gap-2">
+            {visibleModels.map(({ id, alias, source }) => (
               <CompatibleModelRow
                 key={`${source}-${providerStorageAlias}/${id}`}
                 modelId={id}
@@ -472,16 +469,17 @@ export default function CompatibleModelsSection({ providerStorageAlias, provider
                 onCopy={onCopy}
                 onDeleteAlias={() => source === "custom" ? onDeleteCustomModel(id) : onDeleteAlias(alias)}
                 onEdit={source === "custom" && onEditCustomModel ? () => onEditCustomModel(id) : undefined}
-                onTest={connections.length > 0 ? () => handleTestModel(id) : undefined}
+                onTest={canImport ? () => handleTestModel(id) : undefined}
                 testStatus={modelTestResults[id]}
                 deleteStatus={deleteStatus[id]}
                 isTesting={testingModelIds.has(id)}
                 checkbox={
-                  <label className="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded">
+                  <label className="inline-flex shrink-0 items-center justify-center rounded">
                     <input
                       type="checkbox"
                       aria-label={`Select ${id}`}
                       checked={selectedIds.includes(id)}
+                      disabled={bulkDeleting || bulkTesting}
                       onChange={() => toggleItem(id)}
                       className="size-4 shrink-0 rounded border-dd-border"
                     />

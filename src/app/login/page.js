@@ -1,9 +1,10 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { safeNextPath } from "@/lib/auth/safeNextPath";
 import { post } from "../../shared/utils/api.js";
 import { isBrowser } from "../../shared/utils/typeChecks.js";
+import { LoginBrand } from "./LoginBrand.js";
 import { LoginView } from "./LoginView.js";
 
 export const passkeyCeremony = {
@@ -29,13 +30,32 @@ const OIDC_LOGIN_ERRORS = Object.freeze({
     "This OIDC identity is not on the allowlist. Ask an operator to add your subject, verified email or domain.",
 });
 
+// Bound the network steps independently so the passkey prompt keeps its own deadline.
+const REQUEST_TIMEOUT = 30000;
+
+async function submitCredentials(path, body) {
+  const signal = AbortSignal.timeout(REQUEST_TIMEOUT);
+  const res = await fetch(path, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+    signal,
+  });
+  const data = await res.json().catch(() => ({}));
+  // A timed-out response body must never fall through to the HTTP success branch.
+  signal.throwIfAborted();
+  return { res, data };
+}
+
 export default function LoginPage() {
   const [passkeyAvailable, setPasskeyAvailable] = useState(false);
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [resetHint, setResetHint] = useState("");
   const [retryAfter, setRetryAfter] = useState(0);
-  const [loading, setLoading] = useState(false);
+  const [pending, setPending] = useState("");
+  const inFlight = useRef("");
+  const [errorSource, setErrorSource] = useState("oidc");
   const [hasPassword, setHasPassword] = useState(null);
   const [usingDefaultPassword, setUsingDefaultPassword] = useState(false);
   const [authMode, setAuthMode] = useState("password");
@@ -57,25 +77,23 @@ export default function LoginPage() {
   }, [retryAfter]);
 
   useEffect(() => {
-    const params = new URLSearchParams(window.location.search);
-    setNextPath(safeNextPath(params.get("next")));
-    const oidcError = params.get("error");
-    if (oidcError && Object.prototype.hasOwnProperty.call(OIDC_LOGIN_ERRORS, oidcError)) {
-      setError(OIDC_LOGIN_ERRORS[oidcError]);
-    }
-  }, []);
-
-  useEffect(() => {
+    const controller = new AbortController();
+    let disposed = false;
+    let timeoutId;
     async function checkAuth() {
-      const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 5000);
+      timeoutId = setTimeout(() => controller.abort(), 5000);
       const baseUrl = isBrowser() ? window.location.origin : "";
-      const redirectPath = safeNextPath(new URLSearchParams(window.location.search).get("next"));
+      const params = new URLSearchParams(window.location.search);
+      const redirectPath = safeNextPath(params.get("next"));
+      const oidcError = params.get("error");
       try {
         // Raw fetch: the 5s abort covers headers only. api.get cannot clear it before reading the body.
         const res = await fetch(`${baseUrl}/api/auth/status`, { signal: controller.signal });
+        if (disposed) return;
         clearTimeout(timeoutId);
+        timeoutId = setTimeout(() => controller.abort(), REQUEST_TIMEOUT);
         const data = await res.json();
+        if (disposed) return;
         if (data.authenticated === true || data.requireLogin === false) {
           window.location.assign(loginDestination(redirectPath));
           return;
@@ -89,26 +107,74 @@ export default function LoginPage() {
         setOidcConfigured(data.oidcConfigured === true);
         setOidcLoginLabel(data.oidcLoginLabel || "Sign in with OIDC");
       } catch (err) {
+        if (!disposed) setHasPassword(true);
+      } finally {
         clearTimeout(timeoutId);
-        setHasPassword(true);
+        if (!disposed) {
+          setNextPath(redirectPath);
+          if (oidcError && Object.prototype.hasOwnProperty.call(OIDC_LOGIN_ERRORS, oidcError)) {
+            setError(OIDC_LOGIN_ERRORS[oidcError]);
+          }
+        }
       }
     }
     checkAuth();
+    return () => {
+      disposed = true;
+      clearTimeout(timeoutId);
+      controller.abort();
+    };
   }, []);
 
-  const handlePasskeyLogin = async () => {
-    if (loading || retryAfter > 0) return;
+  // A synchronous guard also covers two submits before React disables the controls.
+  function begin(method) {
+    if (inFlight.current || (method !== "oidc" && retryAfter > 0)) return false;
+    inFlight.current = method;
+    setPending(method);
+    setErrorSource(method);
     setError("");
+    setResetHint("");
+    return true;
+  }
+
+  function finish() {
+    inFlight.current = "";
+    setPending("");
+  }
+
+  function redirectAfterLogin() {
+    window.location.assign(loginDestination(nextPath));
+    inFlight.current = "redirect";
+    setPending("redirect");
+  }
+
+  function finishRequest() {
+    if (inFlight.current !== "redirect") finish();
+  }
+
+  // Restore sign-in after a cancelled navigation or a back/forward cache restore.
+  useEffect(() => {
+    if (pending !== "oidc" && pending !== "redirect") return;
+    const timer = setTimeout(finish, REQUEST_TIMEOUT);
+    window.addEventListener("pageshow", finish);
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener("pageshow", finish);
+    };
+  }, [pending]);
+
+  const handlePasskeyLogin = async () => {
+    if (!begin("passkey")) return;
     if (!window.isSecureContext || !window.PublicKeyCredential) {
       setError("Passkeys require a supported browser and a secure connection.");
+      finishRequest();
       return;
     }
-    setLoading(true);
     try {
       /** JSON transport for both passkey steps. Empty or malformed bodies reject on every status. */
       const request = async (path, body) => {
         try {
-          return await post(`/api/auth/passkey/login/${path}`, body, { strictJson: true, parseEmptyJson: true });
+          return await post(`/api/auth/passkey/login/${path}`, body, { strictJson: true, parseEmptyJson: true, signal: AbortSignal.timeout(REQUEST_TIMEOUT) });
         } catch (err) {
           // Network and parse failures carry no HTTP status.
           if (err?.status === undefined) throw err;
@@ -123,13 +189,13 @@ export default function LoginPage() {
       if (data.mfaRequired) {
         setPassword(""); setMfaCode(""); setMfaRequired(true);
       } else if (data.success === true) {
-        window.location.assign(loginDestination(nextPath));
+        redirectAfterLogin();
       } else {
         setError(data.error || "Passkey sign-in was not completed. Please try again.");
       }
     } catch (err) {
       setError(err.name === "NotAllowedError" ? "Passkey sign-in was cancelled or timed out. Please try again." : err.message || "Passkey sign-in failed. Please try again.");
-    } finally { setLoading(false); }
+    } finally { finishRequest(); }
   };
 
   // The login, MFA and password-change posts stay on raw fetch. On a rejected status, a non-JSON body
@@ -137,14 +203,11 @@ export default function LoginPage() {
   // null for both.
   const handleLogin = async (e) => {
     e.preventDefault();
-    setLoading(true);
-    setError("");
-    setResetHint("");
+    if (!begin("password")) return;
     setMustChange(false);
     setPasswordChangeProof("");
     try {
-      const res = await fetch("/api/auth/login", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ password }) });
-      const data = await res.json().catch(() => ({}));
+      const { res, data } = await submitCredentials("/api/auth/login", { password });
       if (data.mustChangePassword) {
         if (data.requiresPasswordChange && data.proof) setPasswordChangeProof(data.proof);
         setMustChange(true);
@@ -156,26 +219,24 @@ export default function LoginPage() {
         setPassword("");
         return;
       }
-      if (res.ok) { window.location.assign(loginDestination(nextPath)); return; }
+      if (res.ok) { redirectAfterLogin(); return; }
       setError(data.error || "Invalid password");
       if (data.resetHint) setResetHint(data.resetHint);
       if (data.retryAfter) setRetryAfter(Number(data.retryAfter));
     } catch (err) {
       setError("An error occurred. Please try again.");
     } finally {
-      setLoading(false);
+      finishRequest();
     }
   };
 
   // Login step 2: exchange a TOTP or backup code for the real session.
   const handleMfaSubmit = async (e) => {
     e.preventDefault();
-    setLoading(true);
-    setError("");
+    if (!begin("mfa")) return;
     try {
-      const res = await fetch("/api/auth/mfa/verify", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ code: mfaCode }) });
-      const data = await res.json().catch(() => ({}));
-      if (res.ok) { window.location.assign(loginDestination(nextPath)); return; }
+      const { res, data } = await submitCredentials("/api/auth/mfa/verify", { code: mfaCode });
+      if (res.ok) { redirectAfterLogin(); return; }
       setError(data.error || "Invalid code");
       setMfaCode("");
       if (data.retryAfter) setRetryAfter(Number(data.retryAfter));
@@ -184,39 +245,46 @@ export default function LoginPage() {
     } catch (err) {
       setError("An error occurred. Please try again.");
     } finally {
-      setLoading(false);
+      finishRequest();
     }
   };
 
   const handleSetNewPassword = async (e) => {
     e.preventDefault();
-    setLoading(true);
-    setError("");
+    if (!begin("change")) return;
     try {
-      const res = await fetch("/api/auth/change-password", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ proof: passwordChangeProof, newPassword }) });
-      const data = await res.json().catch(() => ({}));
+      const { res, data } = await submitCredentials("/api/auth/change-password", { proof: passwordChangeProof, newPassword });
       if (data.reauthenticate) {
         setPassword(""); setNewPassword(""); setPasswordChangeProof(""); setMustChange(false);
         setError("Password updated. Please sign in with your new password.");
         return;
       }
-      if (res.ok) { window.location.assign(loginDestination(nextPath)); return; }
+      if (res.ok) { redirectAfterLogin(); return; }
       setError(data.error || "Failed to set password");
     } catch (err) {
       setError("An error occurred. Please try again.");
     } finally {
-      setLoading(false);
+      finishRequest();
     }
   };
 
-  const handleOidcLogin = () => { window.location.href = (process.env.NEXT_PUBLIC_BASE_PATH || "") + "/api/auth/oidc/start"; };
+  const handleOidcLogin = () => {
+    if (!begin("oidc")) return;
+    try {
+      window.location.href = (process.env.NEXT_PUBLIC_BASE_PATH || "") + "/api/auth/oidc/start";
+    } catch {
+      setError("An error occurred. Please try again.");
+      finish();
+    }
+  };
 
   if (hasPassword === null) {
     return (
       <main className="flex min-h-screen items-center justify-center bg-dd-bg p-4" role="status" aria-live="polite">
-        <div className="text-center">
-          <span aria-hidden="true" className="material-symbols-outlined mx-auto block animate-spin text-[32px] text-dd-accent">progress_activity</span>
-          <p className="mt-4 text-[13px] text-dd-muted">Loading…</p>
+        <div className="flex flex-col items-center gap-3">
+          <LoginBrand />
+          <span aria-hidden="true" className="material-symbols-outlined mx-auto block motion-safe:animate-spin text-[24px] text-dd-accent">progress_activity</span>
+          <p className="text-[13px] text-dd-muted">Checking sign-in…</p>
         </div>
       </main>
     );
@@ -240,7 +308,9 @@ export default function LoginPage() {
       setPassword={setPassword}
       newPassword={newPassword}
       setNewPassword={setNewPassword}
-      loading={loading}
+      pending={pending}
+      errorSource={errorSource}
+      loading={Boolean(pending)}
       retryAfter={retryAfter}
       resetHint={resetHint}
       handleLogin={handleLogin}

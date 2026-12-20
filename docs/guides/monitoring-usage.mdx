@@ -3,22 +3,26 @@ title: Monitoring usage
 description: Read request history, console output, and the health endpoint after traffic flows.
 ---
 
-Send a few requests, then open **Dashboard → Usage** (`/dashboard/usage`), the dashboard home. The overview starts with gateway, 24-hour activity, latency, and storage monitoring cards, plus in-flight requests and provider health. These refresh every 15 seconds independently of the usage period, with pause and manual refresh controls. The former `/dashboard/monitoring` URL redirects here. Usage statistics follow: request counts, input and output tokens, cached tokens, estimated cost, and output speed, with charts, grouped rows, and provider topology.
+Open **Dashboard → Usage** (`/dashboard/usage`). On **Overview**, select **Today** for the current local calendar day or **24h** for a rolling window. Choose **Custom** to apply a calendar range. On narrow screens the presets share a dropdown.
 
-The Storage card currently labels its type as SQLite even when PostgreSQL is active. Check **Settings → Database** for the active engine rather than using that label to identify the history store.
+The first row shows request counts, input and output tokens, cached tokens, estimated cost, and output speed. The chart and recent requests follow. Expand **Provider connections** to see the map and use the grouped table to compare accounts or models. Combo connection usage follows the selected period. **Combos** also offers a fixed seven-day report. [API key limits](./api-keys.mdx#windowed-limits) show each key's own windows, and are also available under **API Keys**.
 
-Combo/account attribution is under **Dashboard → Combos → Connection usage**, covering the last seven days. API key limits and consumption are below the key list on **Dashboard → API Keys**; see [API key limits](./api-keys.mdx#windowed-limits). Neither block remains on Usage.
+Select **Customize dashboard** to move, rename, resize, hide, or restore widgets. Choose **Save layout** to remember the changes in this browser. **Reset layout** restores the default arrangement in the editor. The separate **Reset** button on Overview can delete usage history and requires confirmation.
 
-Use **Overview** for totals and trends, and **Details** to investigate one request.
+The **Monitoring** widget on Usage refreshes every 15 seconds while the page is visible, independently of the usage period. Choose **Live** to pause, **Paused** to resume, or **Refresh** for an immediate reading. Expand **Runtime and activity details** for the active database engine. SQLite reports the local database size. PostgreSQL skips local file measurements. Open **Monitoring** from the page finder for a standalone view at `/dashboard/monitoring`. This page refreshes every 10 seconds while visible and keeps the last readings on screen if an update fails.
+
+Use **Details** for one request. **Logs** shows recent request lines and can refresh every three seconds while visible.
 
 If usage statistics fail to load or refresh, the overview shows an error and a **Retry usage** button for the selected period or custom range. Previously received usage remains visible and is labeled when it belongs to a different selection. A successful live snapshot can also restore a preset period.
 
+Active requests and provider health appear in the Monitoring widget as soon as it has records. When a list is empty, expand **Runtime and activity details** to see its status.
+
 ## Inspect a request
 
-1. Select the time period. Presets include today, 24 hours, 7 to 365 days, and all history.
-2. Open **Details** and filter by provider or local date-time range.
-3. Open the request row. Check the provider, model, account, key, status, tokens, latency, and time to first token.
-4. Use **Copy all** to copy the redacted detail JSON when reporting a problem.
+1. Open **Details** and choose a provider or leave **All providers** selected.
+2. Filter by local date and time. On narrow screens expand **Date range** to edit the filters. Collapsing them keeps the range active.
+3. Choose **Detail** next to the model. Check the account, key, status, tokens, latency, and time to first token.
+4. Expand **Raw detail (JSON tree)** to inspect the record. Use **Copy all** to copy the redacted detail JSON when reporting a problem.
 
 Custom calendar ranges show totals but omit the preset-only chart. Request details contain payload metadata such as presence, type, and byte length, rather than stored request and response bodies. The JSON tree displays the same detail row.
 
@@ -38,7 +42,7 @@ Ollama (and Ollama Cloud) report cache hits as `prompt_eval_cached_count`, a sub
 
 ## Console log
 
-Open **Console Log** to inspect recent server messages. Filter by level, tag, or text; pause updates, copy or download visible lines, or clear the buffer. The in-memory 2000-line buffer disappears on restart and is separate from persistent usage history.
+Open **Console Log** to inspect recent server messages. Filter by level, tag, or text. Pause updates to inspect a line, or copy or download the visible lines. **Clear** asks for confirmation because it empties the entire buffer, including lines hidden by filters or pause. The 2,000-line buffer disappears on restart. Usage history is stored separately.
 
 
 ## Check HTTP health

@@ -8,149 +8,93 @@ import ProviderLogo from "@/shared/ui/components/ProviderLogo.jsx";
 import { classifyFreeProvider } from "@/shared/constants/providers";
 import getStatusDisplay from "./getStatusDisplay";
 
+/** Keep navigation and the switch side by side. A switch must never follow the card link. */
 export default function ProviderCard({
   providerId,
   provider,
   stats,
-  authType,
   noAuthEnabled,
   savingNoAuth,
   saving = false,
   onToggle,
-  onToggleNoAuth
+  onToggleNoAuth,
+  compatibleFallback,
+  apiLabel,
 }) {
-  const { connected, error, errorCode, errorTime, allDisabled } = stats;
-  const isNoAuth = !!provider.noAuth;
+  const { connected, error, errorCode, errorTime, total, allDisabled } = stats;
+  const noAuth = provider.noAuth && Boolean(onToggleNoAuth);
+  const enabled = noAuth ? noAuthEnabled : !allDisabled;
   const freeClass = classifyFreeProvider(providerId);
-  // Dim only the icon: whole-card opacity pushes the name and badges under WCAG AA contrast.
-  const dimmed = allDisabled || (isNoAuth && !noAuthEnabled);
-
-  const dotColors = {
-    free: "bg-dd-success",
-    oauth: "bg-dd-info",
-    apikey: "bg-dd-warning",
-    compatible: "bg-dd-warning"
-  };
-  const dotLabels = {
-    free: "Free",
-    oauth: "OAuth",
-    apikey: "API Key",
-    compatible: "Compatible"
-  };
+  const action = enabled ? "Disable" : "Enable";
 
   return (
-    <div className="relative group min-w-0">
-      <Link href={`/dashboard/providers/${providerId}`} className="block min-w-0">
-        <Card
-          padding="xs"
-          className="h-full hover:bg-dd-surface-2/[0.01] dark:hover:bg-dd-surface-2/[0.01] transition-colors cursor-pointer">
-
-          <div className="flex min-w-0 items-center gap-3">
-            <div className={`flex size-8 shrink-0 items-center justify-center rounded-dd bg-dd-surface-2${dimmed ? " opacity-50" : ""}`}>
-              {provider.iconUrl ? (
-                <ProviderIcon
-                  src={provider.iconUrl}
-                  alt={provider.name}
-                  size={30}
-                  className="max-h-[30px] max-w-[30px] rounded-dd object-contain"
-                  fallbackText={provider.textIcon || providerId.slice(0, 2).toUpperCase()}
-                />
-              ) : (
-                <ProviderLogo provider={providerId} size={30} />
-              )}
-            </div>
-            <div className="min-w-0 flex-1 pe-12">
-              <h3 className="truncate font-semibold">{provider.name}</h3>
-              <div className="flex min-w-0 items-center gap-1.5 text-xs flex-wrap">
-                {freeClass === "free" &&
-                <Badge variant="success" size="sm">Free</Badge>
-                }
-                {freeClass === "freeTier" &&
-                <Badge variant="info" size="sm">Free Tier</Badge>
-                }
-                {isNoAuth && !noAuthEnabled ?
-                <Badge variant="default" size="sm">
-                    <span className="flex items-center gap-1">
-                      <span className="material-symbols-outlined text-[12px]">
-                        pause_circle
-                      </span>
-                      Disabled
-                    </span>
-                  </Badge> :
-                allDisabled ?
-                <Badge variant="default" size="sm">
-                    <span className="flex items-center gap-1">
-                      <span className="material-symbols-outlined text-[12px]">
-                        pause_circle
-                      </span>
-                      Disabled
-                    </span>
-                  </Badge> :
-                isNoAuth ?
-                <Badge variant="default" size="sm" dot>Enabled</Badge> :
-
-                <>
-                    {getStatusDisplay(connected, error, errorCode)}
-                    {errorTime &&
-                  <span className="text-dd-muted">{errorTime}</span>
-                  }
-                  </>
-                }
-              </div>
-            </div>
-          </div>
-        </Card>
-      </Link>
-      {isNoAuth ?
-      <div className="absolute right-2 top-1/2 -translate-y-1/2">
-          <Toggle
-          size="sm"
-          checked={noAuthEnabled}
-          onChange={() => onToggleNoAuth(!noAuthEnabled)}
-          aria-label={noAuthEnabled ? `Disable ${provider.name}` : `Enable ${provider.name}`}
-          disabled={savingNoAuth} />
-
-        </div> :
-      stats.total > 0 &&
-      <div className="absolute right-2 top-1/2 -translate-y-1/2 opacity-100">
-          <div
-          onClick={(e) => {
-            e.preventDefault();
-            e.stopPropagation();
-          }}>
-
-            <Toggle
-            size="sm"
-            checked={!allDisabled}
-            disabled={saving}
-            onChange={() => onToggle(!allDisabled ? false : true)}
-            aria-label={allDisabled ? `Enable ${provider.name}` : `Disable ${provider.name}`} />
-
+    <Card padding={false} className="flex min-w-0 items-center gap-1 pe-2 transition-colors hover:border-dd-accent focus-within:border-dd-accent">
+      <Link href={`/dashboard/providers/${providerId}`} className="flex min-w-0 flex-1 items-center gap-2.5 self-stretch rounded-dd py-2.5 ps-3 outline-none focus-visible:shadow-dd-focus">
+        <div className={`flex size-8 shrink-0 items-center justify-center rounded-dd bg-dd-surface-2${enabled ? "" : " opacity-50"}`}>
+          {provider.iconUrl || compatibleFallback ? (
+            <ProviderIcon
+              src={provider.iconUrl || `/providers/${providerId}.png`}
+              fallbackSrc={compatibleFallback}
+              alt={provider.name}
+              size={30}
+              className="max-h-[30px] max-w-[30px] rounded-dd object-contain"
+              fallbackText={provider.textIcon || providerId.slice(0, 2).toUpperCase()}
+            />
+          ) : (
+            <ProviderLogo provider={providerId} size={30} />
+          )}
+        </div>
+        <div className="min-w-0 flex-1">
+          <h3 className="truncate text-[13px] font-semibold text-dd-text" title={provider.name}>{provider.name}</h3>
+          <div className="mt-0.5 flex min-w-0 flex-wrap items-center gap-1.5 text-xs text-dd-muted">
+            {!enabled ? <Badge variant="default" size="sm">Disabled</Badge> : noAuth ? (
+              <Badge variant="success" size="sm" dot>Enabled</Badge>
+            ) : getStatusDisplay(connected, error, errorCode, total)}
+            {enabled && errorTime && <span>{errorTime}</span>}
+            {apiLabel && <span>{apiLabel}</span>}
+            {freeClass === "free" && <span>Free</span>}
+            {freeClass === "freeTier" && <span>Free Tier</span>}
           </div>
         </div>
-      }
-    </div>);
-
+      </Link>
+      {noAuth || total > 0 ? (
+        <Toggle
+          size="sm"
+          checked={enabled}
+          disabled={noAuth ? savingNoAuth : saving}
+          onChange={noAuth ? onToggleNoAuth : onToggle}
+          aria-label={`${action} ${provider.name}`}
+          title={`${action} provider`}
+        />
+      ) : (
+        <span aria-hidden="true" className="pointer-events-none material-symbols-outlined text-[18px] text-dd-subtle">chevron_right</span>
+      )}
+    </Card>
+  );
 }
+
 ProviderCard.propTypes = {
   providerId: PropTypes.string.isRequired,
   provider: PropTypes['shape']({
     id: PropTypes.string.isRequired,
     name: PropTypes.string.isRequired,
-    color: PropTypes.string,
+    iconUrl: PropTypes.string,
     textIcon: PropTypes.string,
-    noAuth: PropTypes.bool
+    noAuth: PropTypes.bool,
   }).isRequired,
   stats: PropTypes['shape']({
     connected: PropTypes.number,
     error: PropTypes.number,
     errorCode: PropTypes.string,
-    errorTime: PropTypes.string
+    errorTime: PropTypes.string,
+    total: PropTypes.number,
+    allDisabled: PropTypes.bool,
   }).isRequired,
-  authType: PropTypes.string,
   noAuthEnabled: PropTypes.bool,
   savingNoAuth: PropTypes.bool,
   saving: PropTypes.bool,
   onToggle: PropTypes.func,
-  onToggleNoAuth: PropTypes.func
+  onToggleNoAuth: PropTypes.func,
+  compatibleFallback: PropTypes.string,
+  apiLabel: PropTypes.string,
 };

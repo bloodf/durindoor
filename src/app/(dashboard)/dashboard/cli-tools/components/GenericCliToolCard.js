@@ -1,18 +1,18 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useRef, useCallback } from "react";
 import { ModelSelectModal, ManualConfigModal } from "@/shared/components";
 import { Card } from "@/shared/ui/components/Card";
 import Button from "@/shared/ui/components/Button";
 import IconButton from "@/shared/ui/components/IconButton";
 import { Badge } from "@/shared/ui/components/Badge";
 import Image from "next/image";
-import BaseUrlSelect from "./BaseUrlSelect";
-import ApiKeySelect from "./ApiKeySelect";
-import { matchKnownEndpoint } from "./cliEndpointMatch";
+import { CliSettingsActions, CliConnectionFields, CliModelField } from "./CliSettingsFields";
+import { ensureV1, matchKnownEndpoint } from "./cliEndpointMatch";
 import { loadActiveCliModels } from "./loadActiveCliModels.js";
-import { isString } from "@/shared/utils/typeChecks";
+import { isBoolean, isRecord, isString } from "@/shared/utils/typeChecks";
 import api from "@/shared/utils/api";
+import { previewCliUrl, useCliStatus } from "./cliToolState.js";
 import DocsLink from "@/shared/components/DocsLink";
 
 const DEFAULT_MODEL = "provider/model-id";
@@ -40,8 +40,10 @@ const isMultiModel = (toolId) => toolId === "pi";
 
 const getDurinDoorProvider = (config) => config?.providers?.durindoor || config?.providers?.["9router"];
 
-const getConfiguredModels = (config) =>
-  (getDurinDoorProvider(config)?.models || []).map((m) => (isString(m) ? m : m?.id)).filter(Boolean);
+const getConfiguredModels = (config) => {
+  const models = getDurinDoorProvider(config)?.models;
+  return Array.isArray(models) ? models.map((m) => (isString(m) ? m : m?.id)).filter(isString) : [];
+};
 
 const getConfiguredModel = (config) =>
   config?.model || config?.openai?.model || getConfiguredModels(config)[0] || "";
@@ -55,12 +57,18 @@ const getConfiguredBaseUrl = (config) => {
  * Settings card shared by CLI tools whose config is one OpenAI-compatible endpoint
  * (Pi, Crush, ForgeCode, Smelt, CodeWhale). Talks to `/api/cli-tools/<toolId>-settings`.
  */
-export default function GenericCliToolCard({
+export default function GenericCliToolCard(props) {
+  // Never carry credentials or model drafts across different CLI configurations.
+  return <GenericCliEditor key={props.tool.id} {...props} />;
+}
+
+function GenericCliEditor({
   tool,
   isExpanded,
   onToggle,
   baseUrl,
   apiKeys,
+  keyRequired = false,
   activeProviders = [],
   hasActiveProviders,
   cloudEnabled,
@@ -70,14 +78,13 @@ export default function GenericCliToolCard({
   tailscaleEnabled,
   tailscaleUrl
 }) {
-  const [status, setStatus] = useState(initialStatus || null);
-  const [checking, setChecking] = useState(false);
+  const writeLock = useRef(false);
   const [applying, setApplying] = useState(false);
   const [restoring, setRestoring] = useState(false);
   const [message, setMessage] = useState(null);
   const [selectedApiKey, setSelectedApiKey] = useState("");
-  const [selectedModel, setSelectedModel] = useState(() => getConfiguredModel(initialStatus?.config));
-  const [selectedModels, setSelectedModels] = useState(() => getConfiguredModels(initialStatus?.config));
+  const [modelDraft, setSelectedModel] = useState(null);
+  const [modelsDraft, setModelsDraft] = useState(null);
   const [loadingActiveModels, setLoadingActiveModels] = useState(false);
   const [modalOpen, setModalOpen] = useState(false);
   const [showManualConfigModal, setShowManualConfigModal] = useState(false);
@@ -87,38 +94,19 @@ export default function GenericCliToolCard({
   const multiModel = isMultiModel(tool.id);
   const canSelectModel = hasActiveProviders ?? activeProviders.length > 0;
 
-  const syncModelsFromStatus = (data) => {
-    const cfg = data?.config;
-    if (multiModel) {
-      const ids = getConfiguredModels(cfg);
-      if (ids.length > 0) setSelectedModels(ids);
-    } else {
-      const configured = getConfiguredModel(cfg);
-      if (configured) setSelectedModel((prev) => prev || configured);
+  const read = useCallback(async () => {
+    const { data } = await readReply(api.get(endpointUrl, BARE_JSON_REPLY));
+    if (!isRecord(data) || !isBoolean(data.installed)) {
+      throw new Error(data?.error || "Could not read the local configuration.");
     }
-  };
+    return data;
+  }, [endpointUrl]);
+  const { status, checking, error: readError, refresh: checkStatus } = useCliStatus(initialStatus, isExpanded, read);
+  const selectedModel = modelDraft ?? getConfiguredModel(status?.config);
+  const selectedModels = modelsDraft ?? getConfiguredModels(status?.config);
+  const updateModels = (change) => setModelsDraft((draft) => change(draft ?? selectedModels));
 
-  const checkStatus = async () => {
-    setChecking(true);
-    try {
-      const { data } = await readReply(api.get(endpointUrl, BARE_JSON_REPLY));
-      setStatus(data);
-      syncModelsFromStatus(data);
-    } catch (error) {
-      setStatus({ installed: false, error: error.message });
-    } finally {
-      setChecking(false);
-    }
-  };
-
-  useEffect(() => {
-    if (isExpanded && !status) checkStatus();
-  }, [isExpanded]);
-
-  const getEffectiveBaseUrl = () => {
-    const url = customBaseUrl || `${baseUrl}/v1`;
-    return url.endsWith("/v1") ? url : `${url}/v1`;
-  };
+  const getEffectiveBaseUrl = () => ensureV1(customBaseUrl.trim() || baseUrl);
 
   const currentBaseUrl = getConfiguredBaseUrl(status?.config);
 
@@ -131,50 +119,59 @@ export default function GenericCliToolCard({
 
   const configStatus = getConfigStatus();
 
-  const getKeyToUse = (fallback) => selectedApiKey?.trim() || (!cloudEnabled ? "sk_durindoor" : fallback);
+  const getKeyToUse = (fallback) => selectedApiKey.trim() || (!cloudEnabled && !keyRequired ? "sk_durindoor" : fallback);
+  // Placeholders belong in manual examples only. Never write them to a client configuration.
+  const applyDisabled = (keyRequired && !selectedApiKey.trim()) ||
+    (multiModel ? !selectedModels.length || loadingActiveModels : !selectedModel.trim());
 
   const handleApply = async () => {
+    if (writeLock.current || applyDisabled) return;
+    writeLock.current = true;
     setApplying(true);
     setMessage(null);
     try {
       const payload = { baseUrl: getEffectiveBaseUrl(), apiKey: getKeyToUse(null) };
-      if (multiModel) payload.models = selectedModels.length > 0 ? selectedModels : [DEFAULT_MODEL];
-      else payload.model = selectedModel;
+      if (multiModel) payload.models = selectedModels;
+      else payload.model = selectedModel.trim();
 
       const { ok, data } = await readReply(api.post(endpointUrl, payload, JSON_REPLY));
-      if (ok) {
+      if (ok && isRecord(data)) {
         setMessage({ type: "success", text: data.message || "Settings applied successfully!" });
-        checkStatus();
+        await checkStatus();
       } else {
-        setMessage({ type: "error", text: data.error || "Failed to apply settings" });
+        setMessage({ type: "error", text: data?.error || "Failed to apply settings" });
       }
     } catch (error) {
       setMessage({ type: "error", text: error.message });
     } finally {
+      writeLock.current = false;
       setApplying(false);
     }
   };
 
   const handleReset = async () => {
+    if (writeLock.current || !status?.has9Router) return;
+    writeLock.current = true;
     setRestoring(true);
     setMessage(null);
     try {
       const { ok, data } = await readReply(api.del(endpointUrl, BARE_JSON_REPLY));
-      if (ok) {
+      if (ok && isRecord(data)) {
         setMessage({ type: "success", text: data.message || "Settings reset successfully!" });
-        checkStatus();
+        await checkStatus();
       } else {
-        setMessage({ type: "error", text: data.error || "Failed to reset settings" });
+        setMessage({ type: "error", text: data?.error || "Failed to reset settings" });
       }
     } catch (error) {
       setMessage({ type: "error", text: error.message });
     } finally {
+      writeLock.current = false;
       setRestoring(false);
     }
   };
 
   const handleSelectModel = (model) => {
-    if (multiModel) setSelectedModels((prev) => (prev.includes(model.value) ? prev : [...prev, model.value]));
+    if (multiModel) updateModels((prev) => (prev.includes(model.value) ? prev : [...prev, model.value]));
     else setSelectedModel(model.value);
     setModalOpen(false);
   };
@@ -184,7 +181,7 @@ export default function GenericCliToolCard({
     setMessage(null);
     try {
       const models = await loadActiveCliModels();
-      setSelectedModels((previous) => [...new Set([...previous, ...models])]);
+      updateModels((previous) => [...new Set([...previous, ...models])]);
     } catch (error) {
       setMessage({ type: "error", text: error.message });
     } finally {
@@ -193,8 +190,8 @@ export default function GenericCliToolCard({
   };
 
   const getManualConfigs = () => {
-    const url = getEffectiveBaseUrl();
-    const key = getKeyToUse("<API_KEY_FROM_DASHBOARD>");
+    const url = previewCliUrl(getEffectiveBaseUrl());
+    const key = "<API_KEY_FROM_DASHBOARD>";
     const model = selectedModel || DEFAULT_MODEL;
 
     switch (tool.id) {
@@ -218,8 +215,6 @@ export default function GenericCliToolCard({
         return [];
     }
   };
-
-  const applyDisabled = multiModel ? false : !selectedModel;
 
   return (
     <Card padding={false} className="overflow-hidden p-4">
@@ -245,7 +240,7 @@ export default function GenericCliToolCard({
       </button>
 
       {isExpanded &&
-      <div className="mt-4 pt-4 border-t border-dd-border flex flex-col gap-4">
+      <div className="mt-3 flex flex-col gap-3 border-t border-dd-border pt-3">
           {checking &&
         <div className="flex items-center gap-2 text-dd-muted">
               <span aria-hidden="true" className="material-symbols-outlined animate-spin">progress_activity</span>
@@ -253,26 +248,17 @@ export default function GenericCliToolCard({
             </div>
         }
 
-          {!checking && status && !status.installed &&
-        <div className="flex flex-col gap-4">
-              <div className="flex flex-col gap-3 p-4 bg-dd-warning/10 border border-dd-warning/30 rounded-dd-lg">
-                <div className="flex items-start gap-3">
-                  <span aria-hidden="true" className="material-symbols-outlined text-dd-warning">warning</span>
-                  <div className="flex-1">
-                    <p className="font-medium text-dd-warning">{tool.name} not detected locally</p>
-                    <p className="text-sm text-dd-muted mt-1">Manual configuration is still available if DurinDoor is deployed on a remote server.</p>
-                  </div>
-                </div>
-                <div className="flex flex-wrap items-center gap-2 pl-9">
-                  <Button variant="secondary" size="sm" onClick={() => setShowManualConfigModal(true)} className="!bg-dd-surface !border-dd-warning/40 !text-dd-warning">
-                    <span aria-hidden="true" className="material-symbols-outlined text-[18px] mr-1">content_copy</span>
-                    Manual Config
-                  </Button>
-                  <DocsLink path="integrations/other-tools#install-commands" label="How to install" />
-                </div>
+          {!checking && (readError || status?.installed === false) && (
+            <div className="flex flex-wrap items-center gap-2 text-xs">
+              <div className="min-w-0 flex-[1_1_14rem]">
+                <p className="font-medium text-dd-warning">{readError || `${tool.name} not detected locally`}</p>
+                <p className="text-dd-muted">For a remote installation, copy the manual configuration.</p>
               </div>
+              <Button variant="secondary" size="sm" icon="refresh" onClick={checkStatus}>Check again</Button>
+              {!status?.installed && <Button variant="ghost" size="sm" icon="content_copy" onClick={() => setShowManualConfigModal(true)}>Manual Config</Button>}
+              <DocsLink path="integrations/other-tools#install-commands" label="How to install" />
             </div>
-        }
+          )}
 
           {!checking && status?.installed &&
         <>
@@ -294,32 +280,16 @@ export default function GenericCliToolCard({
                   </div>
             }
 
-                <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-[8rem_auto_1fr] sm:items-center sm:gap-2">
-                  <span className="text-xs font-semibold text-dd-text sm:text-right sm:text-sm">Select Endpoint</span>
-                  <span aria-hidden="true" className="material-symbols-outlined hidden text-dd-muted text-[14px] sm:inline">arrow_forward</span>
-                  <BaseUrlSelect
-                value={customBaseUrl || getEffectiveBaseUrl()}
-                onChange={setCustomBaseUrl}
-                requiresExternalUrl={tool.requiresExternalUrl}
-                tunnelEnabled={tunnelEnabled}
-                tunnelPublicUrl={tunnelPublicUrl}
-                tailscaleEnabled={tailscaleEnabled}
-                tailscaleUrl={tailscaleUrl} />
-                </div>
-
-                {currentBaseUrl &&
-            <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-[8rem_auto_1fr_auto] sm:items-center sm:gap-2">
-                    <span className="text-xs font-semibold text-dd-text sm:text-right sm:text-sm">Current</span>
-                    <span aria-hidden="true" className="material-symbols-outlined hidden text-dd-muted text-[14px] sm:inline">arrow_forward</span>
-                    <span className="min-w-0 truncate rounded-dd bg-dd-surface-2 px-2 py-2 text-xs text-dd-muted sm:py-1.5">{currentBaseUrl}</span>
-                  </div>
-            }
-
-                <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-[8rem_auto_1fr_auto] sm:items-center sm:gap-2">
-                  <span className="text-xs font-semibold text-dd-text sm:text-right sm:text-sm">API Key</span>
-                  <span aria-hidden="true" className="material-symbols-outlined hidden text-dd-muted text-[14px] sm:inline">arrow_forward</span>
-                  <ApiKeySelect value={selectedApiKey} onChange={setSelectedApiKey} apiKeys={apiKeys} cloudEnabled={cloudEnabled} />
-                </div>
+                <CliConnectionFields
+                  endpoint={customBaseUrl || getEffectiveBaseUrl()}
+                  onEndpointChange={setCustomBaseUrl}
+                  current={currentBaseUrl}
+                  requiresExternalUrl={tool.requiresExternalUrl}
+                  tunnelEnabled={tunnelEnabled} tunnelPublicUrl={tunnelPublicUrl}
+                  tailscaleEnabled={tailscaleEnabled} tailscaleUrl={tailscaleUrl}
+                  apiKey={selectedApiKey} onKeyChange={setSelectedApiKey}
+                  apiKeys={apiKeys} keyRequired={keyRequired} cloudEnabled={cloudEnabled}
+                />
 
                 {multiModel ?
             <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-[8rem_auto_1fr] sm:items-start sm:gap-2">
@@ -332,7 +302,7 @@ export default function GenericCliToolCard({
                   selectedModels.map((modelId) =>
                   <span key={modelId} className="inline-flex items-center gap-1 rounded-dd border border-dd-border bg-dd-surface-2 pl-2 text-xs text-dd-text">
                             <span className="break-all">{modelId}</span>
-                            <IconButton icon="close" label={`Remove ${modelId}`} size="sm" onClick={() => setSelectedModels((prev) => prev.filter((m) => m !== modelId))} className="text-dd-muted hover:text-dd-danger" />
+                            <IconButton icon="close" label={`Remove ${modelId}`} size="sm" onClick={() => updateModels((prev) => prev.filter((m) => m !== modelId))} className="text-dd-muted hover:text-dd-danger" />
                           </span>
                   )
                   }
@@ -343,21 +313,18 @@ export default function GenericCliToolCard({
                         </Button>
                         <Button variant="ghost" size="sm" loading={loadingActiveModels} disabled={loadingActiveModels} onClick={handleAddAllActiveModels}>Add All Active Models</Button>
                         {selectedModels.length > 0 &&
-                  <Button variant="ghost" size="sm" onClick={() => setSelectedModels([])} className="ml-auto text-dd-muted hover:text-dd-danger">Clear all</Button>
+                  <Button variant="ghost" size="sm" onClick={() => setModelsDraft([])} className="ml-auto text-dd-muted hover:text-dd-danger">Clear all</Button>
                   }
                       </div>
                     </div>
                   </div> :
 
-            <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-[8rem_auto_1fr_auto] sm:items-center sm:gap-2">
-                    <span className="text-xs font-semibold text-dd-text sm:text-right sm:text-sm">Default Model</span>
-                    <span aria-hidden="true" className="material-symbols-outlined hidden text-dd-muted text-[14px] sm:inline">arrow_forward</span>
-                    <div className="relative w-full min-w-0">
-                      <input type="text" aria-label="Model ID" value={selectedModel} onChange={(e) => setSelectedModel(e.target.value)} placeholder={DEFAULT_MODEL} className="w-full min-w-0 pl-2 pr-12 py-2 bg-dd-surface rounded-dd border border-dd-border text-xs focus:outline-none focus:ring-1 focus-visible:shadow-dd-focus sm:py-1.5" />
-                      {selectedModel && <IconButton icon="close" label="Clear model" size="sm" onClick={() => setSelectedModel("")} className="absolute right-1 top-1/2 -translate-y-1/2 text-dd-muted hover:text-dd-danger" />}
-                    </div>
-                    <Button onClick={() => setModalOpen(true)} disabled={!canSelectModel} className={`w-full sm:w-auto rounded-dd border px-2 py-2 text-xs transition-colors sm:py-1.5 whitespace-nowrap sm:shrink-0 ${canSelectModel ? "bg-dd-surface border-dd-border text-dd-text hover:border-dd-accent cursor-pointer" : "opacity-50 cursor-not-allowed border-dd-border"}`}>Select</Button>
-                  </div>
+                  <CliModelField
+                    label="Default Model" value={selectedModel} onChange={setSelectedModel}
+                    placeholder={DEFAULT_MODEL}
+                    canPick={canSelectModel}
+                    onPick={() => setModalOpen(true)}
+                  />
             }
               </div>
 
@@ -368,17 +335,12 @@ export default function GenericCliToolCard({
                 </div>
           }
 
-              <div className="grid grid-cols-1 gap-2 sm:flex sm:items-center">
-                <Button variant="primary" size="sm" onClick={handleApply} disabled={applyDisabled} loading={applying}>
-                  <span aria-hidden="true" className="material-symbols-outlined text-[14px] mr-1">save</span>Apply
-                </Button>
-                <Button variant="secondary" size="sm" onClick={handleReset} disabled={!status?.has9Router} loading={restoring}>
-                  <span aria-hidden="true" className="material-symbols-outlined text-[14px] mr-1">restore</span>Reset
-                </Button>
-                <Button variant="ghost" size="sm" onClick={() => setShowManualConfigModal(true)}>
-                  <span aria-hidden="true" className="material-symbols-outlined text-[14px] mr-1">content_copy</span>Manual Config
-                </Button>
-              </div>
+              <CliSettingsActions
+                tool={tool} applying={applying} restoring={restoring}
+                onApply={handleApply} onReset={handleReset} onManual={() => setShowManualConfigModal(true)}
+                applyDisabled={applyDisabled}
+                resetDisabled={!status?.has9Router}
+              />
             </>
         }
         </div>

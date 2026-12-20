@@ -52,7 +52,26 @@ describe("endpoint and API-key page split", () => {
     await act(async () => within(tunnelRow).getByRole("button", { name: "Enable" }).click());
 
     expect(within(tunnelRow).getByText('Security required: Enable "Require API key" before activating the tunnel.')).toBeTruthy();
+    await act(async () => within(tunnelRow).getByRole("button", { name: "Enable" }).click());
+    expect(within(document.body).queryByRole("button", { name: "Start Tunnel" })).toBeNull();
     expect(fetch).not.toHaveBeenCalledWith("/api/tunnel/enable", expect.anything());
+  });
+
+  it("keeps Tailscale retries behind the dashboard login check", async () => {
+    const fetch = vi.fn(async (url) => {
+      if (String(url) === "/api/settings") return response({ requireApiKey: true, requireLogin: false, hasPassword: true });
+      if (String(url) === "/api/tunnel/status") return response({ tunnel: { enabled: false }, tailscale: { enabled: false } });
+      if (String(url) === "/api/monitoring") return response({});
+      throw new Error(`Unexpected request: ${url}`);
+    });
+    vi.stubGlobal("fetch", fetch);
+    await act(async () => root.render(React.createElement(EndpointPageClient)));
+    const row = within(container).getByText("Tailscale").closest("div.flex");
+    for (let attempt = 0; attempt < 2; attempt++) {
+      await act(async () => within(row).getByRole("button", { name: "Enable" }).click());
+      expect(row.textContent).toContain("Security required");
+    }
+    expect(fetch.mock.calls.some(([url]) => String(url).includes("tailscale-"))).toBe(false);
   });
 
   it("keeps the Require API key warning target on the endpoint page", () => {

@@ -4,7 +4,9 @@ import { useEffect, useState, useCallback, useRef } from "react";
 import { requestJSON } from "../providers/workflowRequests.js";
 import api from "@/shared/utils/api";
 import PropTypes from "prop-types";
+import { isString } from "@/shared/utils/typeChecks.js";
 import { Card, CardContent, CardHeader } from "@/shared/ui/components/Card.jsx";
+import Disclosure from "@/shared/ui/components/Disclosure.jsx";
 import Button from "@/shared/ui/components/Button.jsx";
 import Input from "@/shared/ui/components/Input.jsx";
 import Modal from "@/shared/ui/components/Modal.jsx";
@@ -14,7 +16,6 @@ import IconButton from "@/shared/ui/components/IconButton.jsx";
 import Select from "@/shared/ui/components/Select.jsx";
 import PromptDialog from "@/shared/ui/components/PromptDialog.jsx";
 import { filterApiKeys, groupLabelsForKey } from "./apiKeyFilters";
-import DataTable from "@/shared/ui/components/DataTable.jsx";
 import Checkbox from "@/shared/ui/components/Checkbox.jsx";
 import Field from "@/shared/ui/components/Field.jsx";
 import { Badge } from "@/shared/ui/components/Badge.jsx";
@@ -51,92 +52,48 @@ function ApiKeyRow({ apiKey, groupLabels = [], onToggle, onReveal, onRotate, onE
   const active = apiKey.isActive ?? true;
   const expiry = formatKeyExpiry(apiKey.expiresAt);
   const overflowReached = policyUsage.tokensExceeded || policyUsage.costExceeded;
+  const access = apiKey.policy?.modelAccess;
+  const patterns = Array.isArray(access?.patterns) ? access.patterns : [];
+  const allowedCombos = Array.isArray(apiKey.allowedCombos) ? apiKey.allowedCombos : [];
+
   return (
-    <div
-      className={`group flex flex-col gap-3 rounded-dd-lg px-3 py-3 transition-colors hover:bg-dd-surface-2 sm:flex-row sm:items-start ${
-        active ? "" : "opacity-60"
-      }`}
-    >
-      <div className="min-w-0 flex-1">
-        <div className="flex flex-wrap items-center gap-2">
-          <p className="truncate text-[13px] font-semibold text-dd-text">{apiKey.name}</p>
-          <Badge tone={active ? "success" : "warning"} size="sm">
-            <span className="flex items-center gap-1">
-              <span aria-hidden="true" className={`block size-1.5 rounded-full ${active ? "bg-dd-success" : "bg-dd-warning"}`} />
-              {active ? "Active" : "Paused"}
-            </span>
-          </Badge>
-          {apiKey.isAdmin ? <Badge tone="accent" size="sm">Admin</Badge> : null}
-          {groupLabels.map((label) => (
-            <Badge key={label} tone="accent" size="sm">{label}</Badge>
-          ))}
-          {apiKey.policy?.modelAccess?.mode === "allow" ? (
-            <Badge tone="accent" size="sm" title={apiKey.policy.modelAccess.patterns.join(", ")}>
-              Allow: {apiKey.policy.modelAccess.patterns.length} rules
+    <div className="flex min-w-0 flex-wrap items-start gap-x-4 gap-y-2 py-3">
+      <div className="min-w-0 flex-[1_1_19rem]">
+        <div className="flex min-w-0 flex-wrap items-center gap-2">
+          <p className="min-w-0 text-[13px] font-semibold text-dd-text [overflow-wrap:anywhere]">{apiKey.name}</p>
+          <code className="break-all font-mono text-xs text-dd-muted">{apiKey.maskedKey || "***"}</code>
+          <Badge tone={active ? "success" : "warning"} size="sm">{active ? "Active" : "Paused"}</Badge>
+          {apiKey.isAdmin && <Badge tone="accent" size="sm">Admin</Badge>}
+          {groupLabels.map((label) => <Badge key={label} tone="neutral" size="sm">{label}</Badge>)}
+          {["allow", "deny"].includes(access?.mode) && (
+            <Badge tone={access.mode === "allow" ? "accent" : "warning"} size="sm" title={patterns.join(", ")}>
+              {access.mode === "allow" ? "Allow" : "Blocked"} · {patterns.length} rules
             </Badge>
-          ) : null}
-          {apiKey.policy?.modelAccess?.mode === "deny" ? (
-            <Badge tone="warning" size="sm" title={apiKey.policy.modelAccess.patterns.join(", ")}>
-              Blocked: {apiKey.policy.modelAccess.patterns.length} rules
-            </Badge>
-          ) : null}
-        </div>
-        <code className="mt-1 block font-mono text-xs text-dd-muted">{apiKey.maskedKey || "***"}</code>
-        <div className="mt-2 flex flex-wrap items-center gap-1.5 text-[11px]">
-          <span className="inline-flex items-center gap-1 rounded-dd bg-dd-surface-2 px-1.5 py-0.5 text-dd-muted">
-            <span aria-hidden="true" className="material-symbols-outlined text-[13px] leading-none">schedule</span>
-            Created {new Date(apiKey.createdAt).toLocaleDateString()}
-          </span>
-          <span
-            className={`inline-flex items-center gap-1 rounded-dd px-1.5 py-0.5 ${
-              expiry.danger
-                ? "border border-dd-danger/30 bg-dd-danger/10 text-dd-danger"
-                : "bg-dd-surface-2 text-dd-muted"
-            }`}
-          >
-            <span aria-hidden="true" className="material-symbols-outlined text-[13px] leading-none">event</span>
-            {expiry.text}
-          </span>
-          <span
-            className={`inline-flex items-center gap-1 rounded-dd px-1.5 py-0.5 ${
-              policyInvalid || overflowReached
-                ? "border border-dd-danger/30 bg-dd-danger/10 text-dd-danger"
-                : "bg-dd-surface-2 text-dd-muted"
-            }`}
-          >
-            <span aria-hidden="true" className="material-symbols-outlined text-[13px] leading-none">tune</span>
-            {policyInvalid
-              ? "Invalid policy"
-              : `Models: ${apiKey.policy?.allowedModels?.length ? apiKey.policy.allowedModels.length : "All"}`}
-          </span>
-          <span className="inline-flex items-center gap-1 rounded-dd bg-dd-surface-2 px-1.5 py-0.5 text-dd-muted">
-            <span aria-hidden="true" className="material-symbols-outlined text-[13px] leading-none">data_usage</span>
-            <span className="dd-tnum">{policyUsage.tokens} tok · {policyUsage.cost}</span>
-            {overflowReached ? " · limit reached" : ""}
-          </span>
-          <span className="inline-flex items-center gap-1 rounded-dd bg-dd-surface-2 px-1.5 py-0.5 text-dd-muted">
-            <span aria-hidden="true" className="material-symbols-outlined text-[13px] leading-none">speed</span>
-            {apiKey.dailyLimitTokens == null ? "No daily limit" : `${apiKey.dailyLimitTokens.toLocaleString()}/day`}
-          </span>
-        </div>
-        <div className="mt-1.5 flex flex-wrap items-center gap-1">
-          <span className="text-[11px] text-dd-muted">Combos:</span>
-          {Array.isArray(apiKey.allowedCombos) && apiKey.allowedCombos.length > 0 ? (
-            apiKey.allowedCombos.map((c) => (
-              <span
-                key={c}
-                className="rounded-dd bg-dd-accent-soft px-1.5 py-0.5 text-[11px] text-dd-accent"
-              >
-                {c}
-              </span>
-            ))
-          ) : (
-            <span className="rounded-dd bg-dd-accent-soft px-1.5 py-0.5 text-[11px] text-dd-accent">All</span>
           )}
+          {policyInvalid && <Badge tone="danger" size="sm">Invalid policy</Badge>}
+          {overflowReached && <Badge tone="danger" size="sm">Limit reached</Badge>}
         </div>
-        {keyUsage && <KeyUsageSummary usage={keyUsage} />}
+        <details className="group/usage mt-1.5 text-xs text-dd-muted">
+          <summary className="cursor-pointer list-none hover:text-dd-text [&::-webkit-details-marker]:hidden">
+            <span className="inline-flex flex-wrap items-center gap-x-3 gap-y-1">
+              <span className={expiry.danger ? "font-medium text-dd-danger" : ""}>{expiry.text}</span>
+              <span className="dd-tnum">{policyUsage.tokens} tok · {policyUsage.cost}</span>
+              {apiKey.dailyLimitTokens != null && <span>{apiKey.dailyLimitTokens.toLocaleString()}/day</span>}
+              <span className="inline-flex items-center gap-1 font-medium text-dd-text">
+                Details<span aria-hidden="true" className="material-symbols-outlined text-[15px] group-open/usage:rotate-180">expand_more</span>
+              </span>
+            </span>
+          </summary>
+          <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 [overflow-wrap:anywhere]">
+            {apiKey.createdAt && <span>Created {new Date(apiKey.createdAt).toLocaleDateString()}</span>}
+            <span>Models · {apiKey.policy?.allowedModels?.length || "All"}</span>
+            <span>Combos · {allowedCombos.length ? allowedCombos.join(", ") : "All"}</span>
+            {apiKey.dailyLimitTokens == null && <span>No daily limit</span>}
+          </div>
+          {keyUsage && <KeyUsageSummary usage={keyUsage} />}
+        </details>
       </div>
-      <div className="flex w-full shrink-0 flex-wrap justify-end gap-1 sm:w-auto">
+      <div className="flex min-w-0 flex-wrap items-center gap-1">
         <Toggle
           size="sm"
           checked={active}
@@ -144,55 +101,17 @@ function ApiKeyRow({ apiKey, groupLabels = [], onToggle, onReveal, onRotate, onE
           aria-label={active ? `Pause ${apiKey.name}` : `Resume ${apiKey.name}`}
         />
         <IconButton
-          icon="vpn_key"
-          label={`Model access for ${apiKey.name}`}
-          variant="ghost"
-          size="md"
-          className="opacity-100 sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100"
-          onClick={() => onModelAccess(apiKey)}
-        />
-        <IconButton
-          icon="speed"
-          label={`Limits for ${apiKey.name}`}
-          variant="ghost"
-          size="md"
-          className="opacity-100 sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100"
-          onClick={() => onLimits(apiKey)}
-        />
-        <IconButton
           icon={copied === `reveal_${apiKey.id}` ? "check" : "content_copy"}
           label={`Reveal and copy ${apiKey.name}`}
-          variant="ghost"
-          size="md"
-          className={`opacity-100 sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100 ${
-            copied === `reveal_${apiKey.id}` ? "text-dd-success" : ""
-          }`}
+          size="sm"
+          className={copied === `reveal_${apiKey.id}` ? "text-dd-success" : ""}
           onClick={() => onReveal(apiKey.id)}
         />
-        <IconButton
-          icon="autorenew"
-          label={`Rotate API key ${apiKey.name}`}
-          variant="ghost"
-          size="md"
-          className="opacity-100 sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100"
-          onClick={() => onRotate(apiKey)}
-        />
-        <IconButton
-          icon="edit"
-          label={`Edit ${apiKey.name}`}
-          variant="ghost"
-          size="md"
-          className="opacity-100 sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100"
-          onClick={() => onEdit(apiKey)}
-        />
-        <IconButton
-          icon="delete"
-          label={`Delete ${apiKey.name}`}
-          variant="ghost"
-          size="md"
-          className="text-dd-danger opacity-100 hover:bg-dd-danger/10 sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100"
-          onClick={() => onDelete(apiKey.id)}
-        />
+        <IconButton icon="edit" label={`Edit ${apiKey.name}`} size="sm" onClick={() => onEdit(apiKey)} />
+        <IconButton icon="vpn_key" label={`Model access for ${apiKey.name}`} size="sm" onClick={() => onModelAccess(apiKey)} />
+        <IconButton icon="speed" label={`Limits for ${apiKey.name}`} size="sm" onClick={() => onLimits(apiKey)} />
+        <IconButton icon="autorenew" label={`Rotate API key ${apiKey.name}`} size="sm" onClick={() => onRotate(apiKey)} />
+        <IconButton icon="delete" label={`Delete ${apiKey.name}`} size="sm" className="text-dd-danger hover:bg-dd-danger/10" onClick={() => onDelete(apiKey.id)} />
       </div>
     </div>
   );
@@ -238,6 +157,156 @@ function emptyAddKeyPolicy() {
   return emptyApiKeyPolicyDraft();
 }
 
+const expiryOptions = API_KEY_EXPIRY_PRESETS.map((preset) => ({ value: preset.value, label: preset.label }));
+
+function KeySettings({
+  expiry, setExpiry, dailyLimit, setDailyLimit, endOfDay, setEndOfDay,
+  customExpiry, setCustomExpiry, admin, setAdmin, setStatus,
+}) {
+  return (
+    <>
+      <div className="grid min-w-0 gap-3 sm:grid-cols-2">
+        <Input
+          label="Daily token limit"
+          type="number"
+          min="0"
+          step="1"
+          value={dailyLimit}
+          onChange={(event) => { setDailyLimit(event.target.value); setStatus(null); }}
+          placeholder="Unlimited"
+        />
+        <Field label="Expiry">
+          <Select
+            value={expiry}
+            onChange={(value) => { setExpiry(value); setStatus(null); }}
+            options={expiryOptions}
+            aria-label="Expiry preset"
+          />
+        </Field>
+      </div>
+      {hasDayExpiryPreset(expiry) && (
+        <Checkbox
+          label="Expire at end of day"
+          hint="Expires at 23:59 local time on the last day."
+          checked={endOfDay}
+          onChange={setEndOfDay}
+        />
+      )}
+      {expiry === "custom" && (
+        <Input
+          label="Custom expiry (local time)"
+          type="datetime-local"
+          value={customExpiry}
+          onChange={(event) => { setCustomExpiry(event.target.value); setStatus(null); }}
+        />
+      )}
+      <Checkbox
+        label="Admin scope"
+        hint="Allows this key to change management settings. Optional for inference and read access."
+        checked={admin}
+        onChange={(checked) => { setAdmin(checked); setStatus(null); }}
+      />
+    </>
+  );
+}
+
+/** An empty list means all. Keep missing grants visible until the operator explicitly removes them. */
+function RoutingAccess({ editing = false, combos, allowed, setAllowed, connections, accountIds, setAccountIds }) {
+  const options = connections
+    .filter((connection) => !accountIds.includes(connection.id))
+    .map((connection) => ({ value: connection.id, label: `${connection.name || connection.id} (${connection.provider})` }));
+  const missing = allowed.filter((name) => !combos.some((combo) => combo.name === name));
+  const restricted = allowed.length > 0 || accountIds.length > 0;
+  const summary = restricted
+    ? `${allowed.length || "All"} combos · ${accountIds.length || "All"} accounts`
+    : "Unrestricted";
+  const [initiallyRestricted] = useState(restricted);
+
+  if (!combos.length && !connections.length && !restricted) return null;
+  return (
+    <Disclosure title="Combos and provider accounts" summary={summary} icon="route" defaultOpen={initiallyRestricted} className="border-t border-dd-border-subtle">
+      <div className="flex min-w-0 flex-col gap-3">
+        {(combos.length > 0 || allowed.length > 0) && (
+          <div className="flex flex-col gap-2">
+            <p className="text-[13px] font-medium text-dd-text">Allowed Combos</p>
+            <div
+              role="region"
+              tabIndex={0}
+              aria-label={editing ? "Allowed combos for key" : "Allowed combos for new key"}
+              className="grid max-h-40 gap-1.5 overflow-y-auto sm:grid-cols-2"
+            >
+              <Checkbox checked={allowed.length === 0} onChange={() => setAllowed([])} label="All combos" />
+              {combos.map((combo) => (
+                <Checkbox
+                  key={combo.id || combo.name}
+                  checked={allowed.includes(combo.name)}
+                  onChange={(checked) => setAllowed((prev) => checked ? [...prev, combo.name] : prev.filter((name) => name !== combo.name))}
+                  label={combo.name}
+                  hint={combo.kind}
+                />
+              ))}
+              {missing.map((name) => (
+                <Checkbox
+                  key={name}
+                  checked
+                  label={name}
+                  hint="Unavailable combo. Clear to remove this grant."
+                  onChange={() => setAllowed((prev) => prev.filter((entry) => entry !== name))}
+                />
+              ))}
+            </div>
+          </div>
+        )}
+        {(connections.length > 0 || accountIds.length > 0) && (
+          <Field label="Provider accounts" hint="Leave empty for unrestricted access.">
+            <Select
+              value=""
+              disabled={!options.length}
+              placeholder="Add provider account"
+              options={options}
+              onChange={(value) => {
+                if (value) setAccountIds((prev) => prev.includes(value) ? prev : [...prev, value]);
+              }}
+            />
+          </Field>
+        )}
+        {accountIds.length > 0 && (
+          <ul aria-label={editing ? "Scoped provider accounts for this key" : "Scoped provider accounts for the new key"} className="divide-y divide-dd-border-subtle">
+            {accountIds.map((id) => {
+              const account = connections.find((item) => item.id === id);
+              return (
+                <li key={id} className="flex min-w-0 items-center gap-2 py-1 text-xs">
+                  <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">
+                    {account?.name || id} · {account?.provider || "Unavailable"}
+                    {editing && account?.name && <code className="ms-2 text-dd-muted">{id}</code>}
+                  </span>
+                  <Button size="sm" variant="ghost" onClick={() => setAccountIds((prev) => prev.filter((value) => value !== id))}>Remove</Button>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </div>
+    </Disclosure>
+  );
+}
+
+function PolicySettings({ draft, ...props }) {
+  const selected = draft.accessMode === "selected";
+  const hasLimits = draft.maxTokens !== "" || draft.maxCostUsd !== "";
+  const [initiallyRestricted] = useState(selected || hasLimits || !!draft.tokenSaver);
+  const summary = [
+    selected ? `${draft.allowedModels.length} selected` : "All models",
+    hasLimits && "Limited",
+    draft.tokenSaver && "Custom savers",
+  ].filter(Boolean).join(" · ");
+  return (
+    <Disclosure title="Models, lifetime limits and token savers" icon="tune" summary={summary} defaultOpen={initiallyRestricted} className="border-t border-dd-border-subtle">
+      <ApiKeyPolicyFields draft={draft} {...props} />
+    </Disclosure>
+  );
+}
+
 export default function KeysPageClient() {
   const [keys, setKeys] = useState([]);
   const [keyUsage, setKeyUsage] = useState({});
@@ -261,6 +330,11 @@ export default function KeysPageClient() {
   const [newKeyCustomExpiresAt, setNewKeyCustomExpiresAt] = useState("");
   const [newKeyExpiryEndOfDay, setNewKeyExpiryEndOfDay] = useState(false);
   const [keyStatus, setKeyStatus] = useState(null);
+  const [createStatus, setCreateStatus] = useState(null);
+  const [creating, setCreating] = useState(false);
+  const [savingDetails, setSavingDetails] = useState(false);
+  const createPending = useRef(false);
+  const keyReadVersion = useRef(0);
   // Display the secret after creation or rotation; the list masks it.
   // The modal is the only place the literal value is rendered.
   const [oneTimeSecret, setOneTimeSecret] = useState(null);
@@ -287,7 +361,7 @@ export default function KeysPageClient() {
   const [editKeyProviderConnectionIds, setEditKeyProviderConnectionIds] = useState([]);
   const [editKeyGroupIds, setEditKeyGroupIds] = useState([]);
   const [editKeyPolicyDirty, setEditKeyPolicyDirty] = useState(false);
-  const { copied, copy } = useCopyToClipboard();
+  const { copied, copy, beginCopy, cancelCopy } = useCopyToClipboard();
 
   const fetchKeyUsage = useCallback(async () => {
     try {
@@ -312,6 +386,7 @@ export default function KeysPageClient() {
       throw new Error(error.body.error || "Failed to save limits");
     });
     setKeys((prev) => prev.map((k) => (k.id === id ? { ...k, ...data.key } : k)));
+    setLimitsRevision((value) => value + 1);
     fetchKeyUsage();
   };
 
@@ -323,6 +398,7 @@ export default function KeysPageClient() {
   // Raw fetch on purpose: both requests start together, a network failure of
   // either wins before any body is read, and bodies are then read lazily in order.
   const fetchData = async () => {
+    const version = ++keyReadVersion.current;
     setLoadError("");
     setKeysReadFailed(false);
     try {
@@ -331,19 +407,24 @@ export default function KeysPageClient() {
         fetch("/api/combos"),
       ]);
       const keysData = keysRes.ok ? await keysRes.json() : await keysRes.json().catch(() => ({}));
+      if (version !== keyReadVersion.current) return;
       if (keysRes.ok) {
-        setProviderConnections(keysData.providerConnections || []);
-        setKeys(keysData.keys || []);
-        setGroups(keysData.groups || []);
+        if (!Array.isArray(keysData?.keys)) throw new Error("The API key list is incomplete.");
+        setProviderConnections(Array.isArray(keysData.providerConnections) ? keysData.providerConnections : []);
+        setKeys(keysData.keys);
+        setGroups(Array.isArray(keysData.groups) ? keysData.groups : []);
       } else {
         setKeysReadFailed(true);
         setLoadError(keysData.error || `API key request failed (${keysRes.status})`);
       }
       if (combosRes.ok) {
         const combosData = await combosRes.json();
-        setCombos(combosData.combos || combosData || []);
+        if (version !== keyReadVersion.current) return;
+        const rows = combosData?.combos ?? combosData;
+        setCombos(Array.isArray(rows) ? rows : []);
       }
     } catch (error) {
+      if (version !== keyReadVersion.current) return;
       console.log("Error fetching data:", error);
       setKeysReadFailed(true);
       setLoadError(error.message || "Unable to load API keys");
@@ -399,6 +480,7 @@ export default function KeysPageClient() {
         setLoadError(data.error || `Failed to save group (${response.status})`);
         return;
       }
+      if (!data?.group?.id || !isString(data.group.name)) throw new Error("The group response is incomplete.");
       setGroups((prev) =>
         editing
           ? prev.map((group) => (group.id === data.group.id ? data.group : group))
@@ -439,7 +521,7 @@ export default function KeysPageClient() {
   async function fetchPolicyCatalog() {
     try {
       const data = await api.get("/api/keys/policy-catalog", { ...STRICT_READ, skipErrorBody: true });
-      setPolicyCatalog(data.models || []);
+      setPolicyCatalog(Array.isArray(data.models) ? data.models : []);
     } catch (error) {
       // An HTTP rejection stays silent; only network and body failures are logged.
       if (error.status === undefined) console.log("Error fetching API-key policy catalog:", error);
@@ -448,68 +530,98 @@ export default function KeysPageClient() {
     }
   }
 
-  // Creation stays on raw fetch: tests/unit/review-b-dashboard.test.js pins this
-  // status-first parse line, so the secret-issuing write is left as it was.
-  const handleCreateKey = async () => {
-    if (!newKeyName.trim()) return;
-
+  // A confirmed 2xx may have issued a key even if its body was lost. Offer a
+  // reveal from the refreshed list instead of inviting another secret write.
+  const readCreation = async (res) => {
     try {
-      const dailyLimitTokens = newKeyDailyLimitTokens.trim() === "" ? null : Number(newKeyDailyLimitTokens);
-      if (dailyLimitTokens !== null && (!Number.isSafeInteger(dailyLimitTokens) || dailyLimitTokens < 0)) return;
+      const data = res.ok ? await res.json() : await res.json().catch(() => ({}));
+      return data;
+    } catch {
+      return null;
+    }
+  };
 
-      let expiresAt;
-      let policy;
-      try {
-        expiresAt = expiryFromSelection(newKeyExpiryPreset, newKeyCustomExpiresAt, Date.now(), { endOfDay: newKeyExpiryEndOfDay });
-        policy = apiKeyPolicyDraftToPayload(newKeyPolicy);
-      } catch (error) {
-        setKeyStatus({ type: "error", message: error.message });
-        return;
-      }
+  const handleCreateKey = async () => {
+    // A second click can arrive before the button receives its pending state.
+    if (!newKeyName.trim() || createPending.current) return;
+    const dailyLimitTokens = newKeyDailyLimitTokens.trim() === "" ? null : Number(newKeyDailyLimitTokens);
+    if (dailyLimitTokens !== null && (!Number.isSafeInteger(dailyLimitTokens) || dailyLimitTokens < 0)) {
+      setCreateStatus({ type: "error", message: "Daily limit must be a non-negative whole number" });
+      return;
+    }
 
+    let expiresAt;
+    let policy;
+    try {
+      expiresAt = expiryFromSelection(newKeyExpiryPreset, newKeyCustomExpiresAt, Date.now(), { endOfDay: newKeyExpiryEndOfDay });
+      policy = apiKeyPolicyDraftToPayload(newKeyPolicy);
+    } catch (error) {
+      setCreateStatus({ type: "error", message: error.message });
+      return;
+    }
+
+    createPending.current = true;
+    setCreating(true);
+    setCreateStatus(null);
+    try {
       const res = await fetch("/api/keys", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ name: newKeyName, allowedCombos: newKeyAllowedCombos, dailyLimitTokens, expiresAt, policy, providerConnectionIds: newKeyProviderConnectionIds, isAdmin: newKeyIsAdmin }),
       });
-      const data = res.ok ? await res.json() : await res.json().catch(() => ({}));
-
-      if (res.ok) {
-        setOneTimeSecret({ secret: data.key, title: "API Key Created", expiresAt: data.expiresAt || null });
-        await fetchData();
-        setNewKeyName("");
-        setNewKeyDailyLimitTokens("");
-        setNewKeyIsAdmin(false);
-        setNewKeyExpiryPreset("never"); setNewKeyExpiryEndOfDay(false);
-        setNewKeyCustomExpiresAt("");
-        setNewKeyAllowedCombos([]);
-        setNewKeyProviderConnectionIds([]);
-        setNewKeyPolicy(emptyApiKeyPolicyDraft());
-        setKeyStatus(null);
-        setShowAddModal(false);
-      } else {
-        setKeyStatus({ type: "error", message: data.error || "Failed to create key" });
+      const data = await readCreation(res);
+      if (!res.ok) {
+        setCreateStatus({ type: "error", message: data?.error || "Failed to create key" });
+        return;
       }
+
+      // A successful creation must never leave a second submit action behind
+      // the secret dialog while the list is being refreshed.
+      resetAddModal();
+      clearFilters();
+      if (isString(data?.key) && data.key) {
+        setOneTimeSecret({ secret: data.key, title: "API Key Created", expiresAt: data.expiresAt || null });
+      } else {
+        setKeyStatus({ type: "warning", message: "API key created. Use Reveal and copy in the key list to get its secret." });
+      }
+      setLimitsRevision((value) => value + 1);
+      void fetchData();
     } catch (error) {
       console.log("Error creating key:", error);
-      setKeyStatus({ type: "error", message: "Failed to create key" });
+      setCreateStatus({ type: "error", message: "Failed to create key" });
+    } finally {
+      createPending.current = false;
+      setCreating(false);
     }
   };
 
+  /**
+   * Reveal a key and copy it. The click is an intent that stays valid only until
+   * the answer is applied: unmounting, a newer reveal or explicit copy (the
+   * secret modal included), or a confirmed rotate/revoke of this key makes its
+   * secret or error ignored. Its write goes through the intent, so a rotate or
+   * revoke that lands while the browser is still deciding withholds the fallback.
+   */
   const revealAndCopyKey = async (id) => {
+    const intent = beginCopy(id);
+    const stale = () => !intent.isCurrent();
+    setKeyStatus(null);
     try {
       const data = await api.get(`/api/keys/${id}/reveal`, STRICT_READ);
-      if (data.key) {
-        copy(data.key, `reveal_${id}`);
+      if (stale()) return;
+      if (isString(data?.key) && data.key) {
+        intent.copy(data.key, `reveal_${id}`);
       } else {
         setKeyStatus({ type: "error", message: data.error || "Failed to reveal key" });
       }
     } catch (error) {
+      if (stale()) return;
       setKeyStatus({ type: "error", message: error.body?.error || "Failed to reveal key" });
     }
   };
 
   const handleDeleteKey = (id) => {
+    setKeyStatus(null);
     setConfirmState({
       title: "Delete API Key",
       message: "Delete this API key?",
@@ -522,6 +634,8 @@ export default function KeysPageClient() {
             if (error.status === undefined) throw error;
             throw new Error(error.body.error || "Key could not be revoked. Access remains active. Retry.");
           });
+          keyReadVersion.current++;
+          cancelCopy(id);
           setKeys((prev) => prev.filter((key) => key.id !== id));
           // The limits card reads its own key list and only refreshes on its own
           // poll, so a revoked key would stay listed there until that poll. Ask
@@ -543,6 +657,7 @@ export default function KeysPageClient() {
    * shown in the secret modal and can be revealed again from the keys list.
    */
   const handleRotateKey = (key) => {
+    setKeyStatus(null);
     setConfirmState({
       title: "Rotate API Key",
       message: `Replace the secret of "${key.name}"? The current secret stops working immediately. The key keeps its id, access and usage.`,
@@ -555,9 +670,14 @@ export default function KeysPageClient() {
             if (error.status === undefined) throw error;
             throw new Error(error.body.error || "Key could not be rotated. The current secret still works. Retry.");
           });
+          cancelCopy(key.id);
           setConfirmState(null);
-          setOneTimeSecret({ secret: data.key, title: "API Key Rotated", expiresAt: data.expiresAt || null });
-          setKeyStatus({ type: "success", message: "API key rotated" });
+          if (isString(data?.key) && data.key) {
+            setOneTimeSecret({ secret: data.key, title: "API Key Rotated", expiresAt: data.expiresAt || null });
+            setKeyStatus({ type: "success", message: "API key rotated" });
+          } else {
+            setKeyStatus({ type: "warning", message: "API key rotated. Use Reveal and copy in the key list to get its new secret." });
+          }
           await fetchData();
         } catch (error) {
           setConfirmState((prev) => ({ ...prev, pending: false, error: error.message || "Key could not be rotated. The current secret still works. Retry." }));
@@ -572,6 +692,7 @@ export default function KeysPageClient() {
     keyWrites.current.add(id);
     try {
       await requestJSON(`/api/keys/${id}`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ isActive }) });
+      keyReadVersion.current++;
       setKeys((prev) => prev.map((key) => key.id === id ? { ...key, isActive } : key));
       setKeyStatus({ type: "success", message: isActive ? "API key resumed" : "API key paused" });
       return true;
@@ -617,7 +738,10 @@ export default function KeysPageClient() {
           return null;
         });
       if (!rejection) {
-        setKeys((prev) => prev.map((k) => (k.id === id ? data.key : k)));
+        if (data?.key?.id !== id) throw new Error("The updated key response is incomplete.");
+        keyReadVersion.current++;
+        setKeys((prev) => prev.map((k) => (k.id === id ? { ...k, ...data.key } : k)));
+        setLimitsRevision((value) => value + 1);
         return true;
       }
       // No optional chaining: a JSON null body must throw here, as it did before.
@@ -665,7 +789,7 @@ export default function KeysPageClient() {
     setNewKeyAllowedCombos([]);
     setNewKeyPolicy(emptyApiKeyPolicyDraft());
     setNewKeyProviderConnectionIds([]);
-    setKeyStatus(null);
+    setCreateStatus(null);
   };
 
   const resetEditModal = () => {
@@ -681,26 +805,45 @@ export default function KeysPageClient() {
     setEditKeyStatus(null);
   };
 
-  const expiryOptions = API_KEY_EXPIRY_PRESETS.map((preset) => ({ value: preset.value, label: preset.label }));
-  const addKeyProviderOptions = providerConnections
-    .filter((connection) => !newKeyProviderConnectionIds.includes(connection.id))
-    .map((connection) => ({
-      value: connection.id,
-      label: `${connection.name || connection.id} (${connection.provider})`,
-    }));
-  const editKeyProviderOptions = providerConnections
-    .filter((connection) => !editKeyProviderConnectionIds.includes(connection.id))
-    .map((connection) => ({
-      value: connection.id,
-      label: `${connection.name || connection.id} (${connection.provider})`,
-    }));
+  const openCreate = () => {
+    setKeyStatus(null);
+    setShowAddModal(true);
+  };
+
+  const saveEdits = async () => {
+    if (!editKey || keyWrites.current.has(editKey.id)) return;
+    let expiresAt;
+    let policy;
+    try {
+      expiresAt = expiryFromSelection(editKeyExpiryPreset, editKeyCustomExpiresAt, Date.now(), { endOfDay: editKeyExpiryEndOfDay });
+      policy = apiKeyPolicyPatchFromDraft(editKeyPolicy, editKeyPolicyDirty);
+    } catch (error) {
+      setEditKeyStatus({ type: "error", message: error.message });
+      return;
+    }
+    const parsedLimit = editKeyDailyLimitTokens.trim() === "" ? null : Number(editKeyDailyLimitTokens);
+    if (parsedLimit !== null && (!Number.isSafeInteger(parsedLimit) || parsedLimit < 0)) {
+      setEditKeyStatus({ type: "error", message: "Daily limit must be a non-negative whole number" });
+      return;
+    }
+    keyWrites.current.add(editKey.id);
+    setSavingDetails(true);
+    setEditKeyStatus(null);
+    try {
+      const updated = await handleUpdateKeyDetails(editKey.id, editKeyAllowedCombos, expiresAt, policy, parsedLimit, editKeyProviderConnectionIds, editKeyGroupIds, editKeyIsAdmin);
+      if (updated) resetEditModal();
+    } finally {
+      keyWrites.current.delete(editKey.id);
+      setSavingDetails(false);
+    }
+  };
 
   if (loading) {
     return <div role="status" aria-busy="true" aria-label="Loading API keys" className="flex h-40 items-center justify-center rounded-dd-lg border border-dd-border bg-dd-surface text-[13px] text-dd-muted">Loading API keys…</div>;
   }
 
   return (
-    <div className="flex flex-col gap-8">
+    <div className="v5-dashboard-page flex min-w-0 flex-col gap-4">
       <PageHeader
         icon="vpn_key"
         title="API Keys"
@@ -712,64 +855,66 @@ export default function KeysPageClient() {
           <Button icon="refresh" variant="secondary" size="sm" onClick={() => { fetchData(); }}>Retry</Button>
         </div>
       ) : loadError ? <StatusAlert status={{ type: "error", message: loadError }} /> : null}
-      {/* API Keys */}
+      {keyStatus && (
+        <div className="flex min-w-0 items-center gap-2">
+          <StatusAlert status={keyStatus} className="min-w-0 flex-1 [overflow-wrap:anywhere]" />
+          <IconButton icon="close" label="Dismiss key status" size="sm" onClick={() => setKeyStatus(null)} />
+        </div>
+      )}
+
       <Card padding={false}>
-        <CardHeader
-          icon="vpn_key"
-          title="API Keys"
-          actions={
-            keys.length > 0 ? (
-              <Button icon="add" onClick={() => setShowAddModal(true)}>Create Key</Button>
-            ) : null
-          }
-        />
         <CardContent>
-          {keys.length > 0 ? (
-            <div className="mb-4 flex flex-col gap-3 border-b border-dd-border-subtle pb-4 sm:flex-row sm:items-end">
-              <Input
-                label="Search"
-                value={search}
-                onChange={(event) => setSearch(event.target.value)}
-                placeholder="Filter by key name"
-                className="flex-1"
-              />
-              <div className="flex min-w-0 flex-1 flex-col gap-1.5">
-                <span className="text-xs font-medium text-dd-muted">Groups</span>
-                <div className="flex flex-wrap items-center gap-1.5">
-                  {groups.length === 0 ? (
-                    <span className="text-xs text-dd-muted">No groups yet</span>
-                  ) : (
-                    groups.map((group) => {
+          {keys.length > 0 && (
+            <div className="mb-1 flex flex-wrap items-end gap-3 border-b border-dd-border-subtle pb-3">
+              <div className="min-w-0 flex-[1_1_12rem]">
+                <Input
+                  label="Search"
+                  type="search"
+                  icon="search"
+                  size="sm"
+                  value={search}
+                  onChange={(event) => setSearch(event.target.value)}
+                  placeholder="Filter by key name"
+                />
+              </div>
+              {groups.length > 0 && (
+                <div className="flex min-w-0 flex-[1_1_12rem] flex-col gap-1.5">
+                  <span className="text-xs font-medium text-dd-muted">Groups</span>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {groups.map((group) => {
                       const selected = selectedGroupIds.includes(group.id);
                       return (
                         <Button
                           key={group.id}
                           size="sm"
-                          variant={selected ? "primary" : "secondary"}
+                          variant={selected ? "secondary" : "ghost"}
+                          className={selected ? "text-dd-accent" : ""}
                           aria-pressed={selected}
                           onClick={() => toggleGroupFilter(group.id)}
                         >
                           {group.name}
                         </Button>
                       );
-                    })
-                  )}
-                  {selectedGroupIds.length > 0 ? (
-                    <Button size="sm" variant="ghost" onClick={() => setSelectedGroupIds([])}>
-                      Clear
-                    </Button>
-                  ) : null}
+                    })}
+                    {selectedGroupIds.length > 0 && (
+                      <Button size="sm" variant="ghost" onClick={() => setSelectedGroupIds([])}>Clear</Button>
+                    )}
+                  </div>
                 </div>
+              )}
+              <div className="ms-auto flex items-center gap-3">
+                <span className="text-xs tabular-nums text-dd-muted">{visibleKeys.length} of {keys.length}</span>
+                <Button icon="add" size="sm" onClick={openCreate}>Create Key</Button>
               </div>
             </div>
-          ) : null}
+          )}
 
           {keys.length === 0 && keysReadFailed ? null : keys.length === 0 ? (
             <EmptyState
               icon="vpn_key"
               title="No API keys yet"
               message="Create your first API key to get started."
-              action={{ label: "Create Key", icon: "add", onClick: () => setShowAddModal(true) }}
+              action={{ label: "Create Key", icon: "add", onClick: openCreate }}
             />
           ) : visibleKeys.length === 0 ? (
             // Distinct from "no keys": the keys exist, the filter hides them.
@@ -781,7 +926,7 @@ export default function KeysPageClient() {
               action={{ label: "Clear filters", onClick: clearFilters }}
             />
           ) : (
-            <ul className="flex flex-col" aria-label="API keys">
+            <ul className="flex flex-col divide-y divide-dd-border-subtle" aria-label="API keys">
               {visibleKeys.map((key) => {
                 const policyUsage = formatPolicyUsage(key.usage, key.policy);
                 const policyInvalid = !isEditableApiKeyPolicy(key.policy);
@@ -810,28 +955,19 @@ export default function KeysPageClient() {
         </CardContent>
       </Card>
 
-      {/* Groups management. Kept beside the keys list rather than on its own
-          page: a group only means something in relation to the keys it labels. */}
       <Card padding={false}>
         <CardHeader
           icon="label"
           title="Key Groups"
-          subtitle="Organizational labels. Groups never change what a key can access."
+          subtitle={groups.length ? "Groups label keys without changing access." : "No groups yet"}
           actions={
-            <Button icon="add" onClick={() => setGroupPrompt({ group: null })}>
+            <Button icon="add" variant="secondary" size="sm" onClick={() => setGroupPrompt({ group: null })}>
               New Group
             </Button>
           }
         />
-        <CardContent>
-          {groups.length === 0 ? (
-            <EmptyState
-              icon="label"
-              title="No groups yet"
-              message="Create a group to organize API keys by purpose."
-              action={{ label: "New Group", icon: "add", onClick: () => setGroupPrompt({ group: null }) }}
-            />
-          ) : (
+        {groups.length > 0 && (
+          <CardContent>
             <ul className="flex flex-col divide-y divide-dd-border-subtle">
               {groups.map((group) => {
                 const memberCount = keys.filter((key) => (key.groupIds || []).includes(group.id)).length;
@@ -844,11 +980,13 @@ export default function KeysPageClient() {
                       {memberCount} {memberCount === 1 ? "key" : "keys"}
                     </Badge>
                     <IconButton
+                      size="sm"
                       label={`Rename ${group.name}`}
                       icon="edit"
                       onClick={() => setGroupPrompt({ group })}
                     />
                     <IconButton
+                      size="sm"
                       label={`Delete ${group.name}`}
                       icon="delete"
                       className="text-dd-danger hover:text-dd-danger"
@@ -858,153 +996,65 @@ export default function KeysPageClient() {
                 );
               })}
             </ul>
-          )}
-        </CardContent>
+          </CardContent>
+        )}
       </Card>
 
-      <ApiKeyLimitsCard revision={limitsRevision} />
+      <ApiKeyLimitsCard compact revision={limitsRevision} />
 
-      {/* Add Key Modal */}
       <Modal
         open={showAddModal}
         title="Create API Key"
         size="lg"
+        pending={creating}
+        initialFocus="input"
         onClose={resetAddModal}
+        footer={
+          <>
+            <Button variant="ghost" onClick={resetAddModal} disabled={creating}>Cancel</Button>
+            <Button variant="primary" onClick={handleCreateKey} disabled={!newKeyName.trim() || creating}>
+              {creating ? "Creating…" : "Create"}
+            </Button>
+          </>
+        }
       >
-        <div className="flex flex-col gap-4">
+        <fieldset disabled={creating} className="flex min-w-0 flex-col gap-3">
           <Input
             label="Key Name"
             value={newKeyName}
-            onChange={(e) => setNewKeyName(e.target.value)}
+            onChange={(event) => setNewKeyName(event.target.value)}
             placeholder="Production Key"
             required
           />
-          <Input
-            label="Daily token limit"
-            type="number"
-            min="0"
-            step="1"
-            value={newKeyDailyLimitTokens}
-            onChange={(e) => setNewKeyDailyLimitTokens(e.target.value)}
-            placeholder="Unlimited"
+          <KeySettings
+            expiry={newKeyExpiryPreset}
+            setExpiry={setNewKeyExpiryPreset}
+            dailyLimit={newKeyDailyLimitTokens}
+            setDailyLimit={setNewKeyDailyLimitTokens}
+            endOfDay={newKeyExpiryEndOfDay}
+            setEndOfDay={setNewKeyExpiryEndOfDay}
+            customExpiry={newKeyCustomExpiresAt}
+            setCustomExpiry={setNewKeyCustomExpiresAt}
+            admin={newKeyIsAdmin}
+            setAdmin={setNewKeyIsAdmin}
+            setStatus={setCreateStatus}
           />
-          <Checkbox
-            label="Admin scope"
-            hint="Lets this key change management settings (keys, providers, combos, proxy pools, OAuth). Reads and inference do not need it."
-            checked={newKeyIsAdmin}
-            onChange={setNewKeyIsAdmin}
+          <RoutingAccess
+            combos={combos}
+            allowed={newKeyAllowedCombos}
+            setAllowed={setNewKeyAllowedCombos}
+            connections={providerConnections}
+            accountIds={newKeyProviderConnectionIds}
+            setAccountIds={setNewKeyProviderConnectionIds}
           />
-          <Field label="Expiry">
-            <Select
-              value={newKeyExpiryPreset}
-              onChange={(value) => { setNewKeyExpiryPreset(value); setKeyStatus(null); }}
-              options={expiryOptions}
-              aria-label="Expiry preset"
-            />
-          </Field>
-          {hasDayExpiryPreset(newKeyExpiryPreset) ? (
-            <Checkbox
-              label="Expire at end of day"
-              hint="Ends the key at 23:59 local time on its last day instead of at this time of day."
-              checked={newKeyExpiryEndOfDay}
-              onChange={setNewKeyExpiryEndOfDay}
-            />
-          ) : null}
-          {newKeyExpiryPreset === "custom" ? (
-            <Input
-              label="Custom expiry (local time)"
-              type="datetime-local"
-              value={newKeyCustomExpiresAt}
-              onChange={(event) => { setNewKeyCustomExpiresAt(event.target.value); setKeyStatus(null); }}
-            />
-          ) : null}
-          {combos.length > 0 ? (
-            <div className="flex flex-col gap-2">
-              <div className="flex flex-col gap-1">
-                <p className="text-[13px] font-semibold text-dd-text">Allowed Combos</p>
-                <p className="text-xs text-dd-muted">Choose &quot;All combos&quot; for unrestricted access, or select specific combos to restrict this key.</p>
-              </div>
-              <div tabIndex={0} aria-label="Allowed combos for new key" className="flex max-h-40 flex-col gap-1.5 overflow-y-auto rounded-dd-lg border border-dd-border p-2" role="region">
-                <Checkbox
-                  checked={newKeyAllowedCombos.length === 0}
-                  onChange={() => setNewKeyAllowedCombos([])}
-                  label="All combos"
-                />
-                {combos.map((combo) => (
-                  <Checkbox
-                    key={combo.id || combo.name}
-                    checked={newKeyAllowedCombos.includes(combo.name)}
-                    onChange={() => {
-                      setNewKeyAllowedCombos((prev) =>
-                        prev.includes(combo.name)
-                          ? prev.filter((c) => c !== combo.name)
-                          : [...prev, combo.name]
-                      );
-                    }}
-                    label={combo.name}
-                    hint={combo.kind}
-                  />
-                ))}
-              </div>
-            </div>
-          ) : null}
-          <Field label="Provider accounts" hint="Leave empty for unrestricted access.">
-            <Select
-              value=""
-              placeholder="Add provider account"
-              options={addKeyProviderOptions}
-              onChange={(value) =>
-                value
-                  ? setNewKeyProviderConnectionIds((prev) => (prev.includes(value) ? prev : [...prev, value]))
-                  : undefined
-              }
-            />
-          </Field>
-          <DataTable
-            framed={false}
-            ariaLabel="Scoped provider accounts for the new key"
-            columns={[
-              { key: "name", label: "Name" },
-              { key: "provider", label: "Provider" },
-              {
-                key: "remove",
-                label: "Actions",
-                align: "right",
-                render: (row) => (
-                  <Button
-                    size="sm"
-                    variant="secondary"
-                    onClick={() =>
-                      setNewKeyProviderConnectionIds((prev) => prev.filter((id) => id !== row.id))
-                    }
-                  >
-                    Remove
-                  </Button>
-                ),
-              },
-            ]}
-            rows={newKeyProviderConnectionIds.map((id) => {
-              const connection = providerConnections.find((item) => item.id === id) || { id, name: id, provider: "unknown" };
-              return { id, name: connection.name || id, provider: connection.provider };
-            })}
-            keyFn={(row) => row.id}
-            density="compact"
-            emptyState={{ title: "No scoped accounts", message: "This key can route through every provider account." }}
-          />
-          <ApiKeyPolicyFields
+          <PolicySettings
             draft={newKeyPolicy}
             onChange={setNewKeyPolicy}
             catalog={policyCatalog}
             loading={policyCatalogLoading}
           />
-          {keyStatus ? <StatusAlert status={keyStatus} /> : null}
-          <div className="flex flex-wrap gap-2">
-            <Button variant="primary" onClick={handleCreateKey} disabled={!newKeyName.trim()} className="flex-1">
-              Create
-            </Button>
-            <Button variant="ghost" onClick={resetAddModal} className="flex-1">Cancel</Button>
-          </div>
-        </div>
+          {createStatus ? <StatusAlert status={createStatus} /> : null}
+        </fieldset>
       </Modal>
 
       {/* Creation and rotation both land here: the literal
@@ -1016,17 +1066,19 @@ export default function KeysPageClient() {
         onClose={() => setOneTimeSecret(null)}
       >
         <div className="flex flex-col gap-4">
-          <div className="rounded-dd-lg border border-dd-warning bg-dd-warning/10 p-4 text-dd-warning">
-            <p className="mb-2 text-[13px] font-semibold">Store this key securely</p>
+          <div className="rounded-dd border border-dd-warning/30 bg-dd-warning/10 p-3 text-dd-warning">
             <KeySecretNotice />
           </div>
-          <div className="flex gap-2">
-            <Input
-              value={oneTimeSecret?.secret || ""}
-              readOnly
-              aria-label="Newly issued API key"
-              className="flex-1 font-mono text-[13px]"
-            />
+          <div className="flex min-w-0 items-center gap-2">
+            <div className="min-w-0 flex-1">
+              <Input
+                value={oneTimeSecret?.secret || ""}
+                readOnly
+                onFocus={(event) => event.currentTarget.select()}
+                aria-label="Newly issued API key"
+                className="font-mono text-[13px]"
+              />
+            </div>
             <Button
               variant="secondary"
               icon={copied === "one_time_secret" ? "check" : "content_copy"}
@@ -1040,6 +1092,7 @@ export default function KeysPageClient() {
           </p>
           <Button
             variant="primary"
+            className="self-end"
             onClick={() => setOneTimeSecret(null)}
           >
             Done
@@ -1053,80 +1106,28 @@ export default function KeysPageClient() {
         title={`Edit API Key — ${editKey?.name || ""}`}
         size="lg"
         onClose={resetEditModal}
+        pending={savingDetails}
+        footer={
+          <>
+            <Button variant="ghost" onClick={resetEditModal} disabled={savingDetails}>Cancel</Button>
+            <Button variant="primary" onClick={saveEdits} disabled={savingDetails}>{savingDetails ? "Saving…" : "Save"}</Button>
+          </>
+        }
       >
-        <div className="flex flex-col gap-4">
-          <Field label="Expiry">
-            <Select
-              value={editKeyExpiryPreset}
-              onChange={(value) => { setEditKeyExpiryPreset(value); setEditKeyStatus(null); }}
-              options={expiryOptions}
-              aria-label="Expiry preset"
-            />
-          </Field>
-          {hasDayExpiryPreset(editKeyExpiryPreset) ? (
-            <Checkbox
-              label="Expire at end of day"
-              hint="Ends the key at 23:59 local time on its last day instead of at this time of day."
-              checked={editKeyExpiryEndOfDay}
-              onChange={setEditKeyExpiryEndOfDay}
-            />
-          ) : null}
-          {editKeyExpiryPreset === "custom" ? (
-            <Input
-              label="Custom expiry (local time)"
-              type="datetime-local"
-              value={editKeyCustomExpiresAt}
-              onChange={(event) => { setEditKeyCustomExpiresAt(event.target.value); setEditKeyStatus(null); }}
-            />
-          ) : null}
-          <Input
-            label="Daily token limit"
-            type="number"
-            min="0"
-            step="1"
-            value={editKeyDailyLimitTokens}
-            onChange={(event) => { setEditKeyDailyLimitTokens(event.target.value); setEditKeyStatus(null); }}
-            placeholder="Unlimited (leave empty to clear)"
+        <fieldset disabled={savingDetails} className="flex min-w-0 flex-col gap-3">
+          <KeySettings
+            expiry={editKeyExpiryPreset}
+            setExpiry={setEditKeyExpiryPreset}
+            dailyLimit={editKeyDailyLimitTokens}
+            setDailyLimit={setEditKeyDailyLimitTokens}
+            endOfDay={editKeyExpiryEndOfDay}
+            setEndOfDay={setEditKeyExpiryEndOfDay}
+            customExpiry={editKeyCustomExpiresAt}
+            setCustomExpiry={setEditKeyCustomExpiresAt}
+            admin={editKeyIsAdmin}
+            setAdmin={setEditKeyIsAdmin}
+            setStatus={setEditKeyStatus}
           />
-          <Checkbox
-            label="Admin scope"
-            hint="Lets this key change management settings (keys, providers, combos, proxy pools, OAuth). Reads and inference do not need it."
-            checked={editKeyIsAdmin}
-            onChange={(checked) => { setEditKeyIsAdmin(checked); setEditKeyStatus(null); }}
-          />
-          {combos.length > 0 || editKeyAllowedCombos.length > 0 ? (
-            <div className="flex flex-col gap-2">
-              <p className="text-xs text-dd-muted">Select which combos this key can access. Leave empty to allow all.</p>
-              <div tabIndex={0} aria-label="Allowed combos for key" className="flex max-h-40 flex-col gap-1.5 overflow-y-auto rounded-dd-lg border border-dd-border p-2" role="region">
-                {combos.map((combo) => (
-                  <Checkbox
-                    key={combo.id || combo.name}
-                    checked={editKeyAllowedCombos.includes(combo.name)}
-                    onChange={() => {
-                      setEditKeyAllowedCombos((prev) =>
-                        prev.includes(combo.name)
-                          ? prev.filter((c) => c !== combo.name)
-                          : [...prev, combo.name]
-                      );
-                    }}
-                    label={combo.name}
-                    hint={combo.kind}
-                  />
-                ))}
-                {editKeyAllowedCombos.filter((name) => !combos.some((combo) => combo.name === name)).map((name) => (
-                  <Checkbox
-                    key={name}
-                    checked
-                    onChange={() => setEditKeyAllowedCombos((prev) => prev.filter((entry) => entry !== name))}
-                    label={name}
-                    hint="Unavailable combo; clear to remove this grant."
-                  />
-                ))}
-              </div>
-            </div>
-          ) : (
-            <p className="text-[13px] text-dd-muted">No combos available.</p>
-          )}
           {groups.length > 0 ? (
             <div className="flex flex-col gap-2">
               <Field
@@ -1158,57 +1159,17 @@ export default function KeysPageClient() {
               </Field>
             </div>
           ) : null}
-          <div className="flex flex-col gap-2">
-            <Field
-              label="Provider accounts"
-              hint="Restrict this key to a subset of provider accounts. Leave empty for unrestricted access. The zero-relation rule (no rows = unrestricted) is preserved."
-            >
-              <Select
-                value=""
-                placeholder="Add provider account"
-                options={editKeyProviderOptions}
-                onChange={(value) =>
-                  value
-                    ? setEditKeyProviderConnectionIds((prev) => (prev.includes(value) ? prev : [...prev, value]))
-                    : undefined
-                }
-              />
-            </Field>
-            <DataTable
-              framed={false}
-              ariaLabel="Scoped provider accounts for this key"
-              columns={[
-                { key: "name", label: "Name" },
-                { key: "provider", label: "Provider" },
-                { key: "id", label: "ID", mono: true },
-                {
-                  key: "remove",
-                  label: "Actions",
-                  align: "right",
-                  render: (row) => (
-                    <Button
-                      size="sm"
-                      variant="secondary"
-                      onClick={() =>
-                        setEditKeyProviderConnectionIds((prev) => prev.filter((value) => value !== row.id))
-                      }
-                    >
-                      Remove
-                    </Button>
-                  ),
-                },
-              ]}
-              rows={editKeyProviderConnectionIds.map((id) => {
-                const connection = providerConnections.find((item) => item.id === id) || { id, name: id, provider: "unknown" };
-                return { id, name: connection.name || id, provider: connection.provider };
-              })}
-              keyFn={(row) => row.id}
-              density="compact"
-              emptyState={{ title: "No scoped accounts", message: "This key can route through every provider account." }}
-            />
-          </div>
+          <RoutingAccess
+            editing
+            combos={combos}
+            allowed={editKeyAllowedCombos}
+            setAllowed={setEditKeyAllowedCombos}
+            connections={providerConnections}
+            accountIds={editKeyProviderConnectionIds}
+            setAccountIds={setEditKeyProviderConnectionIds}
+          />
           {isEditableApiKeyPolicy(editKey?.policy) ? (
-            <ApiKeyPolicyFields
+            <PolicySettings
               draft={editKeyPolicy}
               onChange={(next) => { setEditKeyPolicy(next); setEditKeyPolicyDirty(true); }}
               catalog={policyCatalog}
@@ -1224,36 +1185,7 @@ export default function KeysPageClient() {
             />
           )}
           {editKeyStatus ? <StatusAlert status={editKeyStatus} /> : null}
-          <div className="flex flex-wrap gap-2">
-            <Button
-              variant="primary"
-              className="flex-1"
-              onClick={async () => {
-                if (!editKey) return;
-                let expiresAt;
-                let policy;
-                try {
-                  expiresAt = expiryFromSelection(editKeyExpiryPreset, editKeyCustomExpiresAt, Date.now(), { endOfDay: editKeyExpiryEndOfDay });
-                  policy = apiKeyPolicyPatchFromDraft(editKeyPolicy, editKeyPolicyDirty);
-                } catch (error) {
-                  setEditKeyStatus({ type: "error", message: error.message });
-                  return;
-                }
-                const parsedLimit = editKeyDailyLimitTokens.trim() === "" ? null : Number(editKeyDailyLimitTokens);
-                if (parsedLimit !== null && (!Number.isSafeInteger(parsedLimit) || parsedLimit < 0)) {
-                  setEditKeyStatus({ type: "error", message: "Daily limit must be a non-negative whole number" });
-                  return;
-                }
-                const updated = await handleUpdateKeyDetails(editKey.id, editKeyAllowedCombos, expiresAt, policy, parsedLimit, editKeyProviderConnectionIds, editKeyGroupIds, editKeyIsAdmin);
-                if (!updated) return;
-                resetEditModal();
-              }}
-            >
-              Save
-            </Button>
-            <Button variant="ghost" onClick={resetEditModal} className="flex-1">Cancel</Button>
-          </div>
-        </div>
+        </fieldset>
       </Modal>
 
       {/* Confirm Modal (pause / delete) */}

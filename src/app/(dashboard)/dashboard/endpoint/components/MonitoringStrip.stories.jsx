@@ -1,5 +1,5 @@
 import React from "react";
-import { expect, within } from "storybook/test";
+import { expect, userEvent, within } from "storybook/test";
 
 import MonitoringStrip from "./MonitoringStrip";
 
@@ -25,6 +25,8 @@ export const Populated = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(await canvas.findByText("Active Requests")).toBeVisible();
+    await userEvent.click(canvas.getByText("Provider Health"));
+    await userEvent.click(canvas.getByText("Recent Requests"));
     const health = within(await canvas.findByRole("table"));
     const healthyProvider = within(health.getByRole("row", { name: /OpenAI/ }));
     const offlineProvider = within(health.getByRole("row", { name: /Offline provider/ }));
@@ -40,6 +42,8 @@ export const EmptyAndError = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(await canvas.findByText("HTTP 503")).toBeVisible();
+    await userEvent.click(canvas.getByText("Provider Health"));
+    await userEvent.click(canvas.getByText("Recent Requests"));
     await expect(await canvas.findByText("No provider activity recorded yet.")).toBeVisible();
     await expect(await canvas.findByText("No request logs yet.")).toBeVisible();
   },

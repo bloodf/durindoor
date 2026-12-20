@@ -66,7 +66,7 @@ it("keeps v5 chart data through HTTP, parse and schema failures and retries", as
   expect(fetchMock.mock.calls[0][0]).toContain("period=a%20b&tz=");
   expect(Object.keys(fetchMock.mock.calls[0][1])).toEqual(["signal"]);
   expect(host.textContent).toContain("Initial interval");
-  for (const [index, failure] of [response({}, 500), invalid(), response({ invalid: true }), response(null, 204)].entries()) {
+  for (const [index, failure] of [response({}, 500), invalid(), response({ invalid: true }), response(null, 204), response(series({ invalid: true }))].entries()) {
     result = failure; await render(UsageChart, { period: "a b", refreshKey: index + 1 });
     expect(host.querySelector('[role="alert"]').textContent).toContain("Showing the last loaded chart data.");
     expect(host.textContent).toContain("Initial interval");
@@ -75,6 +75,54 @@ it("keeps v5 chart data through HTTP, parse and schema failures and retries", as
   await act(async () => [...host.querySelectorAll("button")].find((node) => node.textContent.includes("Retry chart")).click());
   expect(host.querySelector('[role="alert"]')).toBeNull();
   expect(host.textContent).toContain("Retry interval");
+});
+
+it("only omits empty overview reports and keeps direct requests and load failures visible", async () => {
+  const props = { period: "today", hideWhenEmpty: true, connections: [] };
+  fetchMock.mockResolvedValueOnce(response({ rows: [], unattributed: { requests: 0 } }));
+  await render(ComboUsageReport, props);
+  expect(host.textContent).toBe("");
+  fetchMock.mockResolvedValueOnce(response({ rows: [], unattributed: { requests: 1, cost: 0.002 } }));
+  await render(ComboUsageReport, { ...props, resetNonce: 1 });
+  expect(host.textContent).toContain("Not attributed to a combo");
+  expect(host.textContent).toContain("$0.0020");
+  for (const [index, invalid] of [{ rows: [null] }, { rows: [], modelBreakdown: [null] }, { rows: [{ comboName: {} }] }].entries()) {
+    fetchMock.mockResolvedValueOnce(response(invalid));
+    await render(ComboUsageReport, { ...props, resetNonce: index + 2 });
+    expect(host.querySelector('[role="alert"]').textContent).toBe("Invalid combo usage report.");
+    expect(host.textContent).toContain("$0.0020");
+  }
+  expect(fetchMock.mock.calls.some(([path]) => path === "/api/providers")).toBe(false);
+});
+
+it("keeps model attribution distinct when a combo was renamed or a connection was absent", async () => {
+  const first = { comboId: "1:2", comboName: "Initial", connectionId: "3" };
+  const renamed = { ...first, comboName: "Today" };
+  const missing = { comboId: "1:2", comboName: "Today" };
+  const unknown = { ...missing, connectionId: null };
+  const rows = [first, renamed, missing, unknown];
+  fetchMock.mockResolvedValue(response({
+    rows,
+    modelBreakdown: rows.map((row, index) => ({ ...row, model: `model-${index}`, provider: "test" })),
+  }));
+  await render(ComboUsageReport, { period: "all", connections: [] });
+  const rendered = [...host.querySelectorAll("tbody tr")];
+  expect(rendered).toHaveLength(4);
+  rendered.forEach((row, index) => expect(row.textContent.match(/model-\d/g)).toEqual([`model-${index}`]));
+});
+
+it("does not present an earlier period as the new chart while loading or after failure", async () => {
+  let resolve;
+  fetchMock.mockResolvedValueOnce(response(series("Yesterday")))
+    .mockImplementationOnce(() => new Promise((done) => { resolve = done; }));
+  await render(UsageChart, { period: "24h" });
+  expect(host.textContent).toContain("Yesterday");
+  await render(UsageChart, { period: "7d" });
+  expect(host.textContent).not.toContain("Yesterday");
+  await settle(() => resolve(response({}, 503)));
+  expect(host.querySelector('[role="alert"]').textContent).toContain("Unable to load usage chart.");
+  expect(host.textContent).not.toContain("Yesterday");
+  expect(host.textContent).not.toContain("Showing the last loaded chart data.");
 });
 
 it("aborts chart refresh and protects the latest intent from late results", async () => {
@@ -123,7 +171,7 @@ it("clears the combo report on literal JSON null without raising an error", asyn
   comboFetch(() => jsonText("null"));
   await render(ComboUsageReport, { period: "7d", resetNonce: 1 });
   expect(host.textContent).not.toContain("Loaded boundary");
-  expect(host.textContent).toContain("Loading attribution boundary…");
+  expect(host.textContent).not.toContain("Loading attribution boundary…");
   expect(host.textContent).toContain("No attributed combo usage in this range");
   expect(alertText()).toBeUndefined();
 });
@@ -145,6 +193,20 @@ it("keeps the combo report through empty, status and network failures without re
     expect(host.textContent).toContain("Kept boundary");
     expect(reportCalls()).toHaveLength(1 + index + 1);
   }
+});
+
+it("retains a valid report through malformed rows and retries the selected period", async () => {
+  comboFetch(() => response(combo("Loaded boundary")));
+  await render(ComboUsageReport, { period: "7d" });
+  comboFetch(() => response({ rows: { unexpected: true } }));
+  await render(ComboUsageReport, { period: "30d" });
+  expect(alertText()).toBe("Invalid combo usage report.");
+  expect(host.textContent).toContain("Loaded boundary");
+  comboFetch(() => response(combo("Latest boundary")));
+  await settle(() => [...host.querySelectorAll("button")].find((button) => button.textContent.includes("Retry report")).click());
+  expect(alertText()).toBeUndefined();
+  expect(host.textContent).toContain("Latest boundary");
+  expect(reportCalls().at(-1)[0]).toBe("/api/usage/combos?period=30d");
 });
 
 it("ignores late combo failures from aborted requests and after unmount", async () => {

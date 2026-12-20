@@ -70,3 +70,31 @@ it("labels endpoint results as the saved snapshot while a video draft changes, t
   expect(syncRow().textContent).not.toContain("veoaifree-web/veo");
   expect(container.textContent).not.toContain("Save changes to update endpoint compatibility.");
 });
+
+it("stages automatic order locally and keeps the draft after an unrelated save response", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const route = {
+    id: "image", label: "Images", endpoint: "/images", saved: ["b"], effective: ["b"],
+    candidates: [{ id: "a" }, { id: "b" }],
+  };
+  const writes = [];
+  vi.stubGlobal("fetch", vi.fn(async (_url, options) => {
+    if (options?.method !== "PUT") return Response.json({ routes: [route] });
+    writes.push(JSON.parse(options.body));
+    return Response.json({ route: { ...route, saved: [], id: "video" } });
+  }));
+  container = document.createElement("div");
+  document.body.appendChild(container);
+  root = createRoot(container);
+  await act(async () => root.render(React.createElement(MediaRoutesPage)));
+  const click = async (label) => act(async () => [...container.querySelectorAll("button")].find((el) => el.textContent.endsWith(label)).click());
+  await click("Use automatic order");
+  expect(writes).toEqual([]);
+  expect(container.querySelector("li code").textContent).toBe("a");
+  await click("Save");
+  expect(writes).toEqual([{ kind: "image", models: [] }]);
+  expect(container.querySelector('[role="alert"]').textContent).toContain("could not be confirmed");
+  await click("Discard");
+  expect(container.querySelector('[aria-label="Remove b"]')).toBeTruthy();
+  expect(writes).toHaveLength(1);
+});

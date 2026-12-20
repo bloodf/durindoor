@@ -27,9 +27,9 @@ const meta = {
 };
 export default meta;
 
-function expectActionsDisabled(canvas) {
-  expect(canvas.getByRole("button", { name: "Probe saved accounts" })).toBeDisabled();
-  expect(canvas.getByRole("button", { name: "Claim saved accounts" })).toBeDisabled();
+function expectActionsAbsent(canvas) {
+  expect(canvas.queryByRole("button", { name: /^Probe\b/i })).not.toBeInTheDocument();
+  expect(canvas.queryByRole("button", { name: /^Claim\b/i })).not.toBeInTheDocument();
 }
 
 export const Loading = {
@@ -39,7 +39,8 @@ export const Loading = {
     expect(await canvas.findByText("Loading…")).toHaveAttribute("role", "status");
     expect(canvas.getByRole("checkbox", { name: "Enable check-in opt-in" })).toBeDisabled();
     expect(canvas.getByRole("button", { name: "Reload saved settings" })).toBeDisabled();
-    expectActionsDisabled(canvas);
+    expect(canvas.getByRole("button", { name: "Save settings" })).toBeDisabled();
+    expectActionsAbsent(canvas);
   },
 };
 
@@ -48,10 +49,11 @@ export const Populated = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     expect(await canvas.findByText("Saved opt-in: disabled. Lifecycle: stopped.")).toBeVisible();
-    expect(canvas.getByRole("heading", { name: "Provider check-in" })).toBeVisible();
+    expect(canvas.getByText("Provider check-in", { selector: "header h1" })).toBeInTheDocument();
     expect(canvas.getByRole("checkbox", { name: "Fixture CodeBuddy account (codebuddy-intl)" })).not.toBeChecked();
     expect(canvas.getByRole("checkbox", { name: "Fixture Qoder account (qoder)" })).not.toBeChecked();
-    expectActionsDisabled(canvas);
+    expect(canvas.getByRole("button", { name: "Save settings" })).toBeEnabled();
+    expectActionsAbsent(canvas);
     // Focus traversal only. Never activate Save, Probe or Claim.
     canvas.getByRole("button", { name: "Reload saved settings" }).focus();
     await userEvent.tab();
@@ -65,9 +67,13 @@ export const Empty = {
   parameters: fixture({ body: stopped }, []),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    expect(await canvas.findByText("No eligible accounts match. Add or enable a supported account in Providers, then reload.")).toBeVisible();
+    const providers = await canvas.findByRole("link", { name: "Providers" });
+    expect(providers).toBeVisible();
+    expect(providers).toHaveAttribute("href", "/dashboard/providers");
+    expect(providers.closest("p")).toHaveTextContent("No eligible accounts match. Add or enable a supported account in Providers, then reload.");
     expect(canvas.getByRole("button", { name: "Reload saved settings" })).toBeEnabled();
-    expectActionsDisabled(canvas);
+    expect(canvas.getByRole("button", { name: "Save settings" })).toBeEnabled();
+    expectActionsAbsent(canvas);
   },
 };
 
@@ -78,6 +84,7 @@ export const LoadError = {
     expect(await canvas.findByRole("alert")).toHaveTextContent("Check-in unavailable. Reload before continuing.");
     expect(canvas.getByRole("button", { name: "Reload saved settings" })).toBeEnabled();
     expect(canvas.getByRole("checkbox", { name: "Enable check-in opt-in" })).toBeDisabled();
-    expectActionsDisabled(canvas);
+    expect(canvas.getByRole("button", { name: "Save settings" })).toBeDisabled();
+    expectActionsAbsent(canvas);
   },
 };

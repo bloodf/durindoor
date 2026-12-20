@@ -92,6 +92,17 @@ describe("useWindowedTraces timeline JSON reads", () => {
     }
   });
 
+  it("ignores broken frames and reconciles missed completions after a stream reconnect", async () => {
+    await mount();
+    for (const data of ["", "{", "null", '{"id":{}}']) state.liveRefresh.schedule({ data });
+    await flush();
+    expect(calls("/api/timeline/")).toHaveLength(0);
+    state.liveRefresh.resume();
+    await flush();
+    expect(state.traces).toEqual([trace("kept", "ok")]);
+    expect(calls("/api/timeline?")).toHaveLength(2);
+  });
+
   it("treats a parsed body without traces as an empty window", async () => {
     onList = async () => reply({});
     await mount();
@@ -149,6 +160,9 @@ describe("useWindowedTraces timeline JSON reads", () => {
 
   it.each([
     ["HTTP 500", () => reply({ error: "synthetic server detail" }, 500), "Failed to load trace update"],
+    ["missing trace", () => reply({}), "Incomplete trace update"],
+    ["different id", () => reply({ trace: trace("other") }), "Incomplete trace update"],
+    ["missing timestamp", () => reply({ trace: { id: "kept" } }), "Incomplete trace update"],
     ["malformed body", () => raw("{"), parseMessage("{")],
     ["empty 204", () => raw("", 204), parseMessage("")],
     ["null body", () => raw("null"), nullReadMessage("trace")],
@@ -165,6 +179,22 @@ describe("useWindowedTraces timeline JSON reads", () => {
     await flush();
     expect(state.traces).toEqual([trace("kept", "ok")]);
     expect(state.error).toBe("");
+  });
+
+  it("retains the current rows through a retry while hiding rows from a different filter", async () => {
+    await mount();
+    const refresh = deferred();
+    onList = () => refresh.promise;
+    await mount({ retry: 1 });
+    expect(state).toMatchObject({ traces: [trace("kept")], loading: true });
+    await act(async () => refresh.resolve(reply({}, 500)));
+    expect(state).toMatchObject({ traces: [trace("kept")], loading: false, error: "Failed to load timeline" });
+    const filtered = deferred();
+    onList = () => filtered.promise;
+    await mount({ filterQuery: "status=ok" });
+    expect(state).toMatchObject({ traces: [], loading: true, error: "" });
+    await act(async () => filtered.resolve(reply({ traces: [trace("new", "ok")] })));
+    expect(state).toMatchObject({ traces: [trace("new", "ok")], loading: false, error: "" });
   });
 
   it("aborts a superseded list read and never parses or publishes it", async () => {

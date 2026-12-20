@@ -72,6 +72,128 @@ afterEach(async () => {
 });
 
 describe("v5 MonitoringWidget same-origin JSON flow", () => {
+  it("distinguishes failed usage aggregation from a valid empty result and recovers", async () => {
+    const partial = snapshot(146);
+    partial.activity = { today: null, successRate: null };
+    partial.runtime.dbEngine = "postgres";
+    const empty = snapshot(150);
+    empty.activity = {
+      today: { requests: 0, promptTokens: 0, completionTokens: 0, providers: 0, models: 0 },
+      successRate: null,
+    };
+    const recovered = snapshot(154);
+    recovered.activity = { today: { requests: 3 }, successRate: 100 };
+    recovered.health = [{ id: "synthetic" }];
+    fetchMock.mockResolvedValueOnce(ok(partial)).mockResolvedValueOnce(ok(empty)).mockResolvedValueOnce(ok(recovered));
+    const metric = (label) => [...host.querySelectorAll("dt")]
+      .find((node) => node.textContent === label).nextElementSibling.textContent;
+
+    await mount();
+    expect(banner()).toBeNull();
+    expect(host.querySelector('section [role="status"]').textContent).toBe("Usage data unavailable");
+    expect(host.textContent).toContain("Online");
+    expect(host.textContent).toContain("24 ms");
+    expect(host.textContent).toContain("PostgreSQL");
+    expectSnapshot(146);
+    expect(host.textContent).toContain("Activity (24h)—");
+    expect(metric("Success (24h)")).toBe("—");
+    expect(metric("Providers recorded")).toBe("—");
+    expect(metric("Active providers")).toBe("—");
+
+    await refresh();
+    expect(host.querySelector('[role="status"]')).toBeNull();
+    expect(host.textContent).toContain("0 requests");
+    expect(metric("Success (24h)")).toBe("—");
+    expect(metric("Providers recorded")).toBe("0");
+    expect(metric("Active providers")).toBe("0");
+
+    await refresh();
+    expectSnapshot(154);
+    expect(host.textContent).toContain("3 requests");
+    expect(metric("Success (24h)")).toBe("100%");
+    expect(metric("Providers recorded")).toBe("1");
+  });
+
+  it("does not infer aggregation failure from an omitted daily summary", async () => {
+    fetchMock.mockResolvedValueOnce(ok({ ...snapshot(146), activity: {} }));
+    await mount();
+    expect(host.querySelector('[role="status"]')).toBeNull();
+    expect(host.textContent).toContain("Providers recorded0");
+  });
+
+  it.each([["sqlite", "SQLite"], ["postgres", "PostgreSQL"], [null, "—"]])(
+    "shows file measurements only for confirmed SQLite storage (%s)", async (dbEngine, label) => {
+      const data = snapshot(146);
+      Object.assign(data.runtime, { dbEngine, dbPath: "/private/data.sqlite", dbSizeLabel: "21 MB", processUptimeSec: 38 });
+      fetchMock.mockResolvedValueOnce(ok(data));
+      await mount();
+      const storage = [...host.querySelectorAll("section")].find((card) => card.textContent.includes("Storage"));
+      expect(storage.querySelector("p").textContent).toBe(label);
+      expect(storage.textContent.includes("21 MB")).toBe(dbEngine === "sqlite");
+      expect(storage.textContent.includes("data.sqlite")).toBe(dbEngine === "sqlite");
+      expect(host.textContent).not.toContain("/private/");
+      expect(host.textContent).toContain("38s");
+    },
+  );
+
+  it("pauses and retires late results when hidden, then resumes with a fresh reading", async () => {
+    const hidden = vi.spyOn(document, "hidden", "get").mockReturnValue(true);
+    const late = deferred();
+    fetchMock.mockReturnValueOnce(late.promise).mockResolvedValueOnce(ok(snapshot(128)));
+    await mount();
+    await poll();
+    expect(fetchMock).not.toHaveBeenCalled();
+    const change = async (value) => {
+      hidden.mockReturnValue(value);
+      await act(async () => { document.dispatchEvent(new Event("visibilitychange")); });
+    };
+    await change(false);
+    await change(true);
+    expect(signalOf(0).aborted).toBe(true);
+    await act(async () => late.resolve(ok(snapshot(777))));
+    await poll();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expectNoSnapshot();
+    await change(false);
+    expectSnapshot(128);
+  });
+
+  it("explains a pause before the first reading and resumes with fresh measurements", async () => {
+    const first = deferred();
+    fetchMock.mockReturnValueOnce(first.promise).mockResolvedValueOnce(ok(snapshot(128)));
+    const toggle = async () => act(async () => host.querySelector("button[aria-pressed]").click());
+    await mount();
+    expect(skeleton()).toBe(true);
+    await toggle();
+    expect(signalOf(0).aborted).toBe(true);
+    await act(async () => first.resolve(ok(snapshot(777))));
+    await poll();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expectNoSnapshot();
+    expect(banner()).toBeNull();
+    expect(host.querySelector('[role="status"]')?.textContent).toBe(
+      "Monitoring paused. Select Paused to resume or Refresh for one reading.",
+    );
+    await toggle();
+    expectSnapshot(128);
+    expect(host.querySelector('[role="status"]')).toBeNull();
+    await toggle();
+    expectSnapshot(128);
+    expect(host.querySelector('[role="status"]')).toBeNull();
+  });
+
+  it("lets a pending manual refresh finish across the next timed update", async () => {
+    const manual = deferred();
+    fetchMock.mockResolvedValueOnce(ok(snapshot(146))).mockReturnValueOnce(manual.promise);
+    await mount();
+    await refresh();
+    await poll();
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(signalOf(1).aborted).toBe(false);
+    await act(async () => manual.resolve(ok(snapshot(154))));
+    expectSnapshot(154);
+  });
+
   it("reads through the shared client with a bare no-store, abortable request and polls until unmounted", async () => {
     const get = vi.spyOn(api, "get");
     fetchMock.mockImplementation(async () => ok(snapshot(146)));
@@ -146,6 +268,9 @@ describe("v5 MonitoringWidget same-origin JSON flow", () => {
     ["an empty object", {}],
     ["a snapshot without activity", { runtime: {} }],
     ["a snapshot without runtime", { activity: {} }],
+    ["a broken runtime", { runtime: [], activity: {} }],
+    ["a broken activity section", { runtime: {}, activity: "unavailable" }],
+    ["a broken daily summary", { runtime: {}, activity: { today: [] } }],
   ])("rejects %s as an invalid snapshot and keeps the last measurements", async (_label, value) => {
     fetchMock.mockResolvedValueOnce(ok(snapshot(146))).mockResolvedValueOnce(ok(value));
 

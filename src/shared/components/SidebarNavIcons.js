@@ -23,7 +23,7 @@
 //           are hidden unless the translator feature flag is enabled;
 //           `external` entries link off-site and open in a new tab.
 //   group — { type: "group", key, label, icon, children: [<item-like>] }
-//           collapsible parent; collapsed rail links to the first child.
+//           collapsible parent; the narrow rail opens a list of its children.
 //   media — { type: "media", key, label, icon, basePath }
 //           Media Providers accordion; children are resolved at render time
 //           from MEDIA_PROVIDER_KINDS + COMBINED_WEB_ITEM.
@@ -31,6 +31,8 @@
 import { createElement } from "react";
 import V5MotionIcon from "@/shared/ui/v5/motion/MotionIcon.jsx";
 import { DOCS_URL } from "@/shared/constants/docs";
+import { SETTINGS_PAGES } from "@/shared/constants/dashboard";
+import { MEDIA_PROVIDER_KINDS } from "@/shared/constants/providers";
 
 // Segment-boundary active check.
 // Returns true when the current pathname starts with href, with three guards:
@@ -142,6 +144,33 @@ export const NAV_SECTIONS = [
 // Profile/settings is rendered pinned at the bottom of the rail so it stays
 // unrelated to the Token Saver Settings page; it keeps its own icon and label.
 export const PROFILE_NAV_ITEM = { href: "/dashboard/profile", label: "Settings", icon: "settings" };
+
+/** Keep the page finder, mobile drawer and desktop rail on the same routes. */
+export const DASHBOARD_SECTIONS = NAV_SECTIONS.map((section) => ({
+  ...section,
+  entries: section.entries.map((entry) => entry.type === "media" ? {
+    ...entry,
+    children: [
+      ...MEDIA_PROVIDER_KINDS.filter((kind) => VISIBLE_MEDIA_KINDS.includes(kind.id)).map((kind) => ({
+        href: `${entry.basePath}/${kind.id}`, label: kind.label, icon: kind.icon, exact: false,
+      })),
+      COMBINED_WEB_ITEM,
+    ],
+  } : entry),
+}));
+
+export const DASHBOARD_PAGES = [
+  ...DASHBOARD_SECTIONS.flatMap((section) => section.entries
+    .filter((entry) => !entry.external)
+    .flatMap((entry) => entry.children
+      ? entry.children.map((child) => ({ ...child, group: entry.label }))
+      : [{ ...entry, group: section.label }])),
+  { ...PROFILE_NAV_ITEM, group: "Dashboard" },
+  ...SETTINGS_PAGES.map((page) => ({ ...page, group: "Settings" })),
+  { href: "/dashboard/monitoring", label: "Monitoring", icon: "monitoring", group: "Monitor" },
+  { href: "/dashboard/pxpipe", label: "PXPIPE", icon: "route", group: "Optimize" },
+  { href: "/dashboard/mitm", label: "MITM Proxy", icon: "security", group: "Integrate" },
+];
 
 /**
  * Render a sidebar navigation icon unconditionally with V5MotionIcon.

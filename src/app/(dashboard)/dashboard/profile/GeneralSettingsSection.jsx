@@ -1,83 +1,85 @@
 "use client";
 
-import { requestSettings } from "@/store/settingsStore";
-
-import { useState, useEffect } from "react";
+import { useState } from "react";
+import useSettingsStore, { requestSettings } from "@/store/settingsStore";
+import { LOCALE_NAMES } from "@/i18n/config";
+import { LOCALE_FLAGS } from "@/shared/constants/locales";
 import Button from "@/shared/ui/components/Button.jsx";
 import { Card, CardContent, CardHeader } from "@/shared/ui/components/Card.jsx";
-import Field from "@/shared/ui/components/Field.jsx";
+import Disclosure from "@/shared/ui/components/Disclosure.jsx";
 import SegmentedControl from "@/shared/ui/components/SegmentedControl.jsx";
 import Toggle from "@/shared/ui/components/Toggle.jsx";
 import Textarea from "@/shared/ui/components/Textarea.jsx";
-import { LOCALE_FLAGS } from "@/shared/constants/locales";
-import useSettingsStore from "@/store/settingsStore";
 
-/** General tab: appearance, update notifications, language, and model catalog exposure. */
+const THEME_OPTIONS = [
+  { value: "light", label: "Light" },
+  { value: "dark", label: "Dark" },
+  { value: "system", label: "System" },
+];
+
+const toList = (text) => text.split("\n").map((line) => line.trim()).filter(Boolean);
+const toText = (list) => Array.isArray(list) ? list.join("\n") : "";
+
+/** The switches persist immediately. The exposure list remains an explicit, two-field save. */
 export default function GeneralSettingsSection({ activeTab, settings, setSettings, loading, theme, setTheme, locale, setLangOpen }) {
   const [notificationSaving, setNotificationSaving] = useState(false);
   const [notificationError, setNotificationError] = useState("");
+  const [catalogSaving, setCatalogSaving] = useState(false);
+  const [catalogError, setCatalogError] = useState("");
 
-  const updateHidePaidModels = async (hidePaidModels) => {
+  const saveCatalogToggle = async (body, readSetting) => {
+    setCatalogSaving(true);
+    setCatalogError("");
     try {
-      const res = await requestSettings({
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ hidePaidModels })
-      });
-      if (res.ok) {
-        const data = await res.json();
-        setSettings((prev) => ({ ...prev, hidePaidModels: data.hidePaidModels === true }));
-      }
-    } catch (err) {
-      console.error("Failed to update hide paid models:", err);
+      const res = await requestSettings({ method: "PATCH", headers: { "Content-Type": "application/json" }, ...body });
+      if (!res.ok) throw new Error();
+      const patch = readSetting(await res.json());
+      setSettings((prev) => ({ ...prev, ...patch }));
+    } catch {
+      setCatalogError("Could not save the catalog preference. Try again.");
+    } finally {
+      setCatalogSaving(false);
     }
   };
 
-  const updateExposeComboOnly = async (exposeComboOnly) => {
-    try {
-      const res = await requestSettings({
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ exposeComboOnly })
-      });
-      if (res.ok) {
-        const data = await res.json();
-        setSettings((prev) => ({ ...prev, exposeComboOnly: data.exposeComboOnly === true }));
-      }
-    } catch (err) {
-      console.error("Failed to update combo-only model exposure:", err);
-    }
-  };
+  const updateHidePaidModels = async (hidePaidModels) => saveCatalogToggle(
+    { body: JSON.stringify({ hidePaidModels }) },
+    (data) => ({ hidePaidModels: data.hidePaidModels === true })
+  );
+  const updateExposeComboOnly = async (exposeComboOnly) => saveCatalogToggle(
+    { body: JSON.stringify({ exposeComboOnly }) },
+    (data) => ({ exposeComboOnly: data.exposeComboOnly === true })
+  );
 
-  // OmniRoute #11481 (port(omniroute)): operator glob allow/deny list for
-  // /v1/models exposure (mirrored into auto/* combo pools server-side, see
-  // src/shared/utils/modelExposureList.js). One entry per line; entries may
-  // be an exact "provider/model" or "model" id, or a glob using * / ?.
-  const [modelVisibilityDraft, setModelVisibilityDraft] = useState({ allow: "", deny: "" });
+  const savedAllow = toText(settings.modelVisibilityAllowlist);
+  const savedDeny = toText(settings.modelVisibilityDenylist);
+  const [editedLists, setEditedLists] = useState(null);
+  const modelVisibilityDraft = editedLists ?? { allow: savedAllow, deny: savedDeny };
   const [modelVisibilitySaving, setModelVisibilitySaving] = useState(false);
-  useEffect(() => {
-    setModelVisibilityDraft({
-      allow: (Array.isArray(settings.modelVisibilityAllowlist) ? settings.modelVisibilityAllowlist : []).join("\n"),
-      deny: (Array.isArray(settings.modelVisibilityDenylist) ? settings.modelVisibilityDenylist : []).join("\n")
-    });
-  }, [settings.modelVisibilityAllowlist, settings.modelVisibilityDenylist]);
+  const [listError, setListError] = useState("");
+  const draftChanged = modelVisibilityDraft.allow !== savedAllow || modelVisibilityDraft.deny !== savedDeny;
+  const editList = (key, value) => {
+    setListError("");
+    setEditedLists({ ...modelVisibilityDraft, [key]: value });
+  };
 
+  // A rejected save keeps both drafts and the last server-confirmed summary.
   const saveModelVisibilityLists = async () => {
-    const toList = (text) => text.split("\n").map((line) => line.trim()).filter(Boolean);
     const modelVisibilityAllowlist = toList(modelVisibilityDraft.allow);
     const modelVisibilityDenylist = toList(modelVisibilityDraft.deny);
     setModelVisibilitySaving(true);
+    setListError("");
     try {
       const res = await requestSettings({
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ modelVisibilityAllowlist, modelVisibilityDenylist })
       });
-      if (res.ok) {
-        setSettings((prev) => ({ ...prev, modelVisibilityAllowlist, modelVisibilityDenylist }));
-      }
-    } catch (err) {
-      console.error("Failed to update model visibility lists:", err);
+      if (!res.ok) throw new Error();
+      setSettings((prev) => ({ ...prev, modelVisibilityAllowlist, modelVisibilityDenylist }));
+      setEditedLists(null);
+    } catch {
+      setListError("Exposure list not saved. Your edits are still here.");
     } finally {
       setModelVisibilitySaving(false);
     }
@@ -92,42 +94,69 @@ export default function GeneralSettingsSection({ activeTab, settings, setSetting
     setNotificationSaving(false);
   };
 
+  const catalogSummary = savedAllow || savedDeny
+    ? `${toList(savedAllow).length} allow rules · ${toList(savedDeny).length} deny rules`
+    : "No restrictions";
   return (
-      <section role="tabpanel" aria-label="General settings" hidden={activeTab !== "general"} className="flex flex-col gap-5">
+    <section role="tabpanel" aria-label="General settings" hidden={activeTab !== "general"} className="flex flex-col gap-4">
+      <Card padding={false}>
+        <CardHeader icon="palette" title="Dashboard" />
+        <CardContent className="divide-y divide-dd-border-subtle">
+          <div className="flex flex-wrap items-center justify-between gap-2 pb-3">
+            <span className="text-[13px] font-medium text-dd-text">Theme</span>
+            <SegmentedControl size="sm" aria-label="Theme" options={THEME_OPTIONS} value={theme} onChange={setTheme} />
+          </div>
+          <div className="flex flex-wrap items-center justify-between gap-2 py-3">
+            <span className="text-[13px] font-medium text-dd-text">Display language</span>
+            <Button size="sm" variant="secondary" iconTrailing="expand_more" onClick={() => setLangOpen(true)} data-i18n-skip="true">
+              <span aria-hidden="true">{LOCALE_FLAGS[locale] || "🌐"}</span>
+              {LOCALE_NAMES[locale] || locale}
+            </Button>
+          </div>
+          <div className="pt-3">
+            <Toggle label="Show update notifications" description="Check for new versions and show update prompts in the sidebar."
+              checked={settings.showUpdateNotifications !== false} disabled={loading || notificationSaving} onChange={updateNotificationPreference} />
+            {notificationError ? <p role="alert" className="mt-2 text-xs text-dd-danger">{notificationError}</p> : null}
+          </div>
+        </CardContent>
+      </Card>
 
-      <Card padding={false}><CardHeader icon="palette" title="Appearance" subtitle="Dashboard display preferences" /><CardContent><Field group label="Theme" hint="Choose how DurinDoor looks on this device."><SegmentedControl aria-label="Theme" options={[{value:"light",label:"Light"},{value:"dark",label:"Dark"},{value:"system",label:"System"}]} value={theme} onChange={setTheme} /></Field></CardContent></Card>
-
-      <Card padding={false}><CardHeader icon="notifications" title="Update notifications" subtitle="Dashboard update preferences" /><CardContent><Toggle label="Show update notifications" description="Check for new versions and show update prompts in the sidebar." checked={settings.showUpdateNotifications !== false} disabled={loading || notificationSaving} onChange={updateNotificationPreference} />{notificationError ? <p role="alert" className="mt-2 text-xs text-dd-danger">{notificationError}</p> : null}</CardContent></Card>
-
-      <Card padding={false}><CardHeader icon="language" title="Language" subtitle="Regional display preferences" /><CardContent><button type="button" onClick={() => setLangOpen(true)} data-i18n-skip="true" className="flex min-h-11 w-full items-center justify-between rounded-dd border border-dd-border bg-dd-surface-2 px-3 text-left text-[13px] text-dd-text outline-none transition-colors hover:bg-dd-surface-3 focus-visible:shadow-dd-focus"><span>Display language</span><span role="img" aria-label={locale} className="text-xl">{LOCALE_FLAGS[locale] || "🌐"}</span></button></CardContent></Card>
-
-      <Card padding={false}><CardHeader icon="view_list" title="Model catalog" subtitle="Control model discovery and selectors" /><CardContent className="divide-y divide-dd-border-subtle"><div className="pb-4"><Toggle label="Expose combos only" description="When ON, /v1/models lists only configured combo names." checked={settings.exposeComboOnly === true} disabled={loading} onChange={() => updateExposeComboOnly(!(settings.exposeComboOnly === true))} /></div><div className="py-4"><Toggle label="Hide paid models" description="When ON, /v1/models, dashboard pickers, and combo pools only show free or unpriced models." checked={settings.hidePaidModels === true} disabled={loading} onChange={() => updateHidePaidModels(!(settings.hidePaidModels === true))} /></div><div className="pt-4 space-y-3">
-        <div>
-          <p className="text-[13px] font-medium text-dd-text">Model exposure list</p>
-          <p className="text-xs text-dd-subtle">Operator allow/deny list for /v1/models and auto/* combo pools. One entry per line: an exact id (&quot;provider/model&quot; or &quot;model&quot;) or a glob with * / ?. Deny wins over allow; an empty allowlist exposes everything not denied.</p>
-        </div>
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          <Textarea
-            label="Allowlist"
-            hint="Empty = no restriction"
-            value={modelVisibilityDraft.allow}
-            disabled={loading || modelVisibilitySaving}
-            onChange={(e) => setModelVisibilityDraft((prev) => ({ ...prev, allow: e.target.value }))}
-            placeholder={"openai/*\nanthropic/claude-*"}
-          />
-          <Textarea
-            label="Denylist"
-            hint="Checked before the allowlist"
-            value={modelVisibilityDraft.deny}
-            disabled={loading || modelVisibilitySaving}
-            onChange={(e) => setModelVisibilityDraft((prev) => ({ ...prev, deny: e.target.value }))}
-            placeholder={"*-preview\nsome-provider/expensive-model"}
-          />
-        </div>
-        <Button size="sm" variant="secondary" disabled={loading || modelVisibilitySaving} onClick={saveModelVisibilityLists}>
-          {modelVisibilitySaving ? "Saving…" : "Save exposure list"}
-        </Button>
-      </div></CardContent></Card>
-      </section>
+      <Card padding={false}>
+        <CardHeader icon="view_list" title="Model catalog" />
+        <CardContent className="divide-y divide-dd-border-subtle">
+          <div className="pb-3">
+            <Toggle label="Expose combos only" description="List only configured combos in /v1/models." checked={settings.exposeComboOnly === true}
+              disabled={loading || catalogSaving} onChange={updateExposeComboOnly} />
+          </div>
+          <div className="py-3">
+            <Toggle label="Hide paid models" description="Show only free or unpriced models in /v1/models, pickers and combo pools."
+              checked={settings.hidePaidModels === true} disabled={loading || catalogSaving} onChange={updateHidePaidModels} />
+            {catalogError ? <p role="alert" className="mt-2 text-xs text-dd-danger">{catalogError}</p> : null}
+          </div>
+          <Disclosure title="Model exposure list" summary={draftChanged ? "Unsaved changes" : catalogSummary} className="pt-2">
+            <div className="space-y-3">
+              <p className="text-xs leading-5 text-dd-muted">
+                These rules apply to /v1/models and auto/* combo pools. Enter one model ID or provider/model per line.
+                Use * and ? for wildcards. Deny rules take priority.
+              </p>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <Textarea label="Allowlist" hint="Leave blank to allow everything except denied models."
+                  value={modelVisibilityDraft.allow} disabled={loading || modelVisibilitySaving}
+                  onChange={(event) => editList("allow", event.target.value)} placeholder={"openai/*\nanthropic/claude-*"} />
+                <Textarea label="Denylist" hint="Checked before the allowlist."
+                  value={modelVisibilityDraft.deny} disabled={loading || modelVisibilitySaving}
+                  onChange={(event) => editList("deny", event.target.value)} placeholder={"*-preview\nsome-provider/expensive-model"} />
+              </div>
+              <div className="flex flex-wrap items-center justify-end gap-3">
+                {listError ? <p role="alert" className="text-xs text-dd-danger">{listError}</p> : null}
+                <Button size="sm" variant="secondary" disabled={loading || modelVisibilitySaving} onClick={saveModelVisibilityLists}>
+                  {modelVisibilitySaving ? "Saving…" : "Save exposure list"}
+                </Button>
+              </div>
+            </div>
+          </Disclosure>
+        </CardContent>
+      </Card>
+    </section>
   );
 }

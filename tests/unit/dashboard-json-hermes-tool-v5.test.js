@@ -4,9 +4,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import React, { act, createElement as h } from "react";
 import { createRoot } from "react-dom/client";
 
-vi.mock("@/shared/components", () => ({ ModelSelectModal: () => null, ManualConfigModal: () => null }));
+vi.mock("@/shared/components", () => ({ ModelSelectModal: () => null, ManualConfigModal: ({ isOpen, configs }) =>
+  isOpen ? React.createElement("pre", null, configs.map(({ content }) => content).join("\n")) : null }));
 vi.mock("next/image", () => ({ default: () => null }));
-vi.mock("@/shared/utils/modelAliases", () => ({ loadModelAliases: () => {} }));
+import { loadModelAliases } from "@/shared/utils/modelAliases";
+vi.mock("@/shared/utils/modelAliases", () => ({ loadModelAliases: vi.fn() }));
 
 const HermesToolCard = (await import("@/app/(dashboard)/dashboard/cli-tools/components/HermesToolCard.js")).default;
 
@@ -42,6 +44,30 @@ afterEach(async () => {
   await act(async () => root.unmount());
   host.remove();
   vi.unstubAllGlobals();
+});
+
+it("loads aliases once per expansion even when status is missing", async () => {
+  loadModelAliases.mockClear();
+  await render();
+  expect(loadModelAliases.mock.calls).toHaveLength(1);
+  await render({ isExpanded: false });
+  await render();
+  expect(loadModelAliases.mock.calls).toHaveLength(2);
+});
+
+it("keeps the selected key out of manual examples", async () => {
+  await render({ initialStatus: installed });
+  const key = host.querySelector('input[aria-label="API key"]');
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(key, "fixture-key");
+    key.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  expect(key.value).toBe("fixture-key");
+  await click(button("Manual Config"));
+  const example = host.querySelector("pre").textContent;
+  expect(example).toContain("<API_KEY_FROM_DASHBOARD>");
+  expect(example).not.toContain("fixture-key");
+  expect(example).toContain("http://127.0.0.1:20128/v1");
 });
 
 describe("Hermes status read", () => {
@@ -158,4 +184,13 @@ describe("Hermes reset", () => {
     expect(host.querySelector('input[aria-label="Model ID"]').value).toBe("p/main");
     expect(button("Reset").disabled).toBe(false);
   });
+});
+
+it("follows new defaults until the model is explicitly cleared", async () => {
+  await render({ initialStatus: installed });
+  await render({ initialStatus: { ...installed, settings: { model: { default: "p/new" } } } });
+  expect(host.querySelector('[aria-label="Model ID"]').value).toBe("p/new");
+  await click(host.querySelector('[aria-label="Clear model"]'));
+  await render({ initialStatus: installed });
+  expect(host.querySelector('[aria-label="Model ID"]').value).toBe("");
 });

@@ -70,10 +70,15 @@ describe("dashboard editing workflow", () => {
   it("commits rename, move and visibility together and cancel restores saved preferences", async () => {
     const onSave = vi.fn();
     await render(React.createElement(DashboardCanvas, { catalog, sections, onSave }));
-    await click("Customize dashboard"); await click("Edit First source"); await fill("Widget name", "My source"); await click("Apply changes");
+    const content = container.querySelector('[data-widget-id="first"] .v5-usage-widget-content');
+    await click("Customize dashboard");
+    expect(content.hidden).toBe(true);
+    await click("Edit First source"); await fill("Widget name", "My source"); await click("Apply changes");
     await click("Move My source later"); await click("Hide Second source"); await click("Save layout");
     expect(onSave).toHaveBeenCalledWith([{ ...catalog[1], visible: false }, { ...catalog[0], title: "My source" }]);
     expect(container.querySelector("[data-widget-id]").getAttribute("data-widget-id")).toBe("first");
+    expect(container.querySelector('[data-widget-id="first"] .v5-usage-widget-content')).toBe(content);
+    expect(content.hidden).toBe(false);
     expect(container.textContent).toContain("My source"); expect(container.textContent).not.toContain("Second payload");
     await click("Customize dashboard"); await click("Reset layout"); await click("Cancel layout changes");
     expect(container.textContent).toContain("My source"); expect(container.textContent).not.toContain("Second payload");
@@ -168,7 +173,7 @@ describe("flat monitoring widget", () => {
   it("retains every measured category, polls at 10 seconds, pauses and reads refreshed source values", async () => {
     vi.useFakeTimers();
     let memory = 146;
-    const fetchMock = vi.fn(async () => ({ ok: true, json: async () => ({ version: "4.10.1", latencyMs: 24, runtime: { processUptimeSec: 86400, nodeVersion: "20.20.2", memoryRssMB: memory, dbSizeLabel: "8.2 MB", dbPath: "/review/data.sqlite", dataDir: "/review", errorProvider: "" }, activity: { today: { requests: 3180, promptTokens: 183000, completionTokens: 59000, providers: 5, models: 12 } }, health: [{ provider: "openai", status: "active" }] }) }));
+    const fetchMock = vi.fn(async () => ({ ok: true, json: async () => ({ version: "4.10.1", latencyMs: 24, runtime: { dbEngine: "sqlite", processUptimeSec: 86400, nodeVersion: "20.20.2", memoryRssMB: memory, dbSizeLabel: "8.2 MB", dbPath: "/review/data.sqlite", dataDir: "/review", errorProvider: "" }, activity: { today: { requests: 3180, promptTokens: 183000, completionTokens: 59000, providers: 5, models: 12 } }, health: [{ provider: "openai", status: "active" }] }) }));
     vi.stubGlobal("fetch", fetchMock);
     await render(React.createElement(ActualMonitoringWidget));
     expect(container.querySelector("h1")).toBeNull();

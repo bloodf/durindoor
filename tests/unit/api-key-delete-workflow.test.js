@@ -9,17 +9,15 @@
  * name stays on screen until the card's next poll. These tests pin that, and
  * pin that a revoke the server refused keeps the key visible everywhere.
  *
- * Only `useCopyToClipboard` is mocked; the card, the dialogs and the shared
- * `api` client are the real ones, so the fault cannot be mocked away.
+ * Only the browser boundary is faked (`navigator.clipboard.writeText`); the
+ * real `useCopyToClipboard` hook, the card, the dialogs and the shared `api`
+ * client run, so the fault cannot be mocked away.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import React, { act } from "react";
 import { createRoot } from "react-dom/client";
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
-
-const { copy } = vi.hoisted(() => ({ copy: vi.fn() }));
-vi.mock("@/shared/hooks/useCopyToClipboard", () => ({ useCopyToClipboard: () => ({ copied: null, copy }) }));
 
 import KeysPageClient from "@/app/(dashboard)/dashboard/keys/KeysPageClient.jsx";
 
@@ -33,6 +31,8 @@ const seedKey = (id, name) => ({
 let store;
 let calls;
 let deleteAnswer;
+let revealAnswer;
+let writeText;
 let container;
 let root;
 
@@ -48,6 +48,9 @@ beforeEach(() => {
   store = [seedKey("seed-1", "QA Primary Key")];
   calls = [];
   deleteAnswer = () => json({ message: "API key revoked" });
+  revealAnswer = () => { throw new Error("unexpected reveal"); };
+  writeText = vi.fn(async () => {});
+  Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
   vi.spyOn(console, "log").mockImplementation(() => {});
   vi.stubGlobal("fetch", vi.fn(async (url, init) => {
     const method = init?.method || "GET";
@@ -61,6 +64,9 @@ beforeEach(() => {
       const created = seedKey(`created-${store.length}`, body.name);
       store.push(created);
       return json({ id: created.id, key: SECRET, expiresAt: null }, 201);
+    }
+    if (method === "GET" && url.startsWith("/api/keys/") && url.endsWith("/reveal")) {
+      return revealAnswer(url.slice("/api/keys/".length, -"/reveal".length));
     }
     if (method === "DELETE" && url.startsWith("/api/keys/")) {
       const answer = await deleteAnswer(url.slice("/api/keys/".length));
@@ -80,6 +86,7 @@ afterEach(() => {
   container.remove();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
+  delete navigator.clipboard;
 });
 
 const flush = () => act(async () => {
@@ -267,6 +274,38 @@ describe("API key revoke workflow", () => {
     await act(async () => release(json({ message: "API key revoked" })));
     await flush();
     expect(byLabel("Edit QA Primary Key")).toBeUndefined();
+  });
+
+  it("still copies a pending reveal of key A once after key B is revoked", async () => {
+    const SECRET_A = "sk-secret-of-key-a";
+    store = [seedKey("a-1", "QA Alpha Key"), seedKey("b-2", "QA Beta Key")];
+    let release;
+    revealAnswer = () => new Promise((resolve) => { release = resolve; });
+    await render();
+    expect(cardLabels()).toEqual(expect.arrayContaining(["QA Alpha Key", "QA Beta Key"]));
+
+    // Reveal and copy A: the read stays pending, so nothing is copied yet.
+    await click(byLabel("Reveal and copy QA Alpha Key"));
+    expect(calls).toContain("GET /api/keys/a-1/reveal");
+    expect(writeText).not.toHaveBeenCalled();
+
+    // Revoke B through the dialog while A's read is still in flight.
+    await click(confirmIn(await openDeleteConfirm("QA Beta Key")));
+    expect(calls.filter((call) => call.startsWith("DELETE "))).toEqual(["DELETE /api/keys/b-2"]);
+    expect(store.map((key) => key.id)).toEqual(["a-1"]);
+    expect(ownTextMatches("QA Beta Key")).toEqual([]);
+    expect(cardLabels()).toContain("QA Alpha Key");
+    expect(cardLabels()).not.toContain("QA Beta Key");
+    expect(byLabel("Edit QA Alpha Key")).toBeDefined();
+    expect(byLabel("Edit QA Beta Key")).toBeUndefined();
+    expect(writeText).not.toHaveBeenCalled();
+
+    // A's late answer is still current: it copies A, exactly once.
+    await act(async () => release(json({ key: SECRET_A })));
+    await flush();
+    expect(writeText).toHaveBeenCalledTimes(1);
+    expect(writeText).toHaveBeenCalledWith(SECRET_A);
+    expect(calls.filter((call) => call.endsWith("/reveal"))).toEqual(["GET /api/keys/a-1/reveal"]);
   });
 
   it("renders the issued secret only inside its own dialog", async () => {

@@ -126,11 +126,19 @@ describe("pricing read", () => {
     expect(fetchMock.mock.calls).toStrictEqual([[URL_PRICING], [URL_PRICING]]);
   });
 
-  // Pre-existing: the modal cannot render null rates. The migration must not mask that with defaults.
-  it("does not replace a JSON null success body with the defaults", async () => {
-    queue.push(respond(reply(null)));
-    await expect(render()).rejects.toThrow("Cannot convert undefined or null to object");
+  it.each([null, [], { acme: null }, { acme: { broken: null } }, { acme: { broken: { input: -1 } } }])(
+    "rejects an invalid table %j without crashing, allowing writes or substituting defaults", async (data) => {
+    queue.push(respond(reply(data)), respond(reply(SAVED)));
+    await render();
+    expect(alertText()).toContain("Invalid pricing data");
     expect(rate("default-model")).toBeNull();
+    expect(rate("broken")).toBeNull();
+    expect(button("Save changes").disabled).toBe(true);
+    expect(button("Reset to defaults").disabled).toBe(true);
+    await click("Retry");
+    expect(rate("saved-model").value).toBe("2");
+    expect(alertText()).toBeUndefined();
+    expect(fetchMock.mock.calls).toStrictEqual([[URL_PRICING], [URL_PRICING]]);
   });
 });
 
@@ -215,6 +223,17 @@ describe("pricing reset", () => {
     expect(rate("saved-model")).toBeNull();
   });
 
+  it("makes a malformed reset response read-only until a fresh read succeeds", async () => {
+    queue.push(respond(reply({ acme: [] })), respond(reply(SAVED)));
+    await reset();
+    expect(alertText()).toContain("new rates could not be read");
+    expect(button("Save changes").disabled).toBe(true);
+    expect(rate("saved-model")).toBeNull();
+    await click("Retry");
+    expect(rate("saved-model").value).toBe("2");
+    expect(fetchMock.mock.calls).toStrictEqual([[URL_PRICING], RESET, [URL_PRICING]]);
+  });
+
   // The client parses the reset success payload, so every provider it carries replaces the table.
   it("applies every provider of a real reset payload and sends no content type", async () => {
     queue.push(respond(reply({ acme: { "reset-model": { input: 4 } }, other: { "second-model": { input: 6, output: 7 } } })));
@@ -245,5 +264,105 @@ describe("pricing reset", () => {
     expect(rate("saved-model").value).toBe("2");
     expect(button("Reset to defaults").disabled).toBe(false);
     expect(button("Reset")).toBeUndefined();
+  });
+});
+
+const change = (input, value) => act(async () => {
+  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(input, value);
+  input.dispatchEvent(new Event("input", { bubbles: true }));
+});
+const filter = (value) => change(document.querySelector('input[type="search"]'), value);
+
+describe("pricing editor safeguards", () => {
+  it("blocks writes during loading and ignores a late response from a previous opening", async () => {
+    let release;
+    queue.push(() => new Promise((resolve) => { release = resolve; }), respond(reply(SAVED)));
+    await render();
+    expect(button("Save changes").disabled).toBe(true);
+    expect(button("Reset to defaults").disabled).toBe(true);
+    await save();
+    await click("Reset to defaults");
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    await render({ isOpen: false });
+    await render({ isOpen: true });
+    await change(rate("saved-model"), "4");
+    await act(async () => release(reply({ error: "stale" }, 500)));
+    expect(alertText()).toBeUndefined();
+    expect(rate("saved-model").value).toBe("4");
+  });
+
+  it("keeps fallback rates read-only and prevents an empty save", async () => {
+    queue.push(respond(reply({}, 503)), respond(reply({})));
+    await render();
+    expect(rate("default-model").disabled).toBe(true);
+    expect(button("Save changes").disabled).toBe(true);
+    expect(button("Reset to defaults").disabled).toBe(true);
+    await click("Retry");
+    expect(button("Save changes").disabled).toBe(true);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("validates hidden drafts and saves the full immutable catalog across pages and filters", async () => {
+    const models = Object.fromEntries(Array.from({ length: 10 }, (_, i) => [`model-${i}`, Object.freeze({ input: i, output: 8 })]));
+    const catalog = { acme: Object.freeze(models), zed: { last: { input: 20 } } };
+    queue.push(respond(reply(catalog)), respond(reply({})));
+    await render();
+    expect(rate("last")).toBeNull();
+    await act(async () => document.querySelector('[aria-label="Next page"]').click());
+    await change(rate("last"), "");
+    expect(rate("last").value).toBe("");
+    await filter(" ACME ");
+    expect(rate("last")).toBeNull();
+    expect(alertText()).toContain("last");
+    expect(button("Save changes").disabled).toBe(true);
+    await save();
+    await click("Show rate");
+    await change(rate("last"), "-1");
+    expect(rate("last").getAttribute("aria-invalid")).toBe("true");
+    await change(rate("last"), "0");
+    await filter("MODEL-3");
+    await change(rate("model-3"), "0.0025");
+    await filter("missing");
+    expect(text()).toContain("No matching models");
+    await click("Clear filter");
+    expect(rate("model-3").value).toBe("0.0025");
+    await save();
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(JSON.parse(fetchMock.mock.calls[1][1].body)).toEqual({
+      acme: { ...models, "model-3": { input: 0.0025, output: 8 } }, zed: { last: { input: 0 } },
+    });
+    expect(catalog.zed.last.input).toBe(20);
+  });
+
+  it("serializes saves and keeps edits after a failed write without offering a destructive reload", async () => {
+    let release;
+    queue.push(respond(reply(SAVED)), () => new Promise((resolve) => { release = resolve; }));
+    await render();
+    await change(rate("saved-model"), "7");
+    const submit = button("Save changes");
+    await act(async () => { submit.click(); submit.click(); });
+    expect(rate("saved-model").disabled).toBe(true);
+    expect(button("Reset to defaults").disabled).toBe(true);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    await act(async () => release(reply({ error: "locked" }, 423)));
+    expect(rate("saved-model").value).toBe("7");
+    expect(button("Retry")).toBeUndefined();
+    expect(button("Save changes").disabled).toBe(false);
+  });
+
+  it("requires confirmation, excludes saves during reset and drops drafts only on success", async () => {
+    let release;
+    queue.push(respond(reply(SAVED)), () => new Promise((resolve) => { release = resolve; }));
+    await render();
+    await change(rate("saved-model"), "7");
+    await click("Reset to defaults");
+    expect(button("Save changes").disabled).toBe(true);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const confirm = button("Reset");
+    await act(async () => { confirm.click(); confirm.click(); });
+    await save();
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    await act(async () => release(reply(SAVED)));
+    expect(rate("saved-model").value).toBe("2");
   });
 });

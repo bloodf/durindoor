@@ -49,6 +49,15 @@ function button(name) {
   return match;
 }
 
+function dialogButton(label) {
+  return [...document.querySelectorAll("dialog button")].find((node) => visibleLabel(node) === label);
+}
+
+async function confirmClear() {
+  click(button("Clear"));
+  await act(async () => dialogButton("Clear all logs").click());
+}
+
 function levelChip(label) {
   const group = container.querySelector('[role="group"][aria-label="Filter by log level"]');
   const match = [...group.querySelectorAll("button")].find((element) => element.firstElementChild?.textContent === label);
@@ -60,7 +69,7 @@ function chipCount(label) {
   return Number(levelChip(label).lastElementChild.textContent);
 }
 
-function tagOptions() {
+function openOptions() {
   return [...document.body.querySelectorAll('[role="listbox"] [role="option"]')];
 }
 
@@ -149,6 +158,53 @@ describe("ConsoleLogClient", () => {
     expect(counter()).toBe("7 of 7 log lines");
   });
 
+  it("inspects the original line and dismisses a destructive clear without touching the server", () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+    click(container.querySelector("[data-console-row]"));
+    expect(document.querySelector("dialog pre").textContent).toBe(LINES[0]);
+    click(dialogButton("Close"));
+    click(levelChip("Error"));
+    typeSearch("timeout");
+    expect(rowTexts()).toHaveLength(1);
+    click(button("Clear"));
+    expect(document.querySelector("dialog").textContent).toContain("hidden by filters or pause");
+    click(dialogButton("Cancel"));
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(rowTexts()).toHaveLength(1);
+    click(button("Reset filters"));
+    expect(rowTexts()).toHaveLength(LINES.length);
+    expect(levelChip("All").getAttribute("aria-pressed")).toBe("true");
+  });
+
+  it("shares live counts and selection between the compact level picker and chips", () => {
+    const handlers = transport.handlers;
+    const picker = container.querySelector('[role="combobox"][aria-label="Filter by log level"]');
+    click(picker);
+    expect(openOptions().map(visibleLabel)).toEqual(["All 6", "Error 1", "Warn 1", "Info 3", "Debug 1"]);
+    click(openOptions().find((option) => visibleLabel(option) === "Debug 1"));
+    expect(rowTexts()).toEqual([expect.stringContaining("miss for combo")]);
+    expect(levelChip("Debug").getAttribute("aria-pressed")).toBe("true");
+    emit({ type: "line", line: "[17:48:08] [DEBUG] [CACHE] second miss" });
+    expect(visibleLabel(picker)).toBe("Debug 2");
+    typeSearch("second");
+    expect(visibleLabel(picker)).toBe("Debug 1");
+    click(levelChip("Warn"));
+    expect(visibleLabel(picker)).toBe("Warn 0");
+    click(button("Reset filters"));
+    expect(visibleLabel(picker)).toBe("All 7");
+    expect(rowTexts()).toHaveLength(7);
+    expect(transport.handlers).toBe(handlers);
+    expect(transport.stop).not.toHaveBeenCalled();
+  });
+
+  it("keeps descriptive titles on the compact actions", () => {
+    expect(button("Wrap lines").title).toBe("Wrap lines");
+    expect(button("Copy visible").title).toBe("Copy visible lines");
+    expect(button("Download .log").title).toBe("Download filtered lines");
+    expect(button("Clear").title).toBe("Clear all server log lines");
+  });
+
   it("filters by level chip", () => {
     click(levelChip("Error"));
     expect(levelChip("Error").getAttribute("aria-pressed")).toBe("true");
@@ -161,13 +217,30 @@ describe("ConsoleLogClient", () => {
 
   it("filters by an observed tag from the tag select", () => {
     click(container.querySelector('[role="combobox"][aria-label="Filter by tag"]'));
-    expect(tagOptions().map(visibleLabel)).toEqual(["All tags", "BOOT", "CACHE", "HEADROOM", "POST", "TIER"]);
-    click(tagOptions().find((option) => visibleLabel(option) === "HEADROOM"));
+    expect(openOptions().map(visibleLabel)).toEqual(["All tags", "BOOT", "CACHE", "HEADROOM", "POST", "TIER"]);
+    click(openOptions().find((option) => visibleLabel(option) === "HEADROOM"));
     expect(rowTexts()).toHaveLength(2);
     expect(rowTexts().every((text) => text.includes("[HEADROOM]"))).toBe(true);
     expect(counter()).toBe("2 of 6 log lines");
     expect(chipCount("Warn")).toBe(1);
     expect(chipCount("All")).toBe(2);
+  });
+
+  it("keeps Reset in sync with the effective search and active level", () => {
+    const reset = () => container.querySelector('[title="Reset filters"]');
+    typeSearch("   ");
+    expect(counter()).toBe("6 of 6 log lines");
+    expect(reset()).toBeNull();
+    typeSearch("  compression  ");
+    expect(counter()).toBe("2 of 6 log lines");
+    expect(reset()).not.toBeNull();
+    typeSearch("   ");
+    expect(reset()).toBeNull();
+    click(levelChip("Warn"));
+    expect(counter()).toBe("1 of 6 log lines");
+    click(reset());
+    expect(reset()).toBeNull();
+    expect(counter()).toBe("6 of 6 log lines");
   });
 
   it("searches case-insensitively and highlights matches", () => {
@@ -201,7 +274,7 @@ describe("ConsoleLogClient", () => {
     expect(container.textContent).toContain("1 new");
     expect(rowTexts()).toHaveLength(0);
     vi.stubGlobal("fetch", vi.fn(async () => ({ ok: true })));
-    await act(async () => button("Clear").dispatchEvent(new MouseEvent("click", { bubbles: true })));
+    await confirmClear();
     expect(container.textContent).not.toContain("1 new");
     emit({ type: "lines", lines: ["after delete one", "after delete two"] });
     expect(container.textContent).toContain("2 new");
@@ -234,7 +307,7 @@ describe("ConsoleLogClient", () => {
   it("clears through the API and on the stream clear event", async () => {
     const fetchMock = vi.fn(async () => ({ ok: true, status: 200, json: async () => ({ success: true }) }));
     vi.stubGlobal("fetch", fetchMock);
-    await act(async () => button("Clear").dispatchEvent(new MouseEvent("click", { bubbles: true })));
+    await confirmClear();
     expect(fetchMock).toHaveBeenCalledWith("/api/translator/console-logs", { method: "DELETE" });
     expect(transport.invalidate).toHaveBeenCalled();
     expect(container.textContent).toContain("No console logs yet.");
@@ -317,12 +390,15 @@ describe("ConsoleLogClient", () => {
     expect(viewer.scrollTop).toBe(viewer.scrollHeight - viewer.clientHeight);
   });
 
-  it("copies the visible lines", () => {
-    const writeText = vi.fn(async () => {});
+  it("reports a copy only after the clipboard accepts the visible lines", async () => {
+    let accept;
+    const writeText = vi.fn(() => new Promise((resolve) => { accept = resolve; }));
     vi.stubGlobal("navigator", { ...globalThis.navigator, clipboard: { writeText } });
     click(levelChip("Error"));
     click(button("Copy visible"));
     expect(writeText).toHaveBeenCalledWith("[17:48:05] ❌ [TIER] provider timeout after 30000ms");
+    expect(button("Copy visible")).toBeTruthy();
+    await act(async () => accept());
     expect(button("Copied")).toBeTruthy();
   });
 

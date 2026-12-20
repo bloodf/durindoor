@@ -27,7 +27,12 @@ class FakeEventSource {
 
 const flush = () => act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
 const clearButton = () => [...host.querySelectorAll("button")].find((node) => node.textContent.trim().endsWith("Clear"));
-const clickClear = async () => { await act(async () => { clearButton().click(); }); await flush(); };
+const confirmClear = () => [...document.querySelectorAll("dialog button")].find((node) => node.textContent.trim() === "Clear all logs");
+const clickClear = async () => {
+  await act(async () => clearButton().click());
+  await act(async () => confirmClear().click());
+  await flush();
+};
 const rows = () => [...host.querySelectorAll("[data-console-row]")].map((row) => row.textContent);
 const alertText = () => host.querySelector('[role="alert"]')?.textContent ?? null;
 const emit = (message) => act(async () => { source.onmessage({ data: JSON.stringify(message) }); });
@@ -168,32 +173,31 @@ describe("Console Log clear through the shared client", () => {
   });
 
   it.each([[null], [undefined]])("still releases the button when the transport rejects with %s", async (reason) => {
-    // The failure handler reads `.message` of the reason, so the click handler itself rejects.
-    const previous = process.listeners("unhandledRejection");
-    const unhandled = [];
-    process.removeAllListeners("unhandledRejection");
-    process.on("unhandledRejection", (error) => unhandled.push(error));
-    try {
-      deleteReplies.push(() => Promise.reject(reason));
-      await clickClear();
-      await flush();
-    } finally {
-      process.removeAllListeners("unhandledRejection");
-      for (const listener of previous) process.on("unhandledRejection", listener);
-    }
+    deleteReplies.push(() => Promise.reject(reason));
+    await clickClear();
+    await expectRetained("Request failed");
+  });
 
-    expect(unhandled).toHaveLength(1);
-    expect(unhandled[0].name).toBe("TypeError");
-    expect(unhandled[0].message).toContain("reading 'message'");
-    await expectRetained(null);
+  it("keeps new lines received after a stream clear even if DELETE resolves later", async () => {
+    const pending = deferred();
+    deleteReplies.push(() => pending.promise);
+    await clickClear();
+    await emit({ type: "clear" });
+    await emit({ type: "line", line: "[17:48:02] arrived after the server cleared the buffer" });
+    await act(async () => pending.resolve(unfinished(200).response));
+    await flush();
+    expect(rows()).toEqual([expect.stringContaining("arrived after the server cleared the buffer")]);
+    expectIdle();
   });
 
   it("ignores a second click while pending and drops rows only once headers succeed", async () => {
     const pending = deferred();
     deleteReplies.push(() => pending.promise);
 
+    await act(async () => clearButton().click());
+    expect(deleteCalls()).toHaveLength(0);
     // Both clicks land before React re-renders the disabled button, so only the guard stops the second.
-    await act(async () => { clearButton().click(); clearButton().click(); });
+    await act(async () => { confirmClear().click(); confirmClear().click(); });
 
     expect(deleteCalls()).toHaveLength(1);
     expect(clearButton().disabled).toBe(true);

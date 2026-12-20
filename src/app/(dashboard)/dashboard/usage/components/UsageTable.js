@@ -1,20 +1,19 @@
 "use client";
 
-import { useEffect, useMemo, useState, useCallback } from "react";
+import { useMemo, useState, useCallback } from "react";
 import PropTypes from "prop-types";
 import { Card, CardHeader, CardContent } from "@/shared/ui/components/Card.jsx";
 import { Badge } from "@/shared/ui/components/Badge.jsx";
 import DataTable from "@/shared/ui/components/DataTable.jsx";
 import { usePagination } from "@/shared/hooks/usePagination";
-import { formatCompactToken } from "@/shared/utils/formatCompact";
-import { isUndefined } from "@/shared/utils/typeChecks";
+import { formatCompactToken, formatUsageCost as fmtCost } from "@/shared/utils/formatCompact";
 
 const fmt = (n) => new Intl.NumberFormat().format(n || 0);
-const fmtCost = (n) => `$${(n || 0).toFixed(2)}`;
 
 function fmtTime(iso) {
   if (!iso) return "Never";
   const diffMins = Math.floor((Date.now() - new Date(iso)) / 60000);
+  if (!Number.isFinite(diffMins)) return "—";
   if (diffMins < 1) return "Just now";
   if (diffMins < 60) return `${diffMins}m ago`;
   if (diffMins < 1440) return `${Math.floor(diffMins / 60)}h ago`;
@@ -105,7 +104,18 @@ function buildDetailValueColumns(viewMode) {
   ];
 }
 
-const GROUP_ROW_LABEL_TONE = "font-medium text-dd-text";
+const GROUP_ROW_LABEL_TONE = "max-w-[18rem] truncate font-medium text-dd-text";
+
+/** A grouping owns its own disclosure state. Merely viewing a different
+ * grouping must never overwrite its saved rows with the previous group. */
+function readExpanded(storageKey) {
+  try {
+    const saved = JSON.parse(globalThis.localStorage?.getItem(storageKey) ?? "[]");
+    return new Set(Array.isArray(saved) ? saved : []);
+  } catch {
+    return new Set();
+  }
+}
 
 /**
  * Reusable sortable usage table with expandable group rows.
@@ -139,7 +149,11 @@ const GROUP_ROW_LABEL_TONE = "font-medium text-dd-text";
  * @param {(summary:object) => React.ReactNode} [props.groupKeyRender]
  * @param {string} props.emptyMessage
  */
-export default function UsageTable({
+export default function UsageTable(props) {
+  return <GroupedTable key={props.storageKey} {...props} />;
+}
+
+function GroupedTable({
   title,
   groupColumns = [],
   detailColumns = [],
@@ -154,34 +168,15 @@ export default function UsageTable({
   groupKeyRender,
   emptyMessage,
 }) {
-  const [expanded, setExpanded] = useState(new Set());
-
-  useEffect(() => {
+  const [expanded, setExpanded] = useState(() => readExpanded(storageKey));
+  const rememberExpanded = (keys) => {
+    setExpanded(new Set(keys));
     try {
-      const saved = !isUndefined(globalThis.localStorage) ? globalThis.localStorage.getItem(storageKey) : null;
-      if (saved) setExpanded(new Set(JSON.parse(saved)));
-    } catch (e) {
-      console.error(`Failed to load ${storageKey}:`, e);
+      globalThis.localStorage?.setItem(storageKey, JSON.stringify(keys));
+    } catch {
+      // Browser storage can be blocked. The local disclosure still works.
     }
-  }, [storageKey]);
-
-  useEffect(() => {
-    try {
-      if (!isUndefined(globalThis.localStorage)) {
-        globalThis.localStorage.setItem(storageKey, JSON.stringify([...expanded]));
-      }
-    } catch (e) {
-      console.error(`Failed to save ${storageKey}:`, e);
-    }
-  }, [expanded, storageKey]);
-
-  const toggleGroup = useCallback((groupKey) => {
-    setExpanded((prev) => {
-      const next = new Set(prev);
-      if (next.has(groupKey)) next.delete(groupKey); else next.add(groupKey);
-      return next;
-    });
-  }, []);
+  };
 
   const trailingValueColumns = useMemo(
     () => detailValueColumns ?? buildDetailValueColumns(valueMode),
@@ -281,8 +276,8 @@ export default function UsageTable({
     ...group,
     ...(group.summary || {}),
     __group: (
-      <div className="flex min-w-0 items-center gap-2">
-        <span className={GROUP_ROW_LABEL_TONE}>
+      <div className="flex min-w-max items-center gap-2">
+        <span className={GROUP_ROW_LABEL_TONE} title={group.groupKey}>
           {groupKeyRender ? groupKeyRender(group) : group.groupKey}
         </span>
         {group.summary?.pending > 0 ? pendingBadge(group.summary.pending) : null}
@@ -296,7 +291,7 @@ export default function UsageTable({
 
   const getRowLabel = useCallback((row) => `Group ${row.groupKey}`, []);
 
-  const paginationProps = totalPages > 1
+  const paginationProps = totalPages > 1 || pageSize !== 20
     ? {
         page,
         pageCount: totalPages,
@@ -313,7 +308,7 @@ export default function UsageTable({
       {title ? (
         <CardHeader icon="table_chart" title={title} />
       ) : null}
-      <CardContent className="p-0">
+      <CardContent padding={false}>
         <DataTable
           framed={false}
           columns={headerColumns}
@@ -322,14 +317,7 @@ export default function UsageTable({
           density="compact"
           renderExpandedRow={renderExpandedRow}
           expandedRowKeys={Array.from(expanded)}
-          onExpandedRowKeysChange={(keys) => {
-            setExpanded((prev) => {
-              const currentPage = new Set(pageGroups.map((g) => g.groupKey));
-              const merged = new Set([...prev].filter((k) => !currentPage.has(k)));
-              keys.forEach((k) => merged.add(k));
-              return merged;
-            });
-          }}
+          onExpandedRowKeysChange={rememberExpanded}
           getRowLabel={getRowLabel}
           emptyState={{ icon: "inbox", title: emptyMessage || "Nothing to show" }}
           pagination={paginationProps ?? undefined}

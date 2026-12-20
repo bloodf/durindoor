@@ -4,7 +4,8 @@ import OrcaRouterAuthModal from "./OrcaRouterAuthModal";
 
 const fixture = (routes) => ({ storyFixture: { scenario: "default", pathname: "/dashboard/providers", routes: { "GET /api/providers": { body: { connections: [] } }, ...routes } } });
 const args = { isOpen: true, providerInfo: { name: "OrcaRouter" }, onClose: () => {}, onSuccess: () => {} };
-export default { title: "Production/shared-auth/OrcaRouterAuthModal", component: OrcaRouterAuthModal };
+const meta = { title: "Production/shared-auth/OrcaRouterAuthModal", component: OrcaRouterAuthModal };
+export default meta;
 
 export const Default = { args, parameters: fixture() };
 
@@ -29,7 +30,7 @@ export const ApiKeyFailure = {
   parameters: fixture({ "POST /api/providers": { status: 500, body: { error: "Key storage unavailable" } } }),
   play: async ({ canvasElement }) => {
     const dialog = await within(canvasElement.ownerDocument.body).findByRole("dialog", { name: "Connect OrcaRouter" });
-    await userEvent.click(within(dialog).getByRole("button", { name: "OrcaRouter - API" }));
+    await userEvent.click(within(dialog).getByRole("button", { name: "API key" }));
     await userEvent.type(within(dialog).getByLabelText("OrcaRouter API key"), "sk-orca-invalid");
     await userEvent.click(within(dialog).getByRole("button", { name: "Save API key" }));
     expect(await within(dialog).findByRole("alert")).toHaveTextContent("Key storage unavailable");

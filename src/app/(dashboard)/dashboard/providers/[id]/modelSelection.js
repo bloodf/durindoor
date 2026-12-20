@@ -2,8 +2,17 @@
 export function filterModelRows(rows, text, group, operator, sort) {
   const query = text.trim().toLowerCase();
   const filtered = rows.filter((model) => {
-    const value = [model.id, model.name, model.fullModel, model.alias].filter(Boolean).join(" ").toLowerCase();
-    const match = !query || (operator === "notContains" ? !value.includes(query) : operator === "startsWith" ? value.startsWith(query) : operator === "endsWith" ? value.endsWith(query) : operator === "equals" ? value === query : value.includes(query));
+    // Compare each identifier separately. Joining a model's ID, label and
+    // aliases made exact matches impossible and suffixes depend on field order.
+    const values = [model.id, model.name, model.fullModel, model.alias].filter(Boolean).map((value) => String(value).toLowerCase());
+    const match = !query || (operator === "notContains"
+      ? values.every((value) => !value.includes(query))
+      : values.some((value) => {
+        if (operator === "startsWith") return value.startsWith(query);
+        if (operator === "endsWith") return value.endsWith(query);
+        if (operator === "equals") return value === query;
+        return value.includes(query);
+      }));
     return (group === "all" || model.group === group) && match;
   });
   return sort ? filtered.sort((a, b) => (sort === "asc" ? 1 : -1) * a.id.toLowerCase().localeCompare(b.id.toLowerCase())) : filtered;

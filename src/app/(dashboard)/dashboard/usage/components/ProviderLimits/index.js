@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useCallback, useRef, useMemo } from "react";
 import api from "@/shared/utils/api";
+import { isString } from "@/shared/utils/typeChecks.js";
 import { Card } from "@/shared/ui/components/Card.jsx";
 import Button from "@/shared/ui/components/Button.jsx";
 import Select from "@/shared/ui/components/Select.jsx";
@@ -45,7 +46,7 @@ import { EditConnectionModal } from "@/shared/components";
 import { USAGE_SUPPORTED_PROVIDERS } from "@/shared/constants/providers";
 import { useCopyToClipboard } from "@/shared/hooks/useCopyToClipboard";
 import { getClaudeWeeklyWindowNames, withClaudeWeeklyPlaceholders } from "./claudeQuotaRows";
-import { formatClaudeResetClears, formatCreditDate } from "./connectionDisplay";
+import { formatClaudeResetClears, formatCreditDate, getCodexResetCreditCount, getConnectionSecondaryLabel } from "./connectionDisplay";
 import ProviderGroupCard from "./ProviderGroupCard";
 import ConnectionsPager from "./ConnectionsPager";
 import ResetCreditsModal from "./ResetCreditsModal";
@@ -55,6 +56,34 @@ import { useConnectionActions } from "./useConnectionActions";
 import { useQuotaVisibility } from "./useQuotaVisibility";
 import { useAutoPing } from "./useAutoPing";
 import { REFRESH_INTERVAL_S, useAutoRefresh } from "./useAutoRefresh";
+
+const REVIEW_CHANGED = "Account list changed. Review the current accounts before trying again.";
+
+// Row keys, quota data and pending actions all share the connection ID.
+function validAccountList(rows) {
+  if (!Array.isArray(rows)) return false;
+  const ids = new Set();
+  for (const row of rows) {
+    if (!isString(row?.id) || !row.id.trim() || !isString(row.provider) || !row.provider.trim() || ids.has(row.id)) return false;
+    if ([row.name, row.email, row.displayName].some(value => value != null && !isString(value))) return false;
+    ids.add(row.id);
+  }
+  return true;
+}
+
+function includesAccount(list, account) {
+  return Boolean(account?.id && account.provider) &&
+    list.some(row => row.id === account.id && row.provider === account.provider);
+}
+
+// A registry label alone is identical on every account of the same provider.
+function reviewedAccountLabel(connection) {
+  if (!connection) return "this account";
+  const provider = getConnectionLabel(connection);
+  const account = getConnectionSecondaryLabel(connection) || connection.email?.trim() || connection.displayName?.trim();
+  if (provider && account && provider !== account) return `${provider} · ${account}`;
+  return account || provider || "this account";
+}
 
 export default function ProviderLimits() {
   const {
@@ -85,7 +114,7 @@ export default function ProviderLimits() {
   const [providerOrder, setProviderOrder] = useState([]);
   const [orderPending, setOrderPending] = useState(false);
   const [orderError, setOrderError] = useState("");
-  const draggedProvider = useRef(null);
+  const [draggedProvider, setDraggedProvider] = useState(null);
   const [keyboardProvider, setKeyboardProvider] = useState(null);
   const [connectionsError, setConnectionsError] = useState("");
   const [connectionsLoaded, setConnectionsLoaded] = useState(false);
@@ -93,8 +122,10 @@ export default function ProviderLimits() {
   const connectionsRequest = useRef(0);
   const [refreshingAll, setRefreshingAll] = useState(false);
   const [connectionsLoading, setConnectionsLoading] = useState(true);
-  const [resetConfirmState, setResetConfirmState] = useState(null);
-  const [deleteConfirmState, setDeleteConfirmState] = useState(null);
+  const [accountReview, setAccountReview] = useState(null);
+  const resetConfirmState = accountReview?.kind === "reset" ? accountReview : null;
+  const deleteConfirmState = accountReview?.kind === "delete" ? accountReview.connection : null;
+  const [accountActionError, setAccountActionError] = useState("");
   const [showEditModal, setShowEditModal] = useState(false);
   const [selectedConnection, setSelectedConnection] = useState(null);
   const [proxyPools, setProxyPools] = useState([]);
@@ -110,6 +141,8 @@ export default function ProviderLimits() {
     catch(() => {/* headings fall back to the provider id */});
     return () => { alive = false; };
   }, [hasCustomProvider]);
+  const [bulkAction, setBulkAction] = useState(null);
+  const [bulkError, setBulkError] = useState("");
   const [bulkToggling, setBulkToggling] = useState(false);
   const [pagination, setPagination] = useState({
     page: 1,
@@ -122,10 +155,11 @@ export default function ProviderLimits() {
     providerFilteredConnections: 0
   });
   // Per-provider merged/per-account view preference (localStorage-backed).
-  const [mergedProviders, setMergedProviders] = useState({});
+  const [mergedProviders, setMergedProviders] = useState(readMergedViewMap);
 
   const { copied, copy } = useCopyToClipboard();
   const refreshAllRef = useRef(null);
+  const refreshInFlight = useRef(false);
   const tickCountRef = useRef(0);
   const { autoRefresh, setAutoRefresh, countdown, setCountdown, schedulerRef } = useAutoRefresh(refreshAllRef);
 
@@ -157,8 +191,15 @@ export default function ProviderLimits() {
           throw error;
         });
         if (epoch !== connectionsRequest.current) return connectionsSnapshot.current;
-        const connectionList = data.connections || [];
+        if (!validAccountList(data?.connections)) throw new Error("Invalid connection list response.");
+        const connectionList = data.connections;
         connectionsSnapshot.current = connectionList;
+        // An account can move off this page while the dialog is open. Never revive a
+        // cancelled review on a later poll or invalidate a delete during its own reload.
+        setAccountReview(review => {
+          if (!review?.connection || review.submitted || includesAccount(connectionList, review.connection)) return review;
+          return { kind: "changed" };
+        });
         setConnectionsError("");
         setConnectionsLoaded(true);
         const nextPagination = getSafePagination(data.pagination, pageSize);
@@ -172,7 +213,10 @@ export default function ProviderLimits() {
         setPage(getPaginationPageValue(data.pagination, targetPage));
         return connectionList;
       } catch (error) {
-        if (epoch === connectionsRequest.current) setConnectionsError(error.message || "Connection list unavailable");
+        if (epoch === connectionsRequest.current) {
+          setConnectionsError(error.message || "Connection list unavailable");
+          setAccountReview(review => review?.submitted ? review : null);
+        }
         // A failed refresh is not a successful empty list.
         return connectionsSnapshot.current;
       }
@@ -235,7 +279,8 @@ export default function ProviderLimits() {
     setLoading,
     setErrors,
     setLastUpdated,
-    setConnectionsError
+    setConnectionsError,
+    setAccountActionError
   });
 
   const handleUpdateConnection = useCallback(
@@ -269,7 +314,7 @@ export default function ProviderLimits() {
     {
       return;
     }
-    applyQuotaFilterState({ ...filterState, providerFilter: "all", page: 1 });
+    applyQuotaFilterState({ ...filterState, providerFilter: "all", page: 1 }, { userInitiated: false });
   }, [applyQuotaFilterState, filterState, providerFilter, providerOptions]);
 
   useEffect(() => {
@@ -289,7 +334,8 @@ export default function ProviderLimits() {
   }, []);
 
   const refreshAll = useCallback(async (force = false) => {
-    if (refreshingAll) return;
+    if (!hasHydratedSavedState || connectionsLoading || refreshInFlight.current) return;
+    refreshInFlight.current = true;
 
     setRefreshingAll(true);
     setCountdown(REFRESH_INTERVAL_S);
@@ -298,7 +344,10 @@ export default function ProviderLimits() {
       // Throttle Claude: poll its quota every Nth auto-tick (manual force bypasses)
       const tick = tickCountRef.current += 1;
       const claudeEvery = Math.round(CLAUDE_REFRESH_INTERVAL_MS / REFRESH_INTERVAL_MS);
-      const visibleConnections = await fetchConnections(page);
+      const request = fetchConnections(page);
+      const epoch = connectionsRequest.current;
+      const visibleConnections = await request;
+      if (epoch !== connectionsRequest.current) return;
       const refreshConnections = getRefreshConnections(
         visibleConnections,
         force,
@@ -316,17 +365,21 @@ export default function ProviderLimits() {
 
       await refreshProviderQuotas(refreshConnections, force, fetchQuota);
 
-      setLastUpdated(new Date());
+      if (epoch === connectionsRequest.current) setLastUpdated(new Date());
     } catch (error) {
       console.error("Error refreshing all providers:", error);
     } finally {
+      refreshInFlight.current = false;
       setRefreshingAll(false);
     }
-  }, [refreshingAll, fetchConnections, fetchQuota, page, setCountdown, setErrors, setLastUpdated, setLoading, setQuotaData]);
+  }, [hasHydratedSavedState, connectionsLoading, fetchConnections, fetchQuota, page, setCountdown, setErrors, setLastUpdated, setLoading, setQuotaData]);
 
   // Keep a stable ref to the latest refreshAll so the scheduler effect does not
   // resubscribe on every refreshAll identity change (avoids timer churn).
-  refreshAllRef.current = refreshAll;
+  useEffect(() => {
+    refreshAllRef.current = refreshAll;
+    return () => { refreshAllRef.current = null; };
+  }, [refreshAll]);
 
   useEffect(() => {
     if (!hasHydratedSavedState) return;
@@ -336,7 +389,7 @@ export default function ProviderLimits() {
       setConnectionsLoading(true);
       const visibleConnections = await fetchConnections(page);
       if (!active) return;
-      setConnectionsLoading(false);
+      if (initialRequestEpoch !== connectionsRequest.current) return;
 
       // Always fetch fresh quota on mount, no cache display
       setLoading(buildLoadingState(visibleConnections));
@@ -350,10 +403,13 @@ export default function ProviderLimits() {
       await Promise.all(
         visibleConnections.map((conn) => fetchQuota(conn.id, conn.provider))
       );
-      setLastUpdated(new Date());
+      if (active && initialRequestEpoch === connectionsRequest.current) setLastUpdated(new Date());
     };
 
-    initializeData();
+    // Keep the scheduler idle through the initial quota requests as well as the list.
+    initializeData().finally(() => {
+      if (active) setConnectionsLoading(false);
+    });
     const initialRequestEpoch = connectionsRequest.current;
     return () => {
       active = false;
@@ -365,13 +421,6 @@ export default function ProviderLimits() {
   }, [fetchConnections, fetchQuota, hasHydratedSavedState, page, setErrors, setLastUpdated, setLoading, setQuotaData]);
 
   const { autoPingMaps, toggleAutoPing } = useAutoPing(setQuotaVisibility);
-
-
-
-  // Hydrate per-provider merged-view preferences from localStorage (client-only).
-  useEffect(() => {
-    setMergedProviders(readMergedViewMap());
-  }, []);
 
   const toggleMergedView = useCallback((provider, merged) => {
     setMergedProviders((prev) => {
@@ -431,29 +480,6 @@ export default function ProviderLimits() {
     [sortedConnections]
   );
 
-  const bulkSetActive = useCallback(
-    async (targetIds, isActive) => {
-      if (!targetIds.length || bulkToggling) return;
-      setBulkToggling(true);
-      try {
-        await Promise.all(
-          targetIds.map((id) =>
-          api.put(`/api/providers/${id}`, { isActive }).catch((error) => {
-            // Fetch resolved on HTTP failures, so partial status failures still reconcile.
-            if (error.status === undefined) throw error;
-          })
-          )
-        );
-        await reconcileConnectionsPage(fetchConnections, page);
-      } catch (error) {
-        console.error("Error bulk toggling connections:", error);
-      } finally {
-        setBulkToggling(false);
-      }
-    },
-    [bulkToggling, fetchConnections, page]
-  );
-
   // Exclude accounts without measured quota from bulk enable/disable actions (#5898).
   const depletedIds = sortedConnections
     .filter((conn) => (conn.isActive ?? true) && getQuotaAvailability(quotaData[conn.id]?.quotas, DEPLETED_QUOTA_THRESHOLD) === "depleted")
@@ -463,7 +489,72 @@ export default function ProviderLimits() {
     .map((conn) => conn.id);
   const hasQuotaReset = sortedConnections.some((conn) => Number.isFinite(getEarliestQuotaResetTime(quotaData[conn.id]?.quotas)));
 
-  const hasEligibleConnections = totals.eligibleConnections > 0;
+  function reviewAccount(action) {
+    setAccountActionError("");
+    if (!connectionsError && includesAccount(connectionsSnapshot.current, action.connection)) {
+      setAccountReview(action);
+    }
+  }
+
+  async function confirmAccountAction() {
+    const connection = accountReview?.connection;
+    if (!connection || accountReview.submitted) return;
+    // Also check the latest accepted response if React hasn't painted the new rows yet.
+    if (connectionsError || !includesAccount(connectionsSnapshot.current, connection)) {
+      setAccountReview({ kind: "changed" });
+      return;
+    }
+    if (accountReview.kind === "reset") {
+      const quota = quotaData[connection.id];
+      const credits = getCodexResetCreditCount(quota);
+      const grantChanged = connection.provider === "claude" && quota?.raw?.resetCredits?.nextGrantId !== accountReview.grantId;
+      if (credits <= 0 || credits !== accountReview.resetCreditCount || grantChanged) {
+        setAccountActionError("Reset credits changed. Review the current balance before trying again.");
+        setAccountReview(null);
+        return;
+      }
+    }
+    setAccountReview({ ...accountReview, submitted: true });
+    try {
+      if (accountReview.kind === "delete") await handleDeleteConnection(connection.id);
+      else await handleResetLimit(connection.id, connection.provider, accountReview.grantId);
+    } finally {
+      setAccountReview(null);
+    }
+  }
+
+  /** Confirm only the reviewed page snapshot, even if a poll changes eligibility. */
+  async function confirmBulkAction() {
+    if (!bulkAction || bulkToggling) return;
+    const { ids, isActive } = bulkAction;
+    const eligible = isActive ? availableIds : depletedIds;
+    if (connectionsError || ids.some(id => !eligible.includes(id))) {
+      setBulkError("Account eligibility changed. Review the current quotas before trying again.");
+      setBulkAction(null);
+      return;
+    }
+    setBulkToggling(true);
+    setBulkError("");
+    try {
+      const outcomes = await Promise.allSettled(ids.map(id => api.put(`/api/providers/${id}`, { isActive })));
+      const failures = outcomes.filter(result => result.status === "rejected");
+      if (failures.length) {
+        setBulkError(`Could not confirm ${failures.length} of ${ids.length} account changes. Check account status before retrying.`);
+      }
+      // HTTP responses and partial success warrant reloading the page. Never replay a write.
+      if (outcomes.some(result => result.status === "fulfilled" || result.reason?.status !== undefined)) {
+        await reconcileConnectionsPage(fetchConnections, page);
+      } else {
+        console.error("Error bulk toggling connections:", failures.length);
+      }
+    } catch {
+      setBulkError("Could not verify the account changes. Refresh to check their status.");
+    } finally {
+      setBulkToggling(false);
+      setBulkAction(null);
+    }
+  }
+
   const hasVisibleConnections = sortedConnections.length > 0;
   const emptyState = getConnectionsEmptyMessage(
     totals,
@@ -474,52 +565,57 @@ export default function ProviderLimits() {
   const isCustomPageSize = !ACCOUNT_PAGE_SIZE_OPTIONS.includes(pageSize);
   const customPageSizeMode = customPageSizeModeState || isCustomPageSize;
   return (
-    <div className="space-y-6">
+    <div className="min-w-0 space-y-3">
       <div className="flex flex-wrap items-center gap-1.5">
+        <Select
+          aria-label="Filter quota providers"
+          fullWidth={false}
+          className="w-40 max-w-full flex-auto sm:flex-none"
+          value={providerFilter}
+          onChange={updateProviderFilter}
+          options={[
+            { value: "all", label: "All providers", icon: <span aria-hidden="true" className="material-symbols-outlined text-[18px] text-dd-muted">apps</span> },
+            ...providerOptions.map((provider) => ({
+              value: provider,
+              label: nodeLabels[provider] || provider,
+              icon: <ProviderLogo provider={provider} size={20} />,
+            })),
+          ]}
+        />
+        <Select
+          aria-label="Filter accounts by status"
+          fullWidth={false}
+          className="w-32 max-w-full flex-auto sm:flex-none"
+          value={accountFilter}
+          onChange={updateAccountFilter}
+          options={ACCOUNT_FILTER_OPTIONS}
+        />
+        {providerFilter === "codex" ? (
           <Select
-            aria-label="Filter quota providers"
+            aria-label="Sort Codex quotas by remaining"
             fullWidth={false}
-            className="w-[8.25rem] max-w-full flex-auto sm:flex-none"
-            value={providerFilter}
-            onChange={updateProviderFilter}
-            options={[
-              { value: "all", label: "All providers", icon: <span aria-hidden="true" className="material-symbols-outlined text-[18px] text-dd-muted">apps</span> },
-              ...providerOptions.map((provider) => ({
-                value: provider,
-                label: nodeLabels[provider] || provider,
-                icon: <ProviderLogo provider={provider} size={20} />,
-              })),
-            ]}
+            className="w-[9.5rem] max-w-full flex-auto sm:flex-none"
+            value={quotaSortMode}
+            onChange={updateQuotaSortMode}
+            options={QUOTA_SORT_OPTIONS}
           />
-          <Select
-            aria-label="Filter accounts by status"
-            fullWidth={false}
-            className="w-32 max-w-full flex-auto sm:flex-none"
-            value={accountFilter}
-            onChange={updateAccountFilter}
-            options={ACCOUNT_FILTER_OPTIONS}
-          />
-          {providerFilter === "codex" ? (
-            <Select
-              aria-label="Sort Codex quotas by remaining"
-              fullWidth={false}
-              className="w-[9.5rem] max-w-full flex-auto sm:flex-none"
-              value={quotaSortMode}
-              onChange={updateQuotaSortMode}
-              options={QUOTA_SORT_OPTIONS}
-            />
-          ) : null}
-          <Button variant="secondary" size="sm" icon="hourglass_top" onClick={() => updateExpiringFirst(!expiringFirst)} disabled={!expiringFirst && !hasQuotaReset} aria-pressed={expiringFirst} className={expiringFirst ? "ring-1 ring-dd-warning" : ""}>
-            <span>Expiring</span>
-          </Button>
-          <Button variant="danger" size="sm" icon="block" onClick={() => bulkSetActive(depletedIds, false)} disabled={bulkToggling || !depletedIds.length}>
-            <span>Disable empty</span>
-          </Button>
-          <Button variant="primary" size="sm" icon="check_circle" onClick={() => bulkSetActive(availableIds, true)} disabled={bulkToggling || !availableIds.length}>
-            <span>Enable available</span>
-          </Button>
-          <Button variant="secondary" size="sm" icon={autoRefresh ? "toggle_on" : "toggle_off"} onClick={() => setAutoRefresh((prev) => !prev)}>
-            <span>Auto</span>
+        ) : null}
+        <Button variant="secondary" size="sm" icon="hourglass_top" onClick={() => updateExpiringFirst(!expiringFirst)} disabled={!expiringFirst && !hasQuotaReset} aria-pressed={expiringFirst} className={expiringFirst ? "ring-1 ring-dd-warning" : ""}>
+          <span>Expiring</span>
+        </Button>
+        <div className="ms-auto flex flex-wrap items-center gap-1.5">
+          {depletedIds.length > 0 && (
+            <Button size="sm" icon="block" onClick={() => setBulkAction({ ids: depletedIds, isActive: false })} disabled={bulkToggling || Boolean(connectionsError)}>
+              Disable empty ({depletedIds.length})
+            </Button>
+          )}
+          {availableIds.length > 0 && (
+            <Button size="sm" icon="check_circle" onClick={() => setBulkAction({ ids: availableIds, isActive: true })} disabled={bulkToggling || Boolean(connectionsError)}>
+              Enable available ({availableIds.length})
+            </Button>
+          )}
+          <Button variant="secondary" size="sm" aria-pressed={autoRefresh} icon={autoRefresh ? "toggle_on" : "toggle_off"} onClick={() => setAutoRefresh((prev) => !prev)}>
+            <span>Auto-refresh</span>
             {autoRefresh ? <span className="text-[10px] text-dd-muted dd-tnum">({countdown}s)</span> : null}
           </Button>
           <IconButton
@@ -529,14 +625,18 @@ export default function ProviderLimits() {
               if (autoRefresh && schedulerRef.current) void schedulerRef.current.refreshNow();
               else void refreshAll(true);
             }}
-            disabled={refreshingAll}
+            disabled={refreshingAll || connectionsLoading}
             className={refreshingAll ? "[&_span]:animate-spin" : ""}
           />
         </div>
+      </div>
+      {bulkError && <div role="alert" className="text-[13px] text-dd-danger">{bulkError}</div>}
+      {accountActionError && <div role="alert" className="text-[13px] text-dd-danger">{accountActionError}</div>}
+      {accountReview?.kind === "changed" && <div role="alert" className="text-[13px] text-dd-danger">{REVIEW_CHANGED}</div>}
       {expiringFirst ? <div className="rounded-dd border border-dd-warning/30 bg-dd-warning/10 px-3 py-2 text-xs text-dd-warning">Pages follow saved token expiry and rate-limit times. Accounts remain grouped by provider; live quota resets reorder only the current page.</div> : null}
 
-      {connectionsError ? <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-dd border border-dd-danger p-3 text-sm text-dd-danger"><p>Provider connections could not be loaded. {connectionsError}{connections.length ? " Last received accounts remain visible and may be stale." : " Retry to load your connections."}</p><Button icon="refresh" variant="secondary" disabled={refreshingAll} onClick={refreshAll}>Retry connections</Button></div> : null}
-      <div className="grid grid-cols-1 gap-3 md:grid-cols-2" aria-busy={connectionsLoading || undefined}>
+      {connectionsError ? <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-dd border border-dd-danger p-3 text-sm text-dd-danger"><p>Provider connections could not be loaded. {connectionsError}{connections.length ? " Last received accounts remain visible and may be stale." : " Retry to load your connections."}</p><Button icon="refresh" variant="secondary" size="sm" disabled={refreshingAll} onClick={() => refreshAll(false)}>Retry connections</Button></div> : null}
+      <div className={providerGroups.length === 1 ? "grid grid-cols-1" : "grid grid-cols-1 gap-3 md:grid-cols-2"} aria-busy={connectionsLoading || undefined}>
         {connectionsLoading && !connections.length ? <Card className="md:col-span-2"><div role="status" className="flex items-center justify-center gap-2 py-10 text-sm text-dd-muted"><span aria-hidden="true" className="material-symbols-outlined animate-spin">progress_activity</span>Loading provider limits...</div></Card> : hasVisibleConnections ? providerGroups.map((group) => <ProviderGroupCard
           key={group.provider || group.connections[0]?.id}
           group={group}
@@ -544,8 +644,10 @@ export default function ProviderLimits() {
           connectionQuotaRows={connectionQuotaRows}
           copied={copied}
           copy={copy}
+          accountsStale={Boolean(connectionsError)}
           deletingId={deletingId}
           draggedProvider={draggedProvider}
+          setDraggedProvider={setDraggedProvider}
           errors={errors}
           fetchConnections={fetchConnections}
           handleHideQuota={handleHideQuota}
@@ -562,15 +664,15 @@ export default function ProviderLimits() {
           moveProvider={moveProvider}
           nodeLabels={nodeLabels}
           orderPending={orderPending}
-          providerOrder={providerOrder}
+          providerOrder={providerGroups.length > 1 ? providerOrder : []}
           quotaData={quotaData}
           quotaSortMode={quotaSortMode}
           refreshProvider={refreshProvider}
           refreshingTokenId={refreshingTokenId}
           resettingLimitId={resettingLimitId}
-          setDeleteConfirmState={setDeleteConfirmState}
+          setDeleteConfirmState={connection => reviewAccount({ kind: "delete", connection })}
           setKeyboardProvider={setKeyboardProvider}
-          setResetConfirmState={setResetConfirmState}
+          setResetConfirmState={reset => reviewAccount({ ...reset, kind: "reset" })}
           setSelectedConnection={setSelectedConnection}
           setShowEditModal={setShowEditModal}
           toggleAutoPing={toggleAutoPing}
@@ -592,8 +694,45 @@ export default function ProviderLimits() {
         updatePage={updatePage}
       /> : null}
 
-      <ConfirmDialog open={Boolean(resetConfirmState)} onCancel={() => { if (!resettingLimitId) setResetConfirmState(null); }} onConfirm={async () => { const connection = resetConfirmState?.connection; if (!connection) return; await handleResetLimit(connection.id, connection.provider, resetConfirmState?.grantId); setResetConfirmState(null); }} title={resetConfirmState?.connection?.provider === "claude" ? "Reset Claude limits?" : "Reset Codex limit?"} message={resetConfirmState?.connection?.provider === "claude" ? `Refills your ${formatClaudeResetClears(quotaData[resetConfirmState.connection.id]?.raw?.resetCredits?.clears)} now for ${getConnectionLabel(resetConfirmState.connection) || "this account"} · your weekly reset day stays ${formatCreditDate(quotaData[resetConfirmState.connection.id]?.raw?.resetCredits?.weeklyResetsAt)}. This cannot be undone. Resets left: ${resetConfirmState.resetCreditCount ?? 0}.` : `Use 1 Codex reset credit for ${getConnectionLabel(resetConfirmState?.connection || {}) || "this account"}. This cannot be undone. Remaining credits: ${resetConfirmState?.resetCreditCount ?? 0}.`} confirmLabel="Reset limit" cancelLabel="Cancel" tone="danger" pending={Boolean(resettingLimitId)} />
-      <ConfirmDialog open={Boolean(deleteConfirmState)} onCancel={() => { if (!deletingId) setDeleteConfirmState(null); }} onConfirm={async () => { const connection = deleteConfirmState; if (!connection) return; await handleDeleteConnection(connection.id); setDeleteConfirmState(null); }} title="Delete connection?" message={`Delete ${getConnectionLabel(deleteConfirmState || {}) || "this connection"}? This cannot be undone.`} confirmLabel="Delete connection" cancelLabel="Cancel" tone="danger" pending={Boolean(deletingId)} />
+      <ConfirmDialog
+        open={Boolean(bulkAction)}
+        title={bulkAction?.isActive ? "Enable available accounts?" : "Disable low-quota accounts?"}
+        message={bulkAction?.isActive
+          ? `Enable ${bulkAction.ids.length} accounts with available quota on this page for routing?`
+          : `Stop routing to ${bulkAction?.ids.length} accounts on this page with at most ${DEPLETED_QUOTA_THRESHOLD}% remaining in every measured pool?`}
+        confirmLabel={bulkAction?.isActive ? "Confirm enable" : "Confirm disable"}
+        tone={bulkAction?.isActive ? "primary" : "danger"}
+        pending={bulkToggling}
+        pendingLabel="Updating…"
+        onConfirm={confirmBulkAction}
+        onCancel={() => { if (!bulkToggling) setBulkAction(null); }}
+      />
+      <ConfirmDialog
+        open={Boolean(resetConfirmState)}
+        onCancel={() => { if (!resettingLimitId) setAccountReview(null); }}
+        onConfirm={confirmAccountAction}
+        title={resetConfirmState?.connection.provider === "claude" ? "Reset Claude limits?" : "Reset Codex limit?"}
+        message={resetConfirmState?.connection.provider === "claude"
+          ? `Refills your ${formatClaudeResetClears(quotaData[resetConfirmState.connection.id]?.raw?.resetCredits?.clears)} now for ${reviewedAccountLabel(resetConfirmState.connection)} · your weekly reset day stays ${formatCreditDate(quotaData[resetConfirmState.connection.id]?.raw?.resetCredits?.weeklyResetsAt)}. This cannot be undone. Resets left: ${resetConfirmState.resetCreditCount ?? 0}.`
+          : `Use 1 Codex reset credit for ${reviewedAccountLabel(resetConfirmState?.connection)}. This cannot be undone. Remaining credits: ${resetConfirmState?.resetCreditCount ?? 0}.`}
+        confirmLabel="Reset limit"
+        cancelLabel="Cancel"
+        tone="danger"
+        pending={Boolean(resettingLimitId)}
+        pendingLabel="Resetting…"
+      />
+      <ConfirmDialog
+        open={Boolean(deleteConfirmState)}
+        onCancel={() => { if (!deletingId) setAccountReview(null); }}
+        onConfirm={confirmAccountAction}
+        title="Delete connection?"
+        message={`Delete ${reviewedAccountLabel(deleteConfirmState)}? This cannot be undone.`}
+        confirmLabel="Delete connection"
+        cancelLabel="Cancel"
+        tone="danger"
+        pending={Boolean(deletingId)}
+        pendingLabel="Deleting…"
+      />
 
       <ResetCreditsModal onGlmRefresh={handleGlmResetRefresh} resetCreditsState={resetCreditsState} setResetCreditsState={setResetCreditsState} />
 

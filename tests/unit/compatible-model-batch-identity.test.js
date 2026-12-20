@@ -131,6 +131,41 @@ describe("compatible model row controls", () => {
     expect([...host.querySelectorAll('[role="status"]')].map((node) => node.textContent)).toContain("model not found upstream");
   });
 
+  const statusTexts = () => [...host.querySelectorAll('[role="status"]')].map((node) => node.textContent);
+
+  it.each([
+    ["an object with a message", { ok: false, error: { message: "quota exhausted", code: 429 } }, "quota exhausted"],
+    ["an object without a message", { ok: false, error: { code: 500 } }, null],
+    ["a number", { ok: false, error: 502 }, null],
+    ["a null body", null, null],
+  ])("renders a single test failure sent as %s without crashing", async (_name, body, shown) => {
+    vi.stubGlobal("fetch", vi.fn(async () => ({ ok: true, status: 200, json: async () => body })));
+    await mountRows({ customModels: [{ id: "gone", providerAlias: "local" }] });
+    await click(host.querySelector('[aria-label="Test gone"]'));
+    expect(statusFor("gone")).toBe("Inference failed in this session");
+    expect(host.querySelector("p.text-dd-danger")?.textContent ?? null).toBe(shown);
+  });
+
+  it("reads the message from a rejected single test request", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => ({ ok: false, status: 500, json: async () => ({ error: { message: "ping crashed" } }) })));
+    await mountRows({ customModels: [{ id: "gone", providerAlias: "local" }] });
+    await click(host.querySelector('[aria-label="Test gone"]'));
+    expect(statusTexts()).toContain("ping crashed");
+  });
+
+  it("reads object errors from batch test events", async () => {
+    const data = [{ model: "local/gone", ok: false, error: { message: "batch quota" } }, { done: true }]
+      .map((event) => `data: ${JSON.stringify(event)}\n\n`).join("");
+    vi.stubGlobal("fetch", vi.fn(async () => ({
+      ok: true,
+      body: new ReadableStream({ start(controller) { controller.enqueue(new TextEncoder().encode(data)); controller.close(); } }),
+    })));
+    await mountRows({ customModels: [{ id: "gone", providerAlias: "local" }] });
+    await click(host.querySelector('input[aria-label="Select gone"]'));
+    await click([...host.querySelectorAll("button")].find((button) => button.textContent.includes("Test Selected (1)")));
+    expect(statusTexts()).toContain("batch quota");
+  });
+
   it("keeps long-ID rows wrapping with padded selection targets and an unbroken action group", async () => {
     const id = "accounts/fireworks/models/deepseek-v4-pro";
     const select = () => host.querySelector('input[type="checkbox"][aria-label^="Select local/"], input[aria-label="Select ' + id + '"]');

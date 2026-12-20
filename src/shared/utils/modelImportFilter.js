@@ -16,7 +16,7 @@ function modelPriceTier(model) {
   const prompt = parsePrice(pricing?.prompt);
   const completion = parsePrice(pricing?.completion);
   if (prompt === 0 && completion === 0) return "free";
-  if (model?.tier === "free" || model?.free === true || model?.is_free === true) return "free";
+  if (model?.tier === "free" || model?.free === true || model?.is_free === true || model?.isFree === true) return "free";
   const id = model?.id || model?.name || model?.model;
   if (isString(id) && (id.endsWith(":free") || id.endsWith("-free"))) return "free";
   return "unknown";

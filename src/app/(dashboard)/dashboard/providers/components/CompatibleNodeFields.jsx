@@ -28,6 +28,8 @@ function EndpointCheck({ type, baseUrl, pending }) {
     setResult(null);
   };
 
+  const trimmedKey = checkKey.trim();
+
   const check = async () => {
     const request = ++revision.current;
     setValidating(true);
@@ -35,7 +37,7 @@ function EndpointCheck({ type, baseUrl, pending }) {
     try {
       const data = await api.post("/api/provider-nodes/validate", {
         baseUrl: baseUrl.trim(),
-        ...(checkKey ? { apiKey: checkKey } : null),
+        ...(trimmedKey ? { apiKey: trimmedKey } : null),
         type,
         modelId: modelId.trim() || undefined,
       });
@@ -51,7 +53,7 @@ function EndpointCheck({ type, baseUrl, pending }) {
 
   // Editing the key discards the result, so checkKey is what this result was checked with.
   // A pass without a key shows the endpoint answered, not that any credential works.
-  const keySent = Boolean(checkKey);
+  const keySent = Boolean(trimmedKey);
   const passedSummary = keySent ? "Passed" : "Reachable";
 
   return (

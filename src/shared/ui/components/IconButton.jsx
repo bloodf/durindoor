@@ -10,6 +10,8 @@
  * source text, and interpolated class fragments would generate no CSS.
  */
 
+import { yieldToCaller } from "./yieldToCaller.js";
+
 const VARIANTS = {
   ghost: "text-dd-muted hover:bg-dd-surface-2 hover:text-dd-text",
   secondary:
@@ -34,7 +36,7 @@ const ICON_SIZES = {
  * @param {string} props.label Accessible name, applied as aria-label (required).
  * @param {"sm"|"md"} [props.size] Use sm for row actions.
  * @param {boolean} [props.disabled]
- * @param {string} [props.className] Appended last so callers can override spacing.
+ * @param {string} [props.className] Appended last; its colours replace the variant's.
  */
 export default function IconButton({
   icon,
@@ -52,7 +54,7 @@ export default function IconButton({
   const resolvedSize = SIZES[size] ? size : "md";
   const classes = [
     "inline-flex shrink-0 items-center justify-center rounded-dd outline-none transition-colors focus-visible:shadow-dd-focus disabled:pointer-events-none disabled:opacity-50",
-    VARIANTS[variant] ?? VARIANTS.ghost,
+    yieldToCaller(VARIANTS[variant] ?? VARIANTS.ghost, className),
     SIZES[resolvedSize],
     className,
   ]

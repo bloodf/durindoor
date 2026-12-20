@@ -2,6 +2,7 @@ import { forwardRef } from "react";
 import AnimateButton from "@/shared/ui/v5/motion/AnimateButton.jsx";
 import MotionIcon from "@/shared/ui/v5/motion/MotionIcon.jsx";
 import { inferredButtonIcon } from "@/shared/ui/v5/motion/ReviewNativeButton.jsx";
+import { yieldToCaller } from "./yieldToCaller.js";
 
 /**
  * Durin DS — Button.
@@ -40,7 +41,7 @@ const SIZES = {
  * @param {boolean} [props.loading] Replaces the leading icon with a spinner and disables the button.
  * @param {boolean} [props.disabled]
  * @param {React.ReactNode} [props.children] Visible label.
- * @param {string} [props.className] Appended last so callers can override spacing/width.
+ * @param {string} [props.className] Appended last; its colours replace the variant's.
  */
 const Button = forwardRef(function Button({
   variant = "secondary",
@@ -57,7 +58,7 @@ const Button = forwardRef(function Button({
   const leadingIcon = icon || inferredButtonIcon(children, { ...rest, iconTrailing, loading });
   const classes = [
     "inline-flex items-center justify-center max-w-full gap-1.5 rounded-dd [overflow-wrap:anywhere] outline-none transition-colors focus-visible:shadow-dd-focus disabled:opacity-50",
-    VARIANTS[variant] ?? VARIANTS.secondary,
+    yieldToCaller(VARIANTS[variant] ?? VARIANTS.secondary, className),
     SIZES[size] ?? SIZES.md,
     className,
   ]

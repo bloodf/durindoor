@@ -29,6 +29,30 @@ afterEach(async () => {
   vi.unstubAllGlobals();
 });
 
+describe.each(["openai", "anthropic"])("%s compatible Check key normalization", (variant) => {
+  it.each([
+    ["   ", undefined, "Reachable"],
+    ["  fixture-key \t", "fixture-key", "Valid"],
+  ])("sends %j as %j and labels the pass %s", async (typed, sent, label) => {
+    const fetch = vi.fn(async () => ({ ok: true, status: 200, json: async () => ({ valid: true }) }));
+    vi.stubGlobal("fetch", fetch);
+    await act(async () => root.render(React.createElement(AddCompatibleModal, {
+      variant, isOpen: true, onClose: vi.fn(), onCreated: vi.fn(),
+    })));
+    const dialog = document.body.querySelector("dialog");
+    const key = dialog.querySelector('input[type="password"]');
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value").set.call(key, typed);
+      key.dispatchEvent(new Event("input", { bubbles: true }));
+      key.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    await act(async () => button(dialog, "Check").click());
+    expect(JSON.parse(fetch.mock.calls[0][1].body).apiKey).toBe(sent);
+    expect(dialog.textContent).toContain(label);
+    expect(dialog.textContent.includes("No API key was sent")).toBe(!sent);
+  });
+});
+
 describe.each(["openai", "anthropic"])("%s compatible Check announcement", (variant) => {
   it.each(["network", "rejected", "valid"])("renders the %s result in the production dialog", async (outcome) => {
     let resolveCheck;

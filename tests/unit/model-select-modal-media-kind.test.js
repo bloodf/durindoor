@@ -113,6 +113,45 @@ describe("media picker hide-paid catalog fetch (#1136)", () => {
   });
 });
 
+describe("System One picker hide-paid catalog fetch", () => {
+  let root;
+  let container;
+
+  afterEach(() => {
+    if (root) act(() => root.unmount());
+    container?.remove();
+    vi.unstubAllGlobals();
+  });
+
+  it("intersects with the systemone catalog, not the root LLM list", async () => {
+    vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+    const bodies = {
+      "/api/settings": { hidePaidModels: true },
+      "/api/v1/models/systemone": { data: [{ id: "fixture/free-judge" }] },
+      "/api/provider-nodes": { nodes: [] },
+      "/api/models/custom": { models: ["free-judge", "paid-judge"].map((id) => (
+        { providerAlias: "fixture", id, type: "systemone", name: id }
+      )) },
+      "/api/models/disabled": { disabled: {} },
+      "/api/models/auto-sync": { providers: {} },
+    };
+    const fetchMock = vi.fn(async (url) => ({ ok: true, json: async () => bodies[url] || { data: [] } }));
+    vi.stubGlobal("fetch", fetchMock);
+    container = document.createElement("div");
+    document.body.appendChild(container);
+    root = createRoot(container);
+    await act(async () => root.render(React.createElement(ModelSelectModal, {
+      isOpen: true, onClose: () => {}, onSelect: () => {}, kindFilter: "systemone",
+      activeProviders: [{ provider: "fixture", isActive: true }],
+    })));
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
+    expect(fetchMock).toHaveBeenCalledWith("/api/v1/models/systemone", expect.anything());
+    expect(fetchMock).not.toHaveBeenCalledWith("/api/v1/models", expect.anything());
+    expect(container.textContent).toContain("free-judge");
+    expect(container.textContent).not.toContain("paid-judge");
+  });
+});
+
 describe("custom models in typed pickers", () => {
   let root;
   let container;

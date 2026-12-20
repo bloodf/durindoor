@@ -41,6 +41,9 @@ export default {
     { id: "gemini-4-argon", name: "Gemini 4 Argon" },
     { id: "gemini-4-carbon", name: "Gemini 4 Carbon", toolCalling: true, supportsVision: true },
     { id: "gemini-4-neon", name: "Gemini 4 Neon", contextLength: 1048576, maxOutputTokens: 65536, supportsVision: true, toolCalling: true, supportsReasoning: true },
+    // Gemini Helium, GA 2026-12-18: 1,048,576 context, 65,536 default output, thinking levels
+    // minimal..xhigh (https://ai.google.dev/gemini-api/docs/models/gemini-helium).
+    { id: "gemini-helium", name: "Gemini Helium", contextLength: 1048576, maxOutputTokens: 65536, supportsVision: true, toolCalling: true, supportsReasoning: true },
     { id: "gemini-3.8-flash", name: "Gemini 3.8 Flash", contextLength: 1048576, maxOutputTokens: 65536, supportsVision: true, toolCalling: true, supportsReasoning: true },
     { id: "gemini-3.7-flash", name: "Gemini 3.7 Flash" },
     { id: "gemini-3.6-flash", name: "Gemini 3.6 Flash" },

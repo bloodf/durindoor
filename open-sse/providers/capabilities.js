@@ -332,6 +332,8 @@ const ANTHROPIC_API_CAPABILITIES = AUDITED_PROVIDER_CAPABILITIES.anthropic;
 const CODEX_ONLY_CAPABILITIES = {
   "gpt-6.2-sol": { vision: true, tools: true, reasoning: true, search: true, thinkingFormat: "openai", thinkingEfforts: ["low", "medium", "high", "xhigh", "max"], contextWindow: 500000, maxOutput: 128000 },
   "gpt-6.2-astra": { vision: true, tools: true, reasoning: true, search: true, thinkingFormat: "openai", thinkingEfforts: ["low", "medium", "high", "xhigh", "max"], contextWindow: 272000, maxOutput: 128000 },
+  // GPT 6.3 Astra keeps the 6.2 Astra Codex window until a live Codex catalog reports a larger one.
+  "gpt-6.3-astra": { vision: true, tools: true, reasoning: true, search: true, thinkingFormat: "openai", thinkingEfforts: ["low", "medium", "high", "xhigh", "max"], contextWindow: 272000, maxOutput: 128000 },
   "gpt-5.3-codex-spark": { vision: false, reasoning: true, search: true, thinkingFormat: "openai", contextWindow: 128000, maxOutput: null },
   "gpt-5.3-codex-spark-review": { vision: false, reasoning: true, search: true, thinkingFormat: "openai", contextWindow: 128000, maxOutput: null },
 };
@@ -514,7 +516,10 @@ export const PROVIDER_CAPABILITIES = {
     "gemini-3.7-flash": GEMINI_FLASH_TIER_CAPABILITIES,
     "gemini-3.6-flash": GEMINI_FLASH_TIER_CAPABILITIES,
     // Gemini API Hydrogen: 1M window, 64K per hop, xhigh tier and long decode (upstream 9router 109e4816e3).
-    "gemini-4-hydrogen": { ...AG_HYDROGEN_CAPABILITIES, pdf: true }
+    "gemini-4-hydrogen": { ...AG_HYDROGEN_CAPABILITIES, pdf: true },
+    // Gemini Helium: 1,048,576 window, 65,536 default output, five thinking levels
+    // (https://ai.google.dev/gemini-api/docs/models/gemini-helium, checked 2026-12-19).
+    "gemini-helium": { vision: true, pdf: true, audioInput: true, videoInput: true, tools: true, reasoning: true, structuredOutput: true, promptCaching: true, search: true, thinkingFormat: "gemini-level", thinkingCanDisable: false, thinkingEfforts: ["minimal", "low", "medium", "high", "xhigh"], contextWindow: 1048576, maxOutput: 65536 }
   },
   dify: {
     "configured-app": { vision: false, tools: false, reasoning: false, contextWindow: null, maxOutput: null }
@@ -985,6 +990,8 @@ export const PATTERN_CAPABILITIES = [
 { pattern: "*gpt-6.1-sol*", caps: AUDITED_PROVIDER_CAPABILITIES.openai["gpt-6.1-sol"] },
 { pattern: "*gpt-6.2-sol*", caps: AUDITED_PROVIDER_CAPABILITIES.openai["gpt-6.2-sol"] },
 { pattern: "*gpt-6.2-astra*", caps: AUDITED_PROVIDER_CAPABILITIES.openai["gpt-6.2-astra"] },
+// GPT-6.3 Astra: same API surface as 6.2 Astra (1.05M context, 128K output, efforts low..max; OmniRoute #22705).
+{ pattern: "*gpt-6.3-astra*", caps: AUDITED_PROVIDER_CAPABILITIES.openai["gpt-6.2-astra"] },
 { pattern: "*gpt-6-astra*", caps: AUDITED_PROVIDER_CAPABILITIES.openai["gpt-6-astra"] },
 { pattern: "*gpt-6-sol*", caps: AUDITED_PROVIDER_CAPABILITIES.openai["gpt-6-sol"] },
 { pattern: "*gpt-6-luna*", caps: AUDITED_PROVIDER_CAPABILITIES.openai["gpt-6-luna"] },

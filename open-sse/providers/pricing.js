@@ -397,15 +397,28 @@ export const PROVIDER_PRICING = {
   // (9router#5846, checked 2026-11-24). Other hosts of the same id keep their own pricing.
   gemini: {
     "gemma-4-31b-it": { input: 0, output: 0, cached: 0, reasoning: 0, cache_creation: 0 },
+    // Gemini Helium standard paid tier; thinking tokens bill as output, implicit cache only.
+    // https://ai.google.dev/gemini-api/docs/pricing#gemini-helium (checked 2026-12-19)
+    "gemini-helium": { input: 1.50, output: 7.50, cached: 0.075, reasoning: 7.50 },
+  },
+  // Vertex AI bills Gemini Helium at the Gemini API standard rate; without this row it fell
+  // through to the generic gemini-3 pattern (about a third of the real price).
+  vertex: {
+    "gemini-helium": { input: 1.50, output: 7.50, cached: 0.075, reasoning: 7.50 },
   },
   // Gemini Developer API standard paid tier; implicit cache reads only.
   // https://ai.google.dev/gemini-api/docs/pricing#gemini-4-hydrogen
   "gemini-interactions": {
     "gemini-4-hydrogen": { input: 1.50, output: 7.50, cached: 0.075, reasoning: 7.50 },
   },
+  // Codex bills at the OpenAI API list price. Above 272K input the whole request moves to
+  // the long-context tier (input x2, output x1.5); 6.3 Astra shares the 6.2 Astra rate card
+  // (https://developers.openai.com/api/docs/pricing, 9router 07f4f3acf).
   codex: {
-    "gpt-6.2-sol": { input: 2, output: 10, cached: 0.1, reasoning: 10, cache_creation: 2.5 },
-    "gpt-6.2-astra": { input: 8, output: 40, cached: 0.4, reasoning: 40, cache_creation: 10 },
+    "gpt-6.2-sol": { input: 2, output: 10, cached: 0.1, reasoning: 10, cache_creation: 2.5, longContextThreshold: 272000, longContextInputMultiplier: 2, longContextOutputMultiplier: 1.5 },
+    "gpt-6.2-astra": { input: 8, output: 40, cached: 0.4, reasoning: 40, cache_creation: 10, longContextThreshold: 272000, longContextInputMultiplier: 2, longContextOutputMultiplier: 1.5 },
+    "gpt-6.3-astra": { input: 8, output: 40, cached: 0.4, reasoning: 40, cache_creation: 10, longContextThreshold: 272000, longContextInputMultiplier: 2, longContextOutputMultiplier: 1.5 },
+    "gpt-6.3-astra[1m]": { input: 8, output: 40, cached: 0.4, reasoning: 40, cache_creation: 10, longContextThreshold: 272000, longContextInputMultiplier: 2, longContextOutputMultiplier: 1.5 },
   },
   // https://docs.typesafe.ai/models — native System One input is billed, output is free.
   typesafe: {
@@ -421,6 +434,9 @@ export const PROVIDER_PRICING = {
     "gpt-6.2-sol": { input: 2.00, output: 10.00, cached: 0.20, reasoning: 10.00, cache_creation: 2.50, longContextThreshold: 272000, longContextInputMultiplier: 2, longContextOutputMultiplier: 1.5 },
     "gpt-6.2-astra": { input: 8.00, output: 40.00, cached: 0.40, reasoning: 40.00, cache_creation: 10.00, longContextThreshold: 272000, longContextInputMultiplier: 2, longContextOutputMultiplier: 1.5 },
     "gpt-6-astra": { input: 10.00, output: 50.00, cached: 1.00, reasoning: 50.00, cache_creation: 12.50, longContextThreshold: 272000, longContextInputMultiplier: 2, longContextOutputMultiplier: 1.5 },
+    // GPT-6.3 Astra shares the 6.2 Astra rate card, including the long-context tier.
+    // https://developers.openai.com/api/docs/models/gpt-6.3-astra
+    "gpt-6.3-astra": { input: 8.00, output: 40.00, cached: 0.40, reasoning: 40.00, cache_creation: 10.00, longContextThreshold: 272000, longContextInputMultiplier: 2, longContextOutputMultiplier: 1.5 },
   },
   // Cline advertises these exact ids as Free; other providers bill their twins.
   cline: {

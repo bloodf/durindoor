@@ -54,10 +54,24 @@ export default {
     // upstream 9router 29fc880e). defaultLocation keeps connections without a
     // configured location off us-central1.
     { id: "gemini-4-argon", name: "Gemini 4 Argon", defaultLocation: "global" },
+    // Gemini 4 Hydrogen and the 3.x Flash line below are served from global and the us/eu
+    // multi-regions only, never us-central1 (Vertex model pages, checked 2026-12-19;
+    // OmniRoute vertex catalog release/v3.8.56). Helium is served from global and the us
+    // multi-region only (not eu, europe-west2 or asia-southeast1). defaultLocation keeps
+    // connections without a configured location off us-central1.
+    { id: "gemini-helium", name: "Gemini Helium", defaultLocation: "global" },
+    { id: "gemini-4-hydrogen", name: "Gemini 4 Hydrogen", defaultLocation: "global" },
+    { id: "gemini-3.7-flash", name: "Gemini 3.7 Flash", defaultLocation: "global" },
+    { id: "gemini-3.6-flash", name: "Gemini 3.6 Flash", defaultLocation: "global" },
+    { id: "gemini-3.5-flash", name: "Gemini 3.5 Flash", defaultLocation: "global" },
+    { id: "gemini-3.5-flash-lite", name: "Gemini 3.5 Flash-Lite", defaultLocation: "global" },
+    { id: "gemini-3.1-flash-lite", name: "Gemini 3.1 Flash-Lite", defaultLocation: "global" },
     { id: "gemini-3.1-pro-preview", name: "Gemini 3.1 Pro Preview" },
     { id: "gemini-3.1-flash-lite-preview", name: "Gemini 3.1 Flash Lite Preview" },
     { id: "gemini-3-flash-preview", name: "Gemini 3 Flash Preview" },
+    { id: "gemini-2.5-pro", name: "Gemini 2.5 Pro" },
     { id: "gemini-2.5-flash", name: "Gemini 2.5 Flash" },
+    { id: "gemini-2.5-flash-lite", name: "Gemini 2.5 Flash-Lite" },
     ...VIDEO_MODELS,
     ...MUSIC_MODELS,
     ...EMBEDDING_MODELS,

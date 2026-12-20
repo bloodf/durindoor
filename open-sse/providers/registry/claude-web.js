@@ -40,6 +40,8 @@ export default {
     { id: "claude-opus-4-6", name: "Claude Opus 4.6 (Web)" },
     { id: "claude-sonnet-5", name: "Claude Sonnet 5 (Web)" },
     { id: "claude-sonnet-5-5", name: "Claude Sonnet 5.5 (Web)" },
+    // Haiku 5.5 is in the claude.ai model picker (OmniRoute release/v3.8.56 bootstrap, 2026-12-07).
+    { id: "claude-haiku-5-5", name: "Claude Haiku 5.5 (Web)", supportsReasoning: true, supportsVision: true, contextLength: 1000000 },
     { id: "claude-sonnet-4-6", name: "Claude Sonnet 4.6 (Web)" },
     { id: "claude-haiku-4-5-20251001", name: "Claude Haiku 4.5 (Web)" },
   ],

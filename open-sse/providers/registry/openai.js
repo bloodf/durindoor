@@ -41,6 +41,10 @@ export default {
     // with reasoning_effort, so tools require Responses (OmniRoute #20811).
     { id: "gpt-6.2-sol", name: "GPT-6.2 Sol", targetFormat: "openai-responses" },
     { id: "gpt-6.2-astra", name: "GPT-6.2 Astra", targetFormat: "openai-responses" },
+    // GPT-6.3 Astra: 1.05M context, 128K output, efforts low..max (no none/minimal).
+    // Same Chat Completions limitation as 6.2, so it is routed through Responses
+    // (OmniRoute #22705, #22758). Listed after 6.2 Sol so the default model does not move.
+    { id: "gpt-6.3-astra", name: "GPT-6.3 Astra", targetFormat: "openai-responses" },
     { id: "gpt-6-astra", name: "GPT-6 Astra", targetFormat: "openai-responses" },
     { id: "gpt-6.1-terra", name: "GPT-6.1 Terra", targetFormat: "openai-responses", supportedThinkingEfforts: ["none", "low", "medium", "high", "xhigh", "max"] },
     { id: "gpt-6.1-sol", name: "GPT-6.1 Sol", targetFormat: "openai-responses" },

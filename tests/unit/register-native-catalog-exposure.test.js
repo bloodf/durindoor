@@ -30,7 +30,7 @@ describe("register-native catalog exposure", () => {
     expect(idsOfKind("gemini", "stt")).toContain("gemini-3.5-transcribe");
   });
 
-  it("leaves an unrelated provider's catalog unchanged", () => {
-    expect(PROVIDER_MODELS.openai).toHaveLength(98);
+  it("pins the OpenAI catalog size (98 rows plus gpt-6.3-astra)", () => {
+    expect(PROVIDER_MODELS.openai).toHaveLength(99);
   });
 });

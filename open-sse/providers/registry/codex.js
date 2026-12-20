@@ -122,8 +122,9 @@ You are producing plain text that will later be styled by the CLI. Follow these 
   * Examples: src/app.ts, src/app.ts:42, b/server/index.js#L10, C:\\repo\\project\\main.rs:12:5`;
 
 // Codex CLI version OpenAI's backend sees. It gates model catalog entries and
-// must stay current with the published @openai/codex release.
-export const CODEX_CLI_VERSION = "0.167.1";
+// must stay current with the published @openai/codex release. GPT 6.3 Astra is only
+// served to client identities >= 0.177.0 (older ones get model_not_found; 9router 07f4f3acf).
+export const CODEX_CLI_VERSION = "0.177.1";
 
 const SAFE_HEADER_TOKEN_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]{0,31}$/;
 const CODEX_UA_VERSION_PATTERN = /(?:codex[-_][A-Za-z0-9_]*|codex-cli)\/(\d+\.\d+\.\d+)/i;
@@ -409,6 +410,10 @@ export default {
   models: [
     { id: "gpt-6.2-sol", name: "GPT 6.2 Sol", responsesLite: true, ultrafast: true },
     { id: "gpt-6.2-astra", name: "GPT 6.2 Astra", responsesLite: true },
+    // GPT 6.3 Astra needs a Codex client identity >= 0.177.0. The [1m] row is the
+    // extended-context spelling and dispatches as the base model (9router 07f4f3acf).
+    { id: "gpt-6.3-astra", name: "GPT 6.3 Astra", responsesLite: true },
+    { id: "gpt-6.3-astra[1m]", name: "GPT 6.3 Astra (extended context)", upstreamModelId: "gpt-6.3-astra", responsesLite: true },
     { id: "gpt-6-astra", name: "GPT 6 Astra" },
     { id: "gpt-6.1-sol", name: "GPT 6.1 Sol" },
     { id: "gpt-6.1-terra", name: "GPT 6.1 Terra" },

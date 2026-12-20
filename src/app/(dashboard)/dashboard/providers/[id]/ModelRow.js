@@ -90,7 +90,7 @@ export default function ModelRow({
             label={isTesting ? "Testing model" : "Test model"}
             size="sm"
             icon={isTesting ? "progress_activity" : "science"}
-            className={isTesting ? "animate-spin motion-reduce:animate-none" : ""}
+            className={isTesting ? "motion-safe:[&>span]:animate-spin" : ""}
             onClick={onTest}
             disabled={isTesting}
           />

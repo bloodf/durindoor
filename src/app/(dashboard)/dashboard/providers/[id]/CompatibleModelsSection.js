@@ -58,7 +58,8 @@ function CompatibleModelRow({ modelId, fullModel, capabilities, copied, onCopy, 
       <div className="ms-auto flex shrink-0 items-center">
         {onTest && (
           <IconButton size="sm" icon={isTesting ? "progress_activity" : "science"}
-            label={isTesting ? `Testing ${modelId}` : `Test ${modelId}`} onClick={onTest} disabled={isTesting} />
+            label={isTesting ? `Testing ${modelId}` : `Test ${modelId}`} onClick={onTest} disabled={isTesting}
+            className={isTesting ? "motion-safe:[&>span]:animate-spin" : ""} />
         )}
         <IconButton size="sm" icon={copied === `model-${modelId}` ? "check" : "content_copy"}
           label={copied === `model-${modelId}` ? `${modelId} copied` : `Copy ${modelId}`}
@@ -435,7 +436,7 @@ export default function CompatibleModelsSection({ providerStorageAlias, provider
           <div className="flex flex-wrap items-center gap-2">
             <input type="search" aria-label="Filter models" placeholder="Filter models" value={query}
               onChange={(event) => setQuery(event.target.value)}
-              className="min-w-0 flex-1 basis-48 rounded-dd border border-dd-border bg-dd-surface px-2 py-1.5 text-xs" />
+              className="min-h-11 min-w-0 flex-1 basis-48 rounded-dd border border-dd-border bg-dd-surface px-2 py-1.5 text-xs text-dd-text" />
             <label className="flex min-h-11 items-center gap-1.5 text-xs text-dd-muted cursor-pointer">
               <input
                 type="checkbox"

@@ -39,7 +39,7 @@ function PassthroughModelRow({ modelId, fullModel, copied, onCopy, onDeleteAlias
       </span>
 
       <div className="flex-1 min-w-0 basis-36">
-        <p className="text-sm font-medium truncate">{modelId}</p>
+        <p className="text-sm font-medium truncate" title={modelId}>{modelId}</p>
         <InferenceStatus status={testStatus} testing={isTesting} />
 
         {/* Truncate the model-id chip within min-w-0 so long provider/model IDs never overlap action buttons or overflow 360px viewports. */}

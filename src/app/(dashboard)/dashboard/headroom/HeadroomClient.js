@@ -222,8 +222,8 @@ export default function HeadroomClient() {
             <ResponsiveContainer width="100%" height="100%">
               <AreaChart data={timeline}>
                 <CartesianGrid strokeDasharray="3 3" stroke="var(--dd-border)" vertical={false} />
-                <XAxis dataKey="date" tick={{ fontSize: 12, fill: "var(--dd-muted)" }} tickFormatter={(date) => date.slice(5)} />
-                <YAxis tick={{ fontSize: 12, fill: "var(--dd-muted)" }} tickFormatter={fmtTokens} />
+                <XAxis dataKey="date" tick={{ fontSize: 12, fill: "var(--dd-text-muted)" }} tickFormatter={(date) => date.slice(5)} />
+                <YAxis tick={{ fontSize: 12, fill: "var(--dd-text-muted)" }} tickFormatter={fmtTokens} />
                 <Tooltip contentStyle={chartTooltipContentStyle} labelStyle={chartTooltipLabelStyle}
                   itemStyle={chartTooltipItemStyle} formatter={(value) => [fmtTokens(value), "Tokens saved"]} labelFormatter={(label) => `Date: ${label}`} />
                 <Area type="monotone" dataKey="tokensSaved" stroke="var(--dd-accent)" fill="var(--dd-accent)" fillOpacity={0.15} strokeWidth={2} />

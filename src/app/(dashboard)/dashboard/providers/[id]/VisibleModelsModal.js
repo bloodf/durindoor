@@ -214,7 +214,7 @@ export default function VisibleModelsModal({
           </Button>
         </div>
 
-        {error && <p role="alert" className="text-xs text-red-500 break-words">{error}</p>}
+        {error && <p role="alert" className="text-xs text-dd-danger break-words">{error}</p>}
 
         {loading ? (
           <p className="py-6 text-center text-xs text-text-muted">Loading models...</p>
@@ -237,7 +237,7 @@ export default function VisibleModelsModal({
                   <span className="ml-auto shrink-0 rounded bg-primary/10 px-1.5 py-0.5 text-[10px] text-primary">live</span>
                 )}
                 {row.stale && (
-                  <span className="ml-auto shrink-0 rounded bg-amber-500/10 px-1.5 py-0.5 text-[10px] text-amber-600 dark:text-amber-400">not in catalog</span>
+                  <span className="ml-auto shrink-0 rounded bg-dd-warning-soft px-1.5 py-0.5 text-[10px] text-dd-warning">not in catalog</span>
                 )}
               </label>
             ))}

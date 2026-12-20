@@ -7,7 +7,7 @@
 .v5-gate-fallback { position:absolute; inset:0; display:grid; place-items:center; perspective:900px; }
 .v5-gate-arch { height:320px; width:210px; border:20px solid var(--dd-accent); border-radius:120px 120px 0 0; transform:rotateY(-24deg) rotateX(8deg); position:relative; box-shadow:18px 22px 40px #0004; opacity:.7; }
 .v5-gate-leaf { position:absolute; right:0; bottom:0; width:83%; height:84%; background:var(--dd-surface-3); border:1px solid var(--dd-accent); transform-origin:right center; transform:rotateY(-47deg); }
-.v5-gate-pause { position:absolute; inset-block-start:24px; inset-inline-start:24px; display:grid; place-items:center; width:var(--dd-control, 36px); height:var(--dd-control, 36px); border:1px solid var(--dd-border); border-radius:50%; color:var(--dd-muted); background:var(--dd-surface); cursor:pointer; }
+.v5-gate-pause { position:absolute; inset-block-start:24px; inset-inline-start:24px; display:grid; place-items:center; width:var(--dd-control, 36px); height:var(--dd-control, 36px); border:1px solid var(--dd-border); border-radius:50%; color:var(--dd-text-muted); background:var(--dd-surface); cursor:pointer; }
 .v5-gate-pause:hover { color:var(--dd-accent); border-color:currentColor; }
 .v5-gate-pause:focus-visible { outline:2px solid var(--dd-accent); outline-offset:3px; }
 .v5-login-scene-caption { position:absolute; bottom:48px; left:48px; right:48px; pointer-events:none; }

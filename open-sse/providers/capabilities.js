@@ -313,7 +313,7 @@ const KIRO_GPT_5_6_PROVIDER_CAPS = Object.fromEntries(
   }])
 );
 
-// Copilot (github, GHE), NanoGPT, Kiro and OpenDesign Go serve Claude 5.5 under dotted ids. Same models as the dashed
+// Copilot (github, GHE), NanoGPT, Kiro, Amazon Q and OpenDesign Go serve Claude 5.5 under dotted ids. Same models as the dashed
 // rows (Opus 5.5 / Sonnet 5.5 reject thinking.type "disabled"; Sonnet takes "between_tools"),
 // scoped per provider so other gateways (e.g. OpenRouter) keep their own handling.
 const CLAUDE_5_5_DOTTED_BASE = { vision: true, pdf: true, reasoning: true, search: true, thinkingFormat: "claude-adaptive", thinkingCanDisable: false, contextWindow: 1000000, maxOutput: 128000 };
@@ -602,8 +602,8 @@ export const PROVIDER_CAPABILITIES = {
   "opendesign-go": CLAUDE_5_5_DOTTED_CAPS,
   // NanoGPT lists the vendor-prefixed id and capability lookup keys on the full registry id.
   nanogpt: { "anthropic/claude-sonnet-5.5": CLAUDE_5_5_DOTTED_CAPS["claude-sonnet-5.5"] },
-  "amazon-q": KIRO_GPT_5_6_PROVIDER_CAPS,
-  aq: KIRO_GPT_5_6_PROVIDER_CAPS,
+  "amazon-q": { ...KIRO_GPT_5_6_PROVIDER_CAPS, ...KIRO_CLAUDE_5_5_CAPS },
+  aq: { ...KIRO_GPT_5_6_PROVIDER_CAPS, ...KIRO_CLAUDE_5_5_CAPS },
   // Devin cloud-agent (OmniRoute #6894): single placeholder model, not chat-capable.
   devin: { devin: { tools: false } },
   // ClinePass proxies through Vercel's OpenAI Chat Completions API, which only
@@ -727,7 +727,10 @@ export const PROVIDER_CAPABILITIES = {
     "qwen/qwen3-next-80b-a3b-instruct": { reasoning: false, contextWindow: 262144 },
     "qwen/qwen3.5-122b-a10b": { vision: true, videoInput: true, reasoning: true, thinkingFormat: "openai", contextWindow: 262144, maxOutput: 65536 },
     "stepfun-ai/step-3.5-flash": { reasoning: true, thinkingFormat: "openai", contextWindow: 128000 },
-    "stepfun-ai/step-3.7-flash": { reasoning: true, thinkingFormat: "openai", contextWindow: 128000 }
+    "stepfun-ai/step-3.7-flash": { reasoning: true, thinkingFormat: "openai", contextWindow: 128000 },
+    // NIM rejects the vendor-native thinking object here, so the wire fields are
+    // overridden; the audited row still supplies video input and the effort levels.
+    "minimaxai/minimax-m3.1-flash": { ...AUDITED_PROVIDER_CAPABILITIES.minimax["MiniMax-M3.1-Flash"], tools: true, vision: true, reasoning: true, thinkingFormat: "openai", thinkingCanDisable: false, contextWindow: 262144, maxOutput: 131072 }
   },
   // CodeBuddy.cn — authoritative per-model metadata from the gateway's model
   // config (contextWindow=maxInputTokens, maxOutput=maxOutputTokens, vision=
@@ -797,9 +800,16 @@ export const PROVIDER_CAPABILITIES = {
     // so without this provider override it would be sent z.ai-shaped fields. OpenCode Go's backend also rejects the z.ai
     // `thinking` object (400: unknown field "thinking") and wants
     // reasoning_effort, so the format here must be "openai", not "zai". #4226
-    "glm-5.3-flash": { vision: true, videoInput: true, pdf: true, reasoning: true, thinkingFormat: "openai", thinkingCanDisable: false, contextWindow: 1000000, maxOutput: 131072 }
+    "glm-5.3-flash": { vision: true, videoInput: true, pdf: true, reasoning: true, thinkingFormat: "openai", thinkingCanDisable: false, contextWindow: 1000000, maxOutput: 131072 },
+    // Gateway id for the direct API row; keep every audited field on this route.
+    "minimax-m4": { ...MINIMAX_M4_CAPABILITIES }
   },
   ocg: { "ox-alpha-free": OX_ALPHA_CAPABILITIES },
+
+  // Gateway id for the direct API row; keep every audited field on this route.
+  "command-code": {
+    "minimax/minimax-m4": { ...MINIMAX_M4_CAPABILITIES }
+  },
 
   // OpenCode Zen — Big Pickle advertises reasoning in the registry but the
   // generic fallback did not read model-level supportsReasoning flags.

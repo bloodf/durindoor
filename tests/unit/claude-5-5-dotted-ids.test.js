@@ -2,6 +2,7 @@ import { describe, it, expect } from "vitest";
 import "../translator/registerAll.js";
 import { PROVIDER_MODELS } from "../../open-sse/providers/index.js";
 import { getCapabilitiesForModel } from "../../open-sse/providers/capabilities.js";
+import { isKiroFamilyProvider } from "../../open-sse/providers/models/kiroVariants.js";
 import { getThinkingLevels } from "../../open-sse/providers/thinkingLevels.js";
 import { applyThinking } from "../../open-sse/translator/concerns/thinkingUnified.js";
 import { stripUnsupportedParams } from "../../open-sse/translator/concerns/paramSupport.js";
@@ -28,7 +29,7 @@ describe("dotted Claude 5.5 ids share the dashed thinking rules (#1367)", () => 
       expect(d.thinkingCanDisable).toBe(false);
       expect(d.thinkingModes).toEqual(s.thinkingModes);
       // Kiro-family providers never advertise max/ultra, whatever the model.
-      const dashedLevels = getThinkingLevels("anthropic", dashed).filter((l) => !(provider.startsWith("k") && l === "max"));
+      const dashedLevels = getThinkingLevels("anthropic", dashed).filter((l) => !(isKiroFamilyProvider(provider) && l === "max"));
       expect(getThinkingLevels(provider, id)).toEqual(dashedLevels);
       expect(getThinkingLevels(provider, id)).not.toContain("none");
     });
@@ -41,6 +42,8 @@ describe("dotted Claude 5.5 ids share the dashed thinking rules (#1367)", () => 
 
   it("Kiro variant suffixes follow the same rules", () => {
     expect(getCapabilitiesForModel("kiro", "claude-opus-5.5-thinking-agentic").thinkingCanDisable).toBe(false);
+    expect(getCapabilitiesForModel("aq", "claude-opus-5.5-thinking-agentic").thinkingCanDisable).toBe(false);
+    expect(getCapabilitiesForModel("amazon-q", "claude-opus-5.5").thinkingCanDisable).toBe(false);
   });
 
   it("is scoped: other gateways keep their own handling", () => {

@@ -29,6 +29,7 @@
 //           from MEDIA_PROVIDER_KINDS + COMBINED_WEB_ITEM.
 
 import { createElement } from "react";
+import { isString } from "@/shared/utils/typeChecks.js";
 import V5MotionIcon from "@/shared/ui/v5/motion/MotionIcon.jsx";
 import { DOCS_URL } from "@/shared/constants/docs";
 import { SETTINGS_PAGES } from "@/shared/constants/dashboard";
@@ -171,6 +172,67 @@ export const DASHBOARD_PAGES = [
   { href: "/dashboard/pxpipe", label: "PXPIPE", icon: "route", group: "Optimize" },
   { href: "/dashboard/mitm", label: "MITM Proxy", icon: "security", group: "Integrate" },
 ];
+
+/**
+ * Static, allowlisted Settings subsections. Every entry names a tab that already
+ * exists, the panel that tab renders, and where one exists a disclosure and the
+ * control to focus. This is data only: it never grants access, never changes a
+ * draft and never saves.
+ */
+export const SETTINGS_ANCHORS = [
+  { id: "general-updates", label: "Update notifications", icon: "notifications", tab: "general", panel: "General settings", control: "Show update notifications" },
+  { id: "general-model-exposure", label: "Model exposure list", icon: "view_list", tab: "general", panel: "General settings",
+    disclosure: "Model exposure list", control: "Allowlist" },
+  { id: "security-login", label: "Require login", icon: "shield_lock", tab: "security", panel: "Security settings", control: "Require login" },
+  { id: "security-password", label: "Change password", icon: "password", tab: "security", panel: "Security settings", control: "Current password" },
+  { id: "security-mfa", label: "Two-factor authentication", icon: "shield_person", tab: "security", panel: "Security settings",
+    control: ["Enable two-factor", "Disable two-factor"] },
+  { id: "routing-strategy", label: "Routing strategy", icon: "route", tab: "routing", panel: "Routing settings", control: "Combo Round Robin" },
+  { id: "routing-vision", label: "Vision Bridge", icon: "visibility", tab: "routing", panel: "Routing settings", control: "Vision Bridge" },
+  { id: "network-proxy", label: "Outbound proxy", icon: "lan", tab: "network", panel: "Network settings", control: "Outbound Proxy" },
+  { id: "network-proxy-test", label: "Proxy test destination", icon: "travel_explore", tab: "network", panel: "Network settings",
+    disclosure: "Proxy test destination", control: "Test URL" },
+  { id: "network-firecrawl", label: "Firecrawl endpoint", icon: "web", tab: "network", panel: "Network settings", disclosure: "Firecrawl endpoint", control: "Firecrawl URL" },
+  { id: "system-backup", label: "Database backup", icon: "backup", tab: "system", panel: "System and data settings", control: "Download Backup" },
+  { id: "system-observability", label: "Observability", icon: "monitoring", tab: "system", panel: "System and data settings", control: "Enable Observability" },
+  { id: "system-retention", label: "Data retention", icon: "cleaning_services", tab: "system", panel: "System and data settings", control: "Auto-clean old data" },
+];
+
+/** The tab fragment is what the Settings page already reads; the query names the subsection. */
+export const settingsAnchorHref = (anchor) => `/dashboard/profile?settings=${anchor.id}#${anchor.tab}`;
+
+export const SETTINGS_ANCHOR_PAGES = SETTINGS_ANCHORS.map((anchor) => ({
+  href: settingsAnchorHref(anchor),
+  label: anchor.label,
+  icon: anchor.icon,
+  group: "Settings",
+  anchorId: anchor.id,
+}));
+
+/** Browser-local pins. They only reorder what the user can already reach. */
+export const PINNED_PAGES_KEY = "durindoor.sidebar.pinnedPages";
+export const MAX_PINNED_PAGES = 8;
+
+export function readPinnedPageIds(value) {
+  try {
+    const parsed = Array.isArray(value) ? value : JSON.parse(value || "null");
+    return Array.isArray(parsed) ? parsed.filter((id) => isString(id) && id) : [];
+  } catch { return []; }
+}
+
+/** Keep only ids that still resolve to a reachable destination, in stored order. */
+export function normalizePinnedPageIds(value, availableHrefs) {
+  const allowed = new Set(availableHrefs);
+  const seen = new Set();
+  const result = [];
+  for (const id of readPinnedPageIds(value)) {
+    if (!allowed.has(id) || seen.has(id)) continue;
+    seen.add(id);
+    result.push(id);
+    if (result.length === MAX_PINNED_PAGES) break;
+  }
+  return result;
+}
 
 /**
  * Render a sidebar navigation icon unconditionally with V5MotionIcon.

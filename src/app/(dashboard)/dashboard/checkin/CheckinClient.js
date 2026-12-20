@@ -36,6 +36,33 @@ function sameSettings(left, right) {
     left.selections.every((row, index) => pairKey(row) === pairKey(right.selections[index]));
 }
 
+// Only the fields that actually differ are listed, so an untouched setting is never shown.
+function conflictRows(draft, server) {
+  const rows = [];
+  if (draft.enabled !== server.enabled) {
+    rows.push({ key: "enabled", label: "Opt-in", draft: draft.enabled ? "enabled" : "disabled", server: server.enabled ? "enabled" : "disabled" });
+  }
+  const draftZone = draft.timezoneId || "";
+  const serverZone = server.timezoneId || "";
+  if (draftZone !== serverZone) {
+    rows.push({ key: "timezoneId", label: "Timezone", draft: draftZone || "not set", server: serverZone || "not set" });
+  }
+  const draftKeys = new Set(draft.selections.map(pairKey));
+  const serverKeys = new Set(server.selections.map(pairKey));
+  const account = (row) => `${row.accountId} (${row.provider})`;
+  for (const row of draft.selections.filter((entry) => !serverKeys.has(pairKey(entry)))) {
+    rows.push({ key: `draft:${pairKey(row)}`, label: "Account", draft: account(row), server: "not selected" });
+  }
+  for (const row of server.selections.filter((entry) => !draftKeys.has(pairKey(entry)))) {
+    rows.push({ key: `saved:${pairKey(row)}`, label: "Account", draft: "not selected", server: account(row) });
+  }
+  if (!rows.some((row) => row.label === "Account") &&
+      draft.selections.some((row, index) => pairKey(row) !== pairKey(server.selections[index]))) {
+    rows.push({ key: "order", label: "Account order", draft: "your order", server: "saved order" });
+  }
+  return rows;
+}
+
 function configError(config) {
   if (!isRecord(config) || ![true, false].includes(config.enabled) || !Array.isArray(config.selections) ||
       Object.keys(config).some(key => !["enabled", "selections", "timezoneId"].includes(key))) return "Invalid check-in settings.";
@@ -95,9 +122,13 @@ export default function CheckinClient() {
   const [validation, setValidation] = useState("");
   const [notice, setNotice] = useState("");
   const [results, setResults] = useState(null);
+  // Latest confirmed server settings that the kept draft disagrees with.
+  const [conflict, setConflict] = useState(null);
   const [confirm, setConfirm] = useState(false);
   const [uncertain, setUncertain] = useState(false);
   const mounted = useRef(false);
+  // Last confirmed server settings, readable inside load without changing its identity.
+  const confirmed = useRef(null);
   const sequence = useRef(0);
   const inFlight = useRef(false);
   const controller = useRef(null);
@@ -135,8 +166,13 @@ export default function CheckinClient() {
       setSaved(config);
       // Refresh after an uncertain save must reconcile against the server
       // before allowing another action, without silently dropping a draft.
+      // An untouched server is not a conflict: only a server that moved since the
+      // last confirmation disagrees with a kept draft.
+      const serverChanged = confirmed.current !== null && !sameSettings(confirmed.current, config);
       const keepDraft = unsaved && !sameSettings(unsaved, config);
+      confirmed.current = config;
       setDraft(keepDraft ? unsaved : config);
+      setConflict(keepDraft && serverChanged ? config : null);
       if (keepDraft) setNotice("Settings reloaded. Your unsaved changes are still here.");
       setChoices(nextChoices);
       // A reload may remove the last account for the current provider.
@@ -173,6 +209,7 @@ export default function CheckinClient() {
   const showTimezone = Boolean(draft.timezoneId || saved?.timezoneId || draft.selections.some(row => row.provider === "minimax-code"));
   const visibleChoices = choices.filter(row => filter === "all" || row.provider === filter);
   const missing = draft.selections.filter(row => !choices.some(choice => pairKey(choice) === pairKey(row)));
+  const differences = conflict ? conflictRows(draft, conflict) : [];
 
   function edit(next) {
     setDraft(next);
@@ -204,14 +241,17 @@ export default function CheckinClient() {
       const body = await api.get("/api/checkin", { signal: task.signal, cache: "no-store", defaultHeaders: false, skipErrorBody: true, strictJson: true });
       const config = readConfig(body);
       if (!current(task)) return;
+      confirmed.current = config;
       setSaved(config);
       setReady(true);
       // A second editor can save between PATCH and GET. Discard should restore
       // the latest server values, while the submitted draft stays editable.
       if (!sameSettings(config, draft)) {
+        setConflict(config);
         setError("Saved settings changed before confirmation. Your draft is still here. Review it before saving again.");
         return;
       }
+      setConflict(null);
       setDraft(config);
       setNotice("Settings saved and reloaded. Background lifecycle is stopped.");
     } catch (failure) {
@@ -261,6 +301,22 @@ export default function CheckinClient() {
           {pending ? <p role="status" className="text-[13px] text-dd-muted">{pending === "load" ? "Loading…" : pending === "save" ? "Saving and reloading…" : pending === "probe" ? "Probing…" : "Claiming…"}</p> : null}
           {error ? <p role="alert" className="text-[13px] text-dd-danger">{error}</p> : null}
           {notice ? <p role="status" className="text-[13px] text-dd-success">{notice}</p> : null}
+          {differences.length ? (
+            <div role="group" aria-label="Settings that differ from the saved settings" className="rounded-dd border border-dd-warning/30 bg-dd-warning/10 px-3 py-2 text-[13px]">
+              <p className="font-medium text-dd-warning">Your draft differs from the latest saved settings. Nothing was written.</p>
+              <dl className="mt-2 flex flex-col gap-1">
+                {differences.map(row => (
+                  <div key={row.key} className="flex min-w-0 flex-wrap gap-x-3 gap-y-0.5">
+                    <dt className="text-dd-muted">{row.label}</dt>
+                    <dd className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-0.5 [overflow-wrap:anywhere]">
+                      <span className="text-dd-text">Draft: {row.draft}</span>
+                      <span className="text-dd-muted">Saved: {row.server}</span>
+                    </dd>
+                  </div>
+                ))}
+              </dl>
+            </div>
+          ) : null}
           <form ref={form} onSubmit={save} className="flex flex-col gap-3" aria-busy={Boolean(pending)}>
             <div className="flex flex-wrap items-center gap-3">
               <Checkbox label="Enable check-in opt-in" checked={draft.enabled} disabled={unavailable || confirm} onChange={enabled => edit({ ...draft, enabled })} />

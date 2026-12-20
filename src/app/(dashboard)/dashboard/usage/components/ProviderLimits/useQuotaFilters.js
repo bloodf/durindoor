@@ -3,6 +3,7 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { requestSettings } from "@/store/settingsStore";
 import { ACCOUNT_PAGE_SIZE_OPTIONS, shouldResetPage } from "./utils";
 import {
+  DEFAULT_QUOTA_FILTER_STATE,
   normalizeProviderFilter,
   normalizeAccountFilter,
   normalizeQuotaSortMode,
@@ -51,6 +52,9 @@ export function useQuotaFilters() {
   const [customPageSizeInput, setCustomPageSizeInput] = useState(
     String(initialFilterState.pageSize)
   );
+  // Which origin supplied the active snapshot. Recorded from the branch that was
+  // taken, never inferred by comparing values, and cleared by any manual edit.
+  const [filterSource, setFilterSource] = useState("");
   const filterStateRef = useRef(initialFilterState);
   const lastSyncedQueryRef = useRef(searchParams.toString());
   const hasLocalFilterInteractionRef = useRef(false);
@@ -108,6 +112,7 @@ export function useQuotaFilters() {
       // Only explicit filter changes may PATCH settings. A failed read, URL
       // hydration or an unavailable provider must not overwrite preferences.
       if (userInitiated) {
+        setFilterSource("");
         // Serialize explicit edits so a slow PATCH cannot overwrite a later choice.
         const save = () => writeQuotaFilterState(normalizedState);
         pendingWrite.current = pendingWrite.current ? pendingWrite.current.then(save) : save();
@@ -139,10 +144,16 @@ export function useQuotaFilters() {
       const navigationParams = readPendingQuotaFilterNavigation();
       const sourceParams = navigationParams || currentParams;
       const urlHasFilterState = hasQuotaFilterSearchParams(sourceParams);
+      const storedFilterState = readStoredQuotaFilterState();
       const nextFilterState = urlHasFilterState ?
       readQuotaFilterState(sourceParams) :
-      readStoredQuotaFilterState() || dbFilterState;
+      storedFilterState || dbFilterState;
       const normalizedState = applyFilterStateToControls(nextFilterState);
+      setFilterSource(urlHasFilterState
+        ? "url"
+        : storedFilterState
+          ? "browser"
+          : settings?.quotaTrackerState != null ? "server" : "default");
       if (navigationParams || !urlHasFilterState) {
         replaceQuotaFilterUrl(normalizedState);
       }
@@ -176,6 +187,7 @@ export function useQuotaFilters() {
       if (!isSameFilterState(filterStateRef.current, storedFilterState)) {
         hydratingFromUrlRef.current = true;
         applyFilterStateToControls(storedFilterState);
+        setFilterSource("browser");
       }
       replaceQuotaFilterUrl(storedFilterState);
       return;
@@ -186,6 +198,7 @@ export function useQuotaFilters() {
 
     hydratingFromUrlRef.current = true;
     applyFilterStateToControls(nextFilterState);
+    setFilterSource("url");
   }, [applyFilterStateToControls, hasHydratedSavedState, replaceQuotaFilterUrl, searchParams]);
 
   useEffect(() => {
@@ -281,7 +294,23 @@ export function useQuotaFilters() {
     [applyQuotaFilterState, filterState]
   );
 
+  const isDefaultFilterState = useMemo(
+    () => isSameFilterState(filterState, DEFAULT_QUOTA_FILTER_STATE),
+    [filterState]
+  );
+
+  // An explicit reset writes once. An already default view writes nothing, so
+  // navigating back to it never issues a redundant preference request.
+  const resetFilters = useCallback(() => {
+    if (isSameFilterState(filterStateRef.current, DEFAULT_QUOTA_FILTER_STATE)) return false;
+    applyQuotaFilterState(DEFAULT_QUOTA_FILTER_STATE);
+    return true;
+  }, [applyQuotaFilterState]);
+
   return {
+    filterSource,
+    isDefaultFilterState,
+    resetFilters,
     initialFilterState,
     hasHydratedSavedState,
     providerFilter,

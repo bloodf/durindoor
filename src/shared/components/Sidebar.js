@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import PropTypes from "prop-types";
 import Link from "next/link";
 import Image from "next/image";
@@ -16,11 +16,15 @@ import Tooltip from "@/shared/ui/components/Tooltip.jsx";
 import {
   BRAND_LOGO_ALT,
   BRAND_LOGO_SRC,
+  DASHBOARD_PAGES,
   DASHBOARD_SECTIONS,
   isActivePath,
   NavIcon,
   PROFILE_NAV_ITEM,
+  SETTINGS_ANCHOR_PAGES,
+  SETTINGS_ANCHORS,
 } from "./SidebarNavIcons";
+import { usePinnedPages, useSettingsAnchor } from "./SidebarSettingsAnchor";
 
 function SidebarTooltip({ collapsed, label, children }) {
   // Stretch Tooltip's inline-flex host even inside a collapsed group block.
@@ -67,6 +71,18 @@ export default function Sidebar({ onClose, collapsed: collapsedProp, onToggleCol
   const [overrides, setOverrides] = useState({});
   const groupOverrides = overrides.pathname === pathname ? overrides.groups : {};
   const settingsActive = pathname === PROFILE_NAV_ITEM.href || isActivePath(pathname, "/dashboard/settings");
+  useSettingsAnchor(pathname, SETTINGS_ANCHORS);
+  // Pins only ever reference destinations this session can already reach.
+  const availablePages = useMemo(
+    () => [...DASHBOARD_PAGES, ...SETTINGS_ANCHOR_PAGES].filter((page) => !(page.requiresTranslator && !enableTranslator)),
+    [enableTranslator]
+  );
+  const availableHrefs = useMemo(() => availablePages.map((page) => page.href), [availablePages]);
+  const [pinnedHrefs, togglePin] = usePinnedPages(availableHrefs);
+  const pinnedPages = useMemo(
+    () => pinnedHrefs.map((href) => availablePages.find((page) => page.href === href)).filter(Boolean),
+    [availablePages, pinnedHrefs]
+  );
 
   useEffect(() => {
     navRef.current?.querySelector('[aria-current="page"]')?.scrollIntoView?.({ block: "nearest" });
@@ -251,6 +267,14 @@ export default function Sidebar({ onClose, collapsed: collapsedProp, onToggleCol
 
         {/* Navigation uses the same destinations as the page finder. */}
         <nav ref={navRef} className={cn("flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto pb-3 custom-scrollbar", collapsed ? "px-2" : "px-3")}>
+          {pinnedPages.length ? (
+            <div role="group" aria-label="Pinned pages" className="flex flex-col gap-0.5 pb-2">
+              <p className="sidebar-section px-2.5 pb-1 text-[10px] font-semibold uppercase tracking-wider text-dd-subtle">
+                Pinned
+              </p>
+              {pinnedPages.map((page) => renderItem({ type: "item", ...page }))}
+            </div>
+          ) : null}
           {DASHBOARD_SECTIONS.map((section, sectionIndex) => (
             <div key={section.key} role="group" aria-label={section.label} className={cn("flex flex-col gap-0.5", sectionIndex > 0 && "pt-2 mt-1")}>
               {/* Hairline divider visible only when the rail is collapsed and
@@ -302,6 +326,8 @@ export default function Sidebar({ onClose, collapsed: collapsedProp, onToggleCol
         <DashboardSearch
           group={searchGroup}
           enableTranslator={enableTranslator}
+          pinned={pinnedHrefs}
+          onTogglePin={togglePin}
           onClose={() => setSearchGroup(null)}
           onNavigate={() => { setSearchGroup(null); onClose?.(); }}
         />

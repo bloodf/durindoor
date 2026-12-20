@@ -54,10 +54,11 @@ export default {
     // upstream 9router 29fc880e). defaultLocation keeps connections without a
     // configured location off us-central1.
     { id: "gemini-4-argon", name: "Gemini 4 Argon", defaultLocation: "global" },
-    // Gemini 4 Hydrogen/Helium and the 3.x Flash line below are served from global and the
-    // us/eu multi-regions only, never us-central1 (Vertex model pages, checked 2026-12-19;
-    // OmniRoute vertex catalog release/v3.8.56). defaultLocation keeps connections without a
-    // configured location off us-central1. Helium is global and the us multi-region only.
+    // Gemini 4 Hydrogen and the 3.x Flash line below are served from global and the us/eu
+    // multi-regions only, never us-central1 (Vertex model pages, checked 2026-12-19;
+    // OmniRoute vertex catalog release/v3.8.56). Helium is served from global and the us
+    // multi-region only (not eu, europe-west2 or asia-southeast1). defaultLocation keeps
+    // connections without a configured location off us-central1.
     { id: "gemini-helium", name: "Gemini Helium", defaultLocation: "global" },
     { id: "gemini-4-hydrogen", name: "Gemini 4 Hydrogen", defaultLocation: "global" },
     { id: "gemini-3.7-flash", name: "Gemini 3.7 Flash", defaultLocation: "global" },

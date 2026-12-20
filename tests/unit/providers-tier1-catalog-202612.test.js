@@ -76,6 +76,8 @@ describe("Gemini Helium (Gemini API and Vertex docs, GA 2026-12-18)", () => {
   it("lists gemini-helium on the Gemini API and prices it at the paid tier", () => {
     expect(row(gemini, "gemini-helium")).toMatchObject({ contextLength: 1048576, maxOutputTokens: 65536, supportsReasoning: true });
     expect(getPricingForModel("gemini", "gemini-helium")).toMatchObject({ input: 1.5, output: 7.5, cached: 0.075 });
+    expect(getPricingForModel("vertex", "gemini-helium")).toMatchObject({ input: 1.5, output: 7.5, cached: 0.075 });
+    expect(getPricingForModel("vx", "gemini-helium")).toMatchObject({ input: 1.5, output: 7.5, cached: 0.075 });
     expect(getCapabilitiesForModel("gemini", "gemini-helium")).toMatchObject({ contextWindow: 1048576, maxOutput: 65536, thinkingEfforts: ["minimal", "low", "medium", "high", "xhigh"] });
   });
 
@@ -106,7 +108,7 @@ describe("Bedrock and Claude Web additions (OmniRoute release/v3.8.56)", () => {
   });
 
   it("lists Haiku 5.5 on Claude Web without dropping existing rows", () => {
-    expect(row(claudeWeb, "claude-haiku-5-5")).toMatchObject({ supportsReasoning: true, supportsVision: true });
+    expect(row(claudeWeb, "claude-haiku-5-5")).toMatchObject({ supportsReasoning: true, supportsVision: true, contextLength: 1000000 });
     expect(ids(claudeWeb)).toEqual(expect.arrayContaining(["claude-sonnet-5-5", "claude-sonnet-5", "claude-opus-5"]));
   });
 });

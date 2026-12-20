@@ -393,6 +393,11 @@ export const PROVIDER_PRICING = {
     // https://ai.google.dev/gemini-api/docs/pricing#gemini-helium (checked 2026-12-19)
     "gemini-helium": { input: 1.50, output: 7.50, cached: 0.075, reasoning: 7.50 },
   },
+  // Vertex AI bills Gemini Helium at the Gemini API standard rate; without this row it fell
+  // through to the generic gemini-3 pattern (about a third of the real price).
+  vertex: {
+    "gemini-helium": { input: 1.50, output: 7.50, cached: 0.075, reasoning: 7.50 },
+  },
   // Gemini Developer API standard paid tier; implicit cache reads only.
   // https://ai.google.dev/gemini-api/docs/pricing#gemini-4-hydrogen
   "gemini-interactions": {

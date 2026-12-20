@@ -4,6 +4,7 @@ import { createRoot } from "react-dom/client";
 import { ReadableStream } from "node:stream/web";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import CompatibleModelsSection from "../../src/app/(dashboard)/dashboard/providers/[id]/CompatibleModelsSection.js";
+import ModelRow from "../../src/app/(dashboard)/dashboard/providers/[id]/ModelRow.js";
 
 let host, root;
 
@@ -101,5 +102,47 @@ describe("compatible model batch identity", () => {
     });
     expect(statusFor("org/model")).toBe(expectedStatus);
     expect(statusFor("model")).toBe("Inference not tested");
+  });
+});
+
+describe("compatible model row controls", () => {
+  const mountRows = async (props) => act(async () => root.render(React.createElement(CompatibleModelsSection, {
+    providerStorageAlias: "local", providerDisplayAlias: "local", modelAliases: {}, customModels: [],
+    connections: [{ id: "c1" }], copied: "", onCopy: vi.fn(), onDeleteAlias: vi.fn(), onAddCustomModel: vi.fn(),
+    onDeleteCustomModel: vi.fn(), onRefresh: vi.fn(), ...props,
+  })));
+
+  it("offers the capability editor on alias rows and shows declared capabilities", async () => {
+    const onEdit = vi.fn();
+    await mountRows({
+      customModels: [{ id: "seeing", providerAlias: "local", capabilities: { vision: true } }],
+      modelAliases: { old: "local/legacy" },
+      onEditCustomModel: onEdit,
+    });
+    expect(host.querySelectorAll('[role="img"][aria-label^="Vision"]')).toHaveLength(1);
+    await click(host.querySelector('[aria-label="Edit legacy capabilities"]'));
+    expect(onEdit).toHaveBeenCalledWith("legacy");
+  });
+
+  it("shows why a single model test failed", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => ({ ok: true, status: 200, json: async () => ({ ok: false, error: "model not found upstream" }) })));
+    await mountRows({ customModels: [{ id: "gone", providerAlias: "local" }] });
+    await click(host.querySelector('[aria-label="Test gone"]'));
+    expect([...host.querySelectorAll('[role="status"]')].map((node) => node.textContent)).toContain("model not found upstream");
+  });
+
+  it("keeps long-ID rows wrapping with padded selection targets and an unbroken action group", async () => {
+    const id = "accounts/fireworks/models/deepseek-v4-pro";
+    const select = () => host.querySelector('input[type="checkbox"][aria-label^="Select local/"], input[aria-label="Select ' + id + '"]');
+
+    await act(async () => root.render(React.createElement(ModelRow, {
+      model: { id }, fullModel: `local/${id}`, onSelect: vi.fn(), selected: false, onCopy: vi.fn(), onTest: vi.fn(), onEdit: vi.fn(),
+    })));
+    expect(select().closest("label").classList.contains("size-dd-control-sm")).toBe(true);
+    expect(host.querySelector("code").classList.contains("break-all")).toBe(true);
+    expect(host.querySelector('[aria-label="Copy model id"]').parentElement.classList.contains("shrink-0")).toBe(true);
+
+    await mountRows({ customModels: [{ id, providerAlias: "local" }] });
+    expect(select().closest("label").classList.contains("size-dd-control-sm")).toBe(true);
   });
 });

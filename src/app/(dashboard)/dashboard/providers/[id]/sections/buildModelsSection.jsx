@@ -36,9 +36,10 @@ export default function buildModelsSection({ catalogEvidence, chutesCatalog, con
           onDeleteCustomModel={(modelId) => handleDeleteCustomModel(modelId, "llm", providerStorageAlias)}
           onEditCustomModel={(modelId) => {
             // Pass the persisted custom-model record (incl. capabilities) so
-            // the modal's edit mode prefills the capability editor.
+            // the modal's edit mode prefills the capability editor. An alias-only
+            // row has no record yet; its first save creates one.
             const record = customModels.find((m) => m.id === modelId && m.providerAlias === providerStorageAlias && (m.kind || m.type || "llm") === "llm");
-            if (record) setEditingCustomModel(record);
+            setEditingCustomModel(record || { id: modelId, name: modelId, capabilities: {} });
           }}
           onRefresh={() => Promise.all([fetchAliases(), fetchCustomModels()])}
           connections={connections}

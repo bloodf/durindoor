@@ -1,7 +1,7 @@
 import { isString } from "../../../../../shared/utils/typeChecks.js";
-export function apiKeyConnectionNames(connections = []) {
+export function apiKeyConnectionNames(connections = [], authTypes = ["apikey"]) {
   return connections.
-  filter((connection) => connection?.authType === "apikey").
+  filter((connection) => authTypes.includes(connection?.authType)).
   map((connection) => connection.name);
 }
 

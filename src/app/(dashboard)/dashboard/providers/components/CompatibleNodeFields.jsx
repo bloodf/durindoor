@@ -49,8 +49,13 @@ function EndpointCheck({ type, baseUrl, pending }) {
     }
   };
 
+  // Editing the key discards the result, so checkKey is what this result was checked with.
+  // A pass without a key shows the endpoint answered, not that any credential works.
+  const keySent = Boolean(checkKey);
+  const passedSummary = keySent ? "Passed" : "Reachable";
+
   return (
-    <Disclosure title="Test endpoint" icon="science" summary={validating ? "Checking…" : result ? (result.valid ? "Passed" : "Failed") : "Optional"}>
+    <Disclosure title="Test endpoint" icon="science" summary={validating ? "Checking…" : result ? (result.valid ? passedSummary : "Failed") : "Optional"}>
       <div className="flex flex-col gap-2">
         <div className="grid min-w-0 gap-2 sm:grid-cols-2">
           <Input label="API key (optional)" type="password" autoComplete="off" value={checkKey}
@@ -68,8 +73,9 @@ function EndpointCheck({ type, baseUrl, pending }) {
           </Button>
           {result && (result.valid ? (
             <>
-              <Badge tone="success">Valid</Badge>
+              <Badge tone={keySent ? "success" : "neutral"}>{keySent ? "Valid" : "Reachable"}</Badge>
               {result.method === "chat" && <span className="text-xs text-dd-muted">(via inference test)</span>}
+              {!keySent && <span className="text-xs text-dd-muted">No API key was sent, so no credential was verified.</span>}
             </>
           ) : (
             <div className="flex min-w-0 flex-wrap items-center gap-1" role="alert">

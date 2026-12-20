@@ -264,3 +264,12 @@ describe("Add API-key modal reset guard", () => {
     expect(buildAddApiKeyModalReset(false, false, ["main"], "us-east-1")).toBeNull();
   });
 });
+
+describe("add dialog name suggestion across pasted credential kinds", () => {
+  it.each(["auth_token", "cookie"])("skips a name already used by a %s account", (authType) => {
+    const rows = [{ authType, name: "main" }, { authType: "oauth", name: "main-2" }];
+    const names = apiKeyConnectionNames(rows, ["apikey", "auth_token", "cookie"]);
+    expect(names).toEqual(["main"]);
+    expect(defaultApiKeyConnectionName(names)).toBe("main-2");
+  });
+});

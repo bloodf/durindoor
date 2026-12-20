@@ -37,6 +37,18 @@ export const OAUTH_AUTH_TYPES = ["oauth", "access_token"];
 export const OAUTH_STATUS_AUTH_TYPES = ["oauth", "access_token", "apikey", "api_key", "auth_token"];
 
 /**
+ * Auth scopes counted by a key-style provider card. API-key providers can also
+ * hold OAuth or token accounts, so the card must match what the detail page lists.
+ * Web-cookie cards stay scoped to their imported sessions.
+ *
+ * @param {string} authType card section ("apikey", "cookie", "compatible" or a registry authType)
+ * @returns {string|string[]}
+ */
+export function getKeyCardAuthTypes(authType) {
+  return authType === "cookie" ? "cookie" : OAUTH_STATUS_AUTH_TYPES;
+}
+
+/**
  * Returns auth scopes used to render a free-provider card. Registry rows that
  * predate authModes still expose their API-key connection path.
  *

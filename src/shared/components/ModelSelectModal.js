@@ -326,7 +326,7 @@ function PickerSession({
     // Kinds where the provider IS the model (no per-model selection needed)
     const PROVIDER_AS_MODEL_KINDS = new Set(["webSearch", "webFetch"]);
     // Media pickers must use their own model kind, including passthrough catalogs.
-    const TYPED_KINDS = new Set(["image", "tts", "stt", "embedding", "imageToText", "video", "music"]);
+    const TYPED_KINDS = new Set(["image", "tts", "stt", "embedding", "imageToText", "video", "music", "systemone"]);
     // For these kinds, providers without hardcoded models can still be picked (provider-as-model fallback)
     const ALLOW_PROVIDER_FALLBACK_KINDS = new Set(["tts", "image", "webFetch"]);
 
@@ -559,13 +559,18 @@ function PickerSession({
           hasModels: mergedModels.length > 0
         };
       } else {
-        const hardcodedModels = syncedModelLists[providerId] || getModelsByProviderId(providerId);
+        // A typed picker dedupes only against rows of its own kind, so a chat
+        // model or alias sharing an ID cannot hide the requested registration.
+        const typed = TYPED_KINDS.has(kindFilter);
+        const catalogModels = syncedModelLists[providerId] || getModelsByProviderId(providerId);
+        const hardcodedModels = typed ? catalogModels.filter((m) => getModelKind(m) === kindFilter) : catalogModels;
         const hardcodedIds = new Set(hardcodedModels.map((m) => m.id));
 
         // Custom models: if no hardcoded models (e.g. openrouter), show all aliases for this provider
         // Otherwise only show aliases where aliasName === modelId ("Add Model" button pattern)
         const hasHardcoded = hardcodedModels.length > 0;
-        const customAliasModels = Object.entries(modelAliases).
+        // Aliases carry no kind, so they belong to the chat picker only.
+        const customAliasModels = (typed ? [] : Object.entries(modelAliases)).
         filter(([aliasName, fullModel]) =>
         isString(fullModel) &&
         fullModel.startsWith(`${alias}/`) && (
@@ -581,7 +586,8 @@ function PickerSession({
         const customAliasIds = new Set(customAliasModels.map((m) => m.id));
         const customRegisteredModels = customModels.
         filter((m) => m.providerAlias === alias && !hardcodedIds.has(m.id) && !customAliasIds.has(m.id)).
-        map((m) => ({ id: m.id, name: m.name || m.id, value: `${alias}/${m.id}`, capabilities: m.capabilities, isCustom: true }));
+        filter((m) => !typed || getModelKind(m) === kindFilter).
+        map((m) => ({ id: m.id, name: m.name || m.id, value: `${alias}/${m.id}`, kind: getModelKind(m), capabilities: m.capabilities, isCustom: true }));
 
         const merged = [
         ...hardcodedModels.map((m) => ({ id: m.id, name: m.name, value: `${alias}/${m.id}`, kind: getModelKind(m), capabilities: m.capabilities })),

@@ -168,6 +168,22 @@ describe("NetworkNodeStatus", () => {
     expect(host.textContent).toContain("Health: healthy");
   });
 
+  it.each(["skipped", "unavailable"])("Test keeps a %s result neutral instead of passing or failing it", async (flag) => {
+    stubRoutes({
+      "GET /api/providers/c1/models": json({ models: ["m"] }),
+      "GET /api/health/providers": json({ error: "offline" }, 500),
+      "POST /api/providers/c1/test": json({ valid: false, [flag]: true, error: "Credentials not verified" }),
+    });
+    await render();
+    await act(async () => buttonText("Test").click());
+    await flush();
+    const message = [...host.querySelectorAll('[role="status"]')].find((node) => node.textContent === "Credentials not verified");
+    expect(message.classList.contains("text-dd-muted")).toBe(true);
+    expect(host.textContent).not.toContain("Test passed");
+    expect(host.textContent).toContain("Health: not checked");
+    expect([...host.querySelectorAll('[role="alert"]')].map((node) => node.textContent)).not.toContain("Credentials not verified");
+  });
+
   it("Test reports a failed check", async () => {
     stubRoutes({
       "GET /api/providers/c1/models": json({ models: [] }),

@@ -116,10 +116,13 @@ export default function NetworkNodeStatus({ connection, onRemoved = null }) {
     try {
       const data = await api.post(`/api/providers/${encodeURIComponent(id)}/test`, undefined, { defaultHeaders: false }).catch((error) => { throw new Error(readError(error, "Test failed")); }) || {};
       if (!mounted.current) return;
-      setTestResult({ ok: data.valid === true, message: data.valid === true ? "Test passed" : data.error || "Test failed" });
+      // Skipped or unavailable means nothing was verified: neither a pass nor a failure.
+      const unverified = data.valid !== true && (data.skipped === true || data.unavailable === true);
+      setTestResult({ ok: data.valid === true, unverified, message: data.valid === true ? "Test passed" : data.error || (unverified ? "Not verified" : "Test failed") });
       const refreshed = await loadHealth({ force: true });
       if (!refreshed && mounted.current) {
-        setHealth({ status: "ready", state: data.valid === true ? "healthy" : "error", checkedAt: new Date().toISOString(), error: data.valid === true ? "" : data.error || "" });
+        const state = data.valid === true ? "healthy" : unverified ? "unknown" : "error";
+        setHealth({ status: "ready", state, checkedAt: new Date().toISOString(), error: state === "error" ? data.error || "" : "" });
       }
       if (data.valid === true) await loadModels();
     } catch (error) {
@@ -190,7 +193,7 @@ export default function NetworkNodeStatus({ connection, onRemoved = null }) {
       </div>
 
       {testResult ? (
-        <p className={`text-xs ${testResult.ok ? "text-dd-success" : "text-dd-danger"}`} role={testResult.ok ? "status" : "alert"}>
+        <p className={`text-xs ${testResult.ok ? "text-dd-success" : testResult.unverified ? "text-dd-muted" : "text-dd-danger"}`} role={testResult.ok || testResult.unverified ? "status" : "alert"}>
           {testResult.message}
         </p>
       ) : null}

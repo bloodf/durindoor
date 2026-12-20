@@ -176,15 +176,18 @@ export const DASHBOARD_PAGES = [
 /**
  * Static, allowlisted Settings subsections. Every entry names a tab that already
  * exists, the panel that tab renders, and where one exists a disclosure and the
- * control to focus. This is data only: it never grants access, never changes a
- * draft and never saves.
+ * control to focus. `controlId` pins the exact element id for a control whose
+ * label text is shared or conditional, so a missing id resolves to nothing
+ * instead of a same-named control elsewhere. This is data only: it never grants
+ * access, never changes a draft and never saves.
  */
 export const SETTINGS_ANCHORS = [
   { id: "general-updates", label: "Update notifications", icon: "notifications", tab: "general", panel: "General settings", control: "Show update notifications" },
   { id: "general-model-exposure", label: "Model exposure list", icon: "view_list", tab: "general", panel: "General settings",
     disclosure: "Model exposure list", control: "Allowlist" },
   { id: "security-login", label: "Require login", icon: "shield_lock", tab: "security", panel: "Security settings", control: "Require login" },
-  { id: "security-password", label: "Change password", icon: "password", tab: "security", panel: "Security settings", control: "Current password" },
+  { id: "security-password", label: "Change password", icon: "password", tab: "security", panel: "Security settings",
+    control: "Current password", controlId: "profile-current-password" },
   { id: "security-mfa", label: "Two-factor authentication", icon: "shield_person", tab: "security", panel: "Security settings",
     control: ["Enable two-factor", "Disable two-factor"] },
   { id: "routing-strategy", label: "Routing strategy", icon: "route", tab: "routing", panel: "Routing settings", control: "Combo Round Robin" },

@@ -7,8 +7,10 @@ import { MAX_PINNED_PAGES, PINNED_PAGES_KEY, normalizePinnedPageIds, readPinnedP
 
 export const SETTINGS_ANCHOR_PARAM = "settings";
 export const SETTINGS_ANCHOR_EVENT = "durindoor:settings-anchor";
-// The destination renders after the route settles, so a bounded retry replaces a fixed delay.
-const MAX_ATTEMPTS = 120;
+// Settings and the destination route both render late, and a hidden tab never
+// runs requestAnimationFrame, so DOM mutations plus a deadline replace a fixed
+// frame budget.
+const ANCHOR_TIMEOUT_MS = 10000;
 
 export function readSettingsAnchorId(search) {
   try {
@@ -24,9 +26,17 @@ export function findSettingsAnchor(anchors, id) {
 }
 
 const text = (node) => (node?.textContent || "").replace(/\s+/g, " ").trim();
+/** Field marks a required control with an aria-hidden " *" inside its label. */
+const labelText = (node) => text(node).replace(/\s*\*$/, "");
 
-function resolveControl(scope, name) {
-  const label = [...scope.querySelectorAll("label[for]")].find((node) => text(node) === name);
+function resolveControl(scope, name, controlId) {
+  // An explicit id is authoritative. A missing one means the control is not
+  // rendered, and a same-named control elsewhere must never take its place.
+  if (controlId) {
+    const byId = [...scope.querySelectorAll("[id]")].find((node) => node.id === controlId);
+    return byId && !byId.disabled ? byId : null;
+  }
+  const label = [...scope.querySelectorAll("label[for]")].find((node) => labelText(node) === name);
   if (label) {
     const control = label.ownerDocument.getElementById(label.getAttribute("for"));
     if (control && !control.disabled) return control;
@@ -56,8 +66,11 @@ export function applySettingsAnchor(anchor, root) {
   }
 
   const names = Array.isArray(anchor.control) ? anchor.control : anchor.control ? [anchor.control] : [];
-  const target = names.map((name) => resolveControl(scope, name)).find(Boolean)
-    || scope.querySelector("input, select, textarea, button");
+  // A named control that is not rendered resolves to nothing: focusing the
+  // first input in scope would move focus to an unrelated control.
+  const target = names.length
+    ? names.map((name) => resolveControl(scope, name, anchor.controlId)).find(Boolean) || null
+    : anchor.disclosure ? scope.querySelector("summary") : null;
   if (!target) return false;
   target.focus();
   target.scrollIntoView?.({ block: "center" });
@@ -67,18 +80,35 @@ export function applySettingsAnchor(anchor, root) {
 /** Apply a requested Settings destination once its panel exists. */
 export function useSettingsAnchor(pathname, anchors) {
   const token = useRef(0);
+  const stopRef = useRef(null);
 
   const request = useCallback((id) => {
     const anchor = findSettingsAnchor(anchors, id);
     if (!anchor) return;
+    stopRef.current?.();
     const current = ++token.current;
-    let attempts = 0;
-    const tick = () => {
-      if (current !== token.current) return;
-      if (applySettingsAnchor(anchor, document) || ++attempts >= MAX_ATTEMPTS) return;
-      globalThis.requestAnimationFrame?.(tick);
+    let settled = false;
+    let observer = null;
+    let timer = null;
+    const stop = () => {
+      settled = true;
+      observer?.disconnect();
+      observer = null;
+      if (timer !== null) { clearTimeout(timer); timer = null; }
+      if (stopRef.current === stop) stopRef.current = null;
     };
-    tick();
+    const attempt = () => {
+      if (settled || current !== token.current) return;
+      if (applySettingsAnchor(anchor, document)) stop();
+    };
+    stopRef.current = stop;
+    const Observer = globalThis.MutationObserver;
+    if (Observer && document.body) {
+      observer = new Observer(attempt);
+      observer.observe(document.body, { childList: true, subtree: true, attributes: true, characterData: true });
+    }
+    timer = setTimeout(stop, ANCHOR_TIMEOUT_MS);
+    attempt();
   }, [anchors]);
 
   useEffect(() => {
@@ -93,6 +123,7 @@ export function useSettingsAnchor(pathname, anchors) {
     window.addEventListener(SETTINGS_ANCHOR_EVENT, fromEvent);
     return () => {
       token.current += 1;
+      stopRef.current?.();
       window.removeEventListener("popstate", fromUrl);
       window.removeEventListener("hashchange", fromUrl);
       window.removeEventListener(SETTINGS_ANCHOR_EVENT, fromEvent);
@@ -101,25 +132,30 @@ export function useSettingsAnchor(pathname, anchors) {
 }
 
 /**
- * Browser-local pins. Unavailable or removed ids are pruned on read, so a pin
- * can never surface a destination the current session cannot reach.
+ * Browser-local pins. An id this session cannot reach is hidden at render time,
+ * and storage is pruned only once `settingsLoaded` is true: before settings
+ * arrive a feature-flagged destination is merely unknown, so pruning would
+ * delete a pin the user never removed.
  */
-export function usePinnedPages(availableHrefs) {
+export function usePinnedPages(availableHrefs, settingsLoaded = true) {
   const [stored, save] = useLocalPreference(PINNED_PAGES_KEY);
   const ids = useMemo(() => readPinnedPageIds(stored), [stored]);
   const pinned = useMemo(() => normalizePinnedPageIds(stored, availableHrefs), [availableHrefs, stored]);
   const stale = ids.length !== pinned.length || ids.some((id, index) => id !== pinned[index]);
 
   useEffect(() => {
-    if (stale) save(JSON.stringify(pinned));
-  }, [pinned, save, stale]);
+    if (!settingsLoaded || !stale) return;
+    save(JSON.stringify(pinned));
+  }, [pinned, save, settingsLoaded, stale]);
 
   const toggle = useCallback((href) => {
-    const next = pinned.includes(href)
-      ? pinned.filter((id) => id !== href)
-      : [...pinned, href].slice(0, MAX_PINNED_PAGES);
+    // An explicit toggle keeps ids that are only hidden while settings load.
+    const base = settingsLoaded ? pinned : ids;
+    const next = base.includes(href)
+      ? base.filter((id) => id !== href)
+      : [...new Set([...base, href])].slice(0, MAX_PINNED_PAGES);
     save(JSON.stringify(next));
-  }, [pinned, save]);
+  }, [ids, pinned, save, settingsLoaded]);
 
   return [pinned, toggle];
 }

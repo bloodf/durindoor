@@ -24,7 +24,7 @@ import {
   SETTINGS_ANCHOR_PAGES,
   SETTINGS_ANCHORS,
 } from "./SidebarNavIcons";
-import { usePinnedPages, useSettingsAnchor } from "./SidebarSettingsAnchor";
+import { SETTINGS_ANCHOR_EVENT, usePinnedPages, useSettingsAnchor } from "./SidebarSettingsAnchor";
 
 function SidebarTooltip({ collapsed, label, children }) {
   // Stretch Tooltip's inline-flex host even inside a collapsed group block.
@@ -78,7 +78,9 @@ export default function Sidebar({ onClose, collapsed: collapsedProp, onToggleCol
     [enableTranslator]
   );
   const availableHrefs = useMemo(() => availablePages.map((page) => page.href), [availablePages]);
-  const [pinnedHrefs, togglePin] = usePinnedPages(availableHrefs);
+  // Pins are pruned only after settings arrive: until then a feature-flagged
+  // destination is hidden, never deleted.
+  const [pinnedHrefs, togglePin] = usePinnedPages(availableHrefs, settings !== null);
   const pinnedPages = useMemo(
     () => pinnedHrefs.map((href) => availablePages.find((page) => page.href === href)).filter(Boolean),
     [availablePages, pinnedHrefs]
@@ -156,7 +158,11 @@ export default function Sidebar({ onClose, collapsed: collapsedProp, onToggleCol
       <SidebarTooltip key={item.href} collapsed={collapsed} label={item.label}>
         <Link
           href={item.href}
-          onClick={onClose}
+          onClick={() => {
+            // A pinned Settings subsection opens its tab, then expands and focuses once that panel exists.
+            if (item.anchorId) window.dispatchEvent(new CustomEvent(SETTINGS_ANCHOR_EVENT, { detail: { id: item.anchorId } }));
+            onClose?.();
+          }}
           aria-label={collapsed ? item.label : undefined}
           aria-current={active ? "page" : undefined}
           className={itemClasses(collapsed, active)}

@@ -384,7 +384,15 @@ export const MODEL_PRICING = {
  * Only include entries where price DIFFERS from MODEL_PRICING.
  * Keyed by provider alias (cc, cx, gc, gh, ...) or provider id (openai, anthropic, ...).
  */
+// MiniMax-M4 API rates (upstream 9router 7bf4dac6f). The MiniMax-* pattern row
+// further down is a family fallback and would otherwise bill M4 at M2-era rates.
+const minimaxApiPricing = {
+  "MiniMax-M4": { input: 0.80, output: 3.10, cached: 0.05, reasoning: 3.10 },
+};
+
 export const PROVIDER_PRICING = {
+  minimax: minimaxApiPricing,
+  "minimax-cn": minimaxApiPricing,
   // Gemma 4 has no paid tier on the Gemini API, so it bills $0 there only
   // (9router#5846, checked 2026-11-24). Other hosts of the same id keep their own pricing.
   gemini: {

@@ -32,6 +32,13 @@ export default {
     },
   },
   models: [
+    // GLM-5.3 family on this API key (OmniRoute zai/index.ts). The registry
+    // rows stay format-agnostic like glm-5.4 below: this provider publishes
+    // only the Anthropic-compatible transport, so no per-model targetFormat is
+    // declared here. Limits and the low/high/max efforts come from
+    // capabilities.js.
+    { id: "glm-5.3", name: "GLM 5.3" },
+    { id: "glm-5.3-flash", name: "GLM 5.3 Flash" },
     { id: "glm-5.2", name: "GLM 5.2" },
     { id: "glm-5.1", name: "GLM 5.1" },
     { id: "glm-5", name: "GLM 5" },

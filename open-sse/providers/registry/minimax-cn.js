@@ -29,7 +29,7 @@ export default {
     headers: { ...CLAUDE_API_HEADERS },
     quirks: {
       dropOutputConfig: true,
-      preserveOutputConfigModels: ["MiniMax-M3.1-Flash-Preview"],
+      preserveOutputConfigModels: ["MiniMax-M3.1-Flash-Preview", "MiniMax-M3.1-Flash", "MiniMax-M4"],
       requireClaudeToolType: true,
       ensureThinkingSignature: true,
     },
@@ -74,9 +74,16 @@ export default {
     },
   ],
   models: [
+    // GA multimodal coding model on the China platform (upstream c3c10f056).
+    // No published output ceiling.
+    { id: "MiniMax-M3.1-Flash", name: "MiniMax M3.1 Flash", contextLength: 1000000 },
     // M Plan / MiniMax Code only. No published output ceiling.
     { id: "MiniMax-M3.1-Flash-Preview", name: "MiniMax M3.1 Flash Preview", contextLength: 1000000 },
     { id: "MiniMax-M3", name: "MiniMax M3" },
+    // M4 keeps the registry row format-agnostic like M3: the transport matching
+    // the client sourceFormat is picked from `transports`. Limits (1M context,
+    // 262144 output) and the adaptive thinking shape come from capabilities.js.
+    { id: "MiniMax-M4", name: "MiniMax M4" },
     { id: "MiniMax-M2.7", name: "MiniMax M2.7", deprecated: true },
     { id: "MiniMax-M2.7-highspeed", name: "MiniMax M2.7 Highspeed", deprecated: true },
     { id: "MiniMax-M2.5", name: "MiniMax M2.5", deprecated: true },

@@ -18,6 +18,11 @@ export default {
     baseUrl: "https://api.stepfun.com/v1/chat/completions",
   },
   models: [
+    // Verified against the live catalog (OmniRoute stepfun/index.ts): vision +
+    // reasoning with low/medium/high efforts. The 1M window and the Step
+    // thinking shape come from the *step-5* capability pattern, so no
+    // contextLength is declared here.
+    { id: "step-5-preview", name: "Step 5 Preview", supportsReasoning: true, supportsVision: true, toolCalling: true },
     { id: "step-3.7-flash", name: "Step 3.7 Flash", contextLength: 262144 },
     { id: "step-3.5-flash", name: "Step 3.5 Flash", contextLength: 262144 },
     { id: "step-3.5-flash-2603", name: "Step 3.5 Flash 2603", contextLength: 262144 },

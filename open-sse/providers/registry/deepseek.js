@@ -55,7 +55,9 @@ export default {
   thinkingSuffixes: ["none", "low", "medium", "high", "max"],
   models: [
     { id: "deepseek-v4-pro", name: "DeepSeek V4 Pro", aliases: ["deepseek-v4-pro-max", "deepseek-v4-pro-none"], supportedFormats: ["openai", "claude"], toolCalling: true },
-    { id: "deepseek-flash", name: "DeepSeek V4.1 Flash", aliases: ["deepseek-v4.1-flash"], supportedFormats: ["openai", "claude"], contextLength: 1000000, maxOutputTokens: 384000, toolCalling: true, supportsReasoning: true, supportsVision: true },
+    // Request-only aliases: the API serves `deepseek-flash` and rejects the
+    // dotted spellings, so every spelling resolves here and none is advertised.
+    { id: "deepseek-flash", name: "DeepSeek V4.1 Flash", aliases: ["deepseek-v4.1-flash", "deepseek-4.1-flash", "deepseek-v4-1-flash"], supportedFormats: ["openai", "claude"], contextLength: 1000000, maxOutputTokens: 384000, toolCalling: true, supportsReasoning: true, supportsVision: true },
     { id: "deepseek-v4-flash", name: "DeepSeek V4 Flash (legacy alias)", upstreamModelId: "deepseek-flash", supportedFormats: ["openai", "claude"], contextLength: 1000000, maxOutputTokens: 384000, toolCalling: true, supportsReasoning: true, supportsVision: true },
     { id: "deepseek-v4-flash-vision-exp", name: "DeepSeek V4 Flash Vision (legacy alias)", upstreamModelId: "deepseek-flash", supportedFormats: ["openai", "claude"], contextLength: 1000000, maxOutputTokens: 384000, toolCalling: true, supportsReasoning: true, supportsVision: true },
   ],

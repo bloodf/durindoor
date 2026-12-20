@@ -284,6 +284,23 @@ export const MODEL_CAPABILITIES = {
 };
 
 /**
+ * MiniMax-M4 on the direct API-key providers (upstream 9router 7bf4dac6f):
+ * 1M context, 262144 output, adaptive thinking that cannot be disabled.
+ * Image and video input are declared per OmniRoute #22324; without them a
+ * multimodal turn is stripped before it is forwarded.
+ */
+const MINIMAX_M4_CAPABILITIES = Object.freeze({
+  tools: true,
+  vision: true,
+  videoInput: true,
+  reasoning: true,
+  thinkingFormat: "claude-adaptive",
+  thinkingCanDisable: false,
+  contextWindow: 1000000,
+  maxOutput: 262144,
+});
+
+/**
  * Provider-specific capability overrides. Keyed by provider alias/id.
  */
 // OpenAI reasoning models reject `reasoning_effort: "none"` outright
@@ -553,8 +570,8 @@ export const PROVIDER_CAPABILITIES = {
     "glm-5.3": { vision: false, reasoning: true, thinkingFormat: "openai-low-high-max", thinkingCanDisable: false, contextWindow: 1000000, maxOutput: 131072 },
     "glm-5.3-flash": { vision: true, reasoning: true, thinkingFormat: "openai-low-high-max", thinkingCanDisable: false, contextWindow: 1000000, maxOutput: 131072 }
   },
-  minimax: AUDITED_PROVIDER_CAPABILITIES.minimax,
-  "minimax-cn": AUDITED_PROVIDER_CAPABILITIES["minimax-cn"],
+  minimax: { ...AUDITED_PROVIDER_CAPABILITIES.minimax, "MiniMax-M4": MINIMAX_M4_CAPABILITIES },
+  "minimax-cn": { ...AUDITED_PROVIDER_CAPABILITIES["minimax-cn"], "MiniMax-M4": MINIMAX_M4_CAPABILITIES },
   // Poolside labels do not establish exact served context/output limits.
   poolside: {
     "laguna-s-2.1": { reasoning: true, thinkingFormat: "openai", contextWindow: null, maxOutput: null },
@@ -849,6 +866,9 @@ export const PROVIDER_CAPABILITIES = {
   // StepFun — step-3.7-flash is documented as a vision-capable reasoning model.
   // preserving the StepFun reasoning wire format.
   stepfun: {
+    // step-5-preview reads images natively (OmniRoute stepfun/index.ts, live
+    // catalog sweep); the *step-5* pattern alone would leave vision false.
+    "step-5-preview": { vision: true, reasoning: true, thinkingFormat: "step", contextWindow: 1000000 },
     "step-3.7-flash": { vision: true, reasoning: true, thinkingFormat: "step", contextWindow: 262144 },
     "step-3.5-flash": { reasoning: true, thinkingFormat: "step", contextWindow: 262144 },
     "step-3.5-flash-2603": { reasoning: true, thinkingFormat: "step", contextWindow: 262144 },
@@ -1072,6 +1092,12 @@ export const PATTERN_CAPABILITIES = [
 { pattern: "*kimi*", caps: { reasoning: true, thinkingFormat: "kimi", contextWindow: 262144 } },
 
 // ── GLM / Z.ai (thinking.enabled; disable via enable_thinking:false) ─
+// GLM-5.4 is z.ai's first flagship with native vision (upstream 1c6051a90,
+// docs.z.ai/guides/llm/glm-5.4): input is text, image, video and file. Without
+// the three modality flags below, image_url/video_url parts are replaced with
+// placeholders before the request is forwarded. 1M window, 128K output, and
+// thinking cannot be disabled.
+{ pattern: "*glm-5.4*", caps: { vision: true, videoInput: true, pdf: true, reasoning: true, thinkingFormat: "zai", thinkingEffortSupported: true, thinkingCanDisable: false, contextWindow: 1000000, maxOutput: 128000 } },
 // Upstream c61ee37d: the whole 5.3 line cannot disable thinking (prefixed ids such as z-ai/glm-5.3-flash).
 { pattern: "*glm-5.3*", caps: { reasoning: true, thinkingFormat: "zai", thinkingCanDisable: false, contextWindow: 1000000, maxOutput: 128000 } },
 { pattern: "*glm-5*", caps: { reasoning: true, thinkingFormat: "zai", contextWindow: 200000, maxOutput: 128000 } },

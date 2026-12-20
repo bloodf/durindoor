@@ -50,11 +50,13 @@ describe("MiniMax-M3 model registration", () => {
     expect(getModelUpstreamId("xai", alias)).toBe("grok-4.20-multi-agent-0309");
   });
 
-  it("lists GA M3.1 Flash on minimax only and keeps deprecated entries flagged", () => {
+  it("lists GA M3.1 Flash on both API-key providers and keeps deprecated entries flagged", () => {
     const intl = PROVIDER_MODELS.minimax;
     const cn = PROVIDER_MODELS["minimax-cn"];
     expect(intl.find((m) => m.id === "MiniMax-M3.1-Flash")).toMatchObject({ contextLength: 1000000 });
-    expect(cn.some((m) => m.id === "MiniMax-M3.1-Flash")).toBe(false);
+    // The China platform serves the GA id too (upstream c3c10f056); the
+    // Preview row stays listed beside it for existing connections.
+    expect(cn.find((m) => m.id === "MiniMax-M3.1-Flash")).toMatchObject({ contextLength: 1000000 });
     expect(intl.find((m) => m.id === "MiniMax-M3.1-Flash-Preview").deprecated).toBe(true);
     expect(cn.find((m) => m.id === "MiniMax-M3.1-Flash-Preview").deprecated).not.toBe(true);
     for (const models of [intl, cn]) {

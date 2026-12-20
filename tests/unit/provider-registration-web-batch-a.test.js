@@ -45,7 +45,7 @@ const session = "__Secure-next-auth.session-token";
 
 // Every provider the batch registers, with what the registry must say about it.
 const BATCH = [
-  { id: "claude-web", issue: 1165, alias: "cw", executor: ClaudeWebExecutor, name: "Claude Web", model: "Claude Fable 5.1", models: 10,
+  { id: "claude-web", issue: 1165, alias: "cw", executor: ClaudeWebExecutor, name: "Claude Web", model: "Claude Fable 5.1", models: 11,
     origin: "https://claude.ai", cookieNames: ["sessionKey"], cookiePrefixes: [] },
   { id: "gemini-web", issue: 1190, alias: "gweb", executor: GeminiWebExecutor, name: "Gemini Web (Subscription)", model: "Gemini 3.7 Flash", models: 3,
     origin: "https://gemini.google.com", cookieNames: ["__Secure-1PSID", "__Secure-1PSIDTS"], cookiePrefixes: [], cookieDomain: "google.com" },

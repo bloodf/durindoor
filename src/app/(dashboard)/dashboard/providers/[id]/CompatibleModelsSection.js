@@ -13,6 +13,12 @@ import { useMultiSelect } from "@/shared/hooks/useMultiSelect";
 import { probeOutcome } from "@/lib/providers/conversationProbe.js";
 import InferenceStatus from "./InferenceStatus.jsx";
 
+/** Test failures arrive as a string or a `{ message }` object; anything else cannot be rendered. */
+function errorText(value) {
+  const text = isString(value) ? value : value?.message;
+  return isString(text) ? text : undefined;
+}
+
 function CompatibleModelRow({ modelId, fullModel, capabilities, copied, onCopy, onDeleteAlias, onEdit, onTest, testStatus, testError, deleteStatus, isTesting, checkbox }) {
   const borderColor = deleteStatus === "deleting"
     ? "border-dd-warning/40"
@@ -99,10 +105,10 @@ export default function CompatibleModelsSection({ providerStorageAlias, provider
         });
       const outcome = probeOutcome(data);
       setModelTestResults((prev) => ({ ...prev, [modelId]: outcome }));
-      setModelTestErrors((prev) => ({ ...prev, [modelId]: data.error }));
+      setModelTestErrors((prev) => ({ ...prev, [modelId]: errorText(data?.error) }));
     } catch (error) {
       setModelTestResults((prev) => ({ ...prev, [modelId]: "error" }));
-      setModelTestErrors((prev) => ({ ...prev, [modelId]: error?.body?.error || error?.message }));
+      setModelTestErrors((prev) => ({ ...prev, [modelId]: errorText(error?.body?.error) || errorText(error) }));
     } finally {
       setTestingModelIds((prev) => { const next = new Set(prev); next.delete(modelId); return next; });
     }
@@ -281,7 +287,7 @@ export default function CompatibleModelsSection({ providerStorageAlias, provider
           if (modelId === undefined) return;
           const status = probeOutcome(result);
           setModelTestResults(prev => ({ ...prev, [modelId]: status }));
-          setModelTestErrors(prev => ({ ...prev, [modelId]: result.error }));
+          setModelTestErrors(prev => ({ ...prev, [modelId]: errorText(result.error) }));
         } else if (result.error) {
           setFeedback({ error: true, message: "The model test did not finish. Retry any untested models." });
         }

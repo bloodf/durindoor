@@ -60,6 +60,7 @@ const KIND_TO_SLUG = {
   music: "music",
   embedding: "embedding",
   imageToText: "image-to-text",
+  systemone: "systemone",
   webSearch: "web",
   webFetch: "web"
 };

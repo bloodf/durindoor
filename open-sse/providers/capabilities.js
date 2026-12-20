@@ -1109,8 +1109,8 @@ export const PATTERN_CAPABILITIES = [
 { pattern: "*kimi*", caps: { reasoning: true, thinkingFormat: "kimi", contextWindow: 262144 } },
 
 // ── GLM / Z.ai (thinking.enabled; disable via enable_thinking:false) ─
-// GLM-5.4 is z.ai's first flagship with native vision (upstream 1c6051a90,
-// docs.z.ai/guides/llm/glm-5.4): input is text, image, video and file. Without
+// GLM-5.4 is z.ai's first flagship with native vision (upstream 1c6051a90):
+// input is text, image, video and file. Without
 // the three modality flags below, image_url/video_url parts are replaced with
 // placeholders before the request is forwarded. 1M window, 128K output, and
 // thinking cannot be disabled.

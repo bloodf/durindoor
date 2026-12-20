@@ -14,6 +14,13 @@ describe("filterModelsForImport (#4874)", () => {
     expect(filterModelsForImport(all, "paid")).toEqual(paid);
   });
 
+  it("accepts every boolean free flag spelling and only boolean true", () => {
+    const flagged = [{ id: "j", free: true }, { id: "k", is_free: true }, { id: "l", isFree: true }];
+    const notFlagged = [{ id: "m", isFree: false }, { id: "n", isFree: "true" }];
+    expect(filterModelsForImport([...flagged, ...notFlagged], "free")).toEqual(flagged);
+    expect(filterModelsForImport([{ id: "o", isFree: true, tier: "paid" }], "free")).toEqual([]);
+  });
+
   it("returns the same list for all/default and [] for non-arrays", () => {
     const all = [...free, ...paid];
     expect(filterModelsForImport(all)).toBe(all);

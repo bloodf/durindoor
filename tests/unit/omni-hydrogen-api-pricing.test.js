@@ -47,6 +47,11 @@ describe("Hydrogen Gemini Interactions pricing", () => {
     expect(additive.totalCost).toBeCloseTo(14_000 * 7.5 / 1e6, 12);
   });
 
+  it("bills the Vertex route at the same standard rate", () => {
+    expect(getPricingForModel("vertex", model)).toEqual(rates);
+    expect(getPricingForModel("vertex", `${model}(high)`)).toEqual(rates);
+  });
+
   it("leaves other routes and models on their existing fallback", () => {
     const generic = { input: 2, output: 10, cached: 0.1, reasoning: 10, cache_creation: 0.1875 };
     expect(getPricingForModel("antigravity", model)).toEqual(generic);

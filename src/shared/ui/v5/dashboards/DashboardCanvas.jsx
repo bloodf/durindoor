@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { DndContext, KeyboardSensor, PointerSensor, closestCenter, useSensor, useSensors } from "@dnd-kit/core";
 import { SortableContext, rectSortingStrategy, sortableKeyboardCoordinates, useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
@@ -15,7 +15,7 @@ import Input from "@/shared/ui/components/Input.jsx";
 import Select from "@/shared/ui/components/Select.jsx";
 import Toggle from "@/shared/ui/components/Toggle.jsx";
 import Modal from "@/shared/ui/components/Modal.jsx";
-import { isBrowser } from "@/shared/utils/typeChecks.js";
+import { useLocalPreference } from "@/shared/hooks/useLocalPreference.js";
 import { normalizeDashboardLayout, moveDashboardWidget, updateDashboardWidget, readDashboardLayout } from "./model.js";
 import "./dashboards.css";
 
@@ -55,12 +55,21 @@ function UsageWidget({ widget, editing, index, visible, onMove, onEdit, onHide, 
 /** Draft preferences alter presentation only. Cancel restores saved order, names, widths and visibility. */
 export default function DashboardCanvas({ sections, catalog, toolbar, inactive, actions, initialLayout, storageKey, persistLayout = false, savedNotice = "Dashboard layout saved for this review.", onSave, initialSession, onSessionChange }) {
   const normalize = (value) => normalizeDashboardLayout(value, catalog);
+  // Reading browser storage during the first render would break hydration, so the
+  // saved layout starts from server-safe inputs and the preference is adopted after mount.
+  const [storedLayout, saveStoredLayout] = useLocalPreference(persistLayout ? storageKey : null);
   const [saved, setSaved] = useState(() => {
     if (initialSession?.saved) return normalize(initialSession.saved);
     if (initialLayout) return normalize(initialLayout);
-    try { return persistLayout && isBrowser() ? readDashboardLayout(window.localStorage, storageKey, catalog) : normalize(null); }
-    catch { return normalize(null); }
+    return normalize(null);
   });
+  // Adopt the browser preference until this view is edited or saved; after that the
+  // in-memory layout is authoritative and another tab must not overwrite it.
+  const touched = useRef(false);
+  useEffect(() => {
+    if (touched.current || initialSession?.saved || initialLayout || !persistLayout || !storedLayout) return;
+    setSaved(readDashboardLayout({ getItem: () => storedLayout }, storageKey, catalog));
+  }, [catalog, initialLayout, initialSession, persistLayout, storageKey, storedLayout]);
   const [draft, setDraft] = useState(() => initialSession?.draft ? normalize(initialSession.draft) : saved);
   const [editing, setEditing] = useState(initialSession?.editing || false);
   const [library, setLibrary] = useState(false);
@@ -85,6 +94,7 @@ export default function DashboardCanvas({ sections, catalog, toolbar, inactive, 
   const update = (id, patch) => setDraft((current) => updateDashboardWidget(current, id, patch, catalog));
   const move = (id, targetId) => setDraft((current) => moveDashboardWidget(current, id, targetId));
   const save = () => {
+    touched.current = true;
     const next = normalize(draft);
     setSaved(next);
     setDraft(next);
@@ -92,9 +102,8 @@ export default function DashboardCanvas({ sections, catalog, toolbar, inactive, 
     setLibrary(false);
     setConfig(null);
     let message = savedNotice;
-    if (persistLayout) {
-      try { window.localStorage.setItem(storageKey, JSON.stringify(next)); }
-      catch { message = "Layout saved for this view. Browser storage is unavailable."; }
+    if (persistLayout && !saveStoredLayout(JSON.stringify(next))) {
+      message = "Layout saved for this view. Browser storage is unavailable.";
     }
     onSave?.(next);
     setNotice(message);
@@ -121,7 +130,8 @@ export default function DashboardCanvas({ sections, catalog, toolbar, inactive, 
           </div>
         </>
       ) : (
-        <Button size="sm" variant="secondary" aria-label="Customize dashboard" title="Customize dashboard" onClick={() => { setDraft(saved); setEditing(true); setNotice(""); }}>
+        <Button size="sm" variant="secondary" aria-label="Customize dashboard" title="Customize dashboard"
+          onClick={() => { touched.current = true; setDraft(saved); setEditing(true); setNotice(""); }}>
           <MotionIcon name="dashboard_customize" /><span className="sr-only @min-[33rem]:not-sr-only">Customize dashboard</span>
         </Button>
       )}

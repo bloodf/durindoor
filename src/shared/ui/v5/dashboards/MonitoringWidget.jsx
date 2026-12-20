@@ -12,6 +12,12 @@ const missing = "—";
 const display = (value) => isString(value) && value.trim() ? value : missing;
 const num = (value, unit = "") => Number.isFinite(value) && value >= 0 ? `${value.toLocaleString()}${unit}` : missing;
 const basename = (path) => isString(path) ? path.split(/[\\/]/).filter(Boolean).pop() || missing : missing;
+// A missing or unparseable timestamp stays unknown; it is never replaced by a clock reading or a zero.
+const instant = (value) => {
+  if (!isString(value) || !value.trim()) return null;
+  const time = Date.parse(value);
+  return Number.isFinite(time) ? new Date(time) : null;
+};
 
 function measurements(data, error) {
   const { runtime, activity } = data;
@@ -65,6 +71,8 @@ export default function MonitoringWidget() {
   const [auto, setAuto] = useState(true);
   const [lastAt, setLastAt] = useState(null);
   const requests = useRef({ controller: null, manual: false });
+  // The server snapshot time is read from the last accepted payload, never from this client clock.
+  const measuredAt = instant(data?.generatedAt);
 
   const load = useCallback(async (manual = false) => {
     const state = requests.current;
@@ -87,6 +95,7 @@ export default function MonitoringWidget() {
       }
       setData(next);
       setError("");
+      // Only an accepted snapshot moves the receipt time. A failed refresh keeps the previous one unchanged.
       setLastAt(new Date());
     } catch (failure) {
       if (controller.signal.aborted) return;
@@ -127,9 +136,16 @@ export default function MonitoringWidget() {
   return (
     <div className="@container/monitor min-w-0 space-y-3">
       <div className="flex min-w-0 flex-wrap items-center justify-between gap-1">
-        <span className="text-xs text-dd-muted">
-          {lastAt && <time dateTime={lastAt.toISOString()}>Updated {lastAt.toLocaleTimeString()}</time>}
-          {auto && <span className={lastAt ? "hidden @[26rem]/monitor:inline" : ""}>{lastAt ? " · " : ""}Every 10 seconds</span>}
+        <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-dd-muted">
+          {lastAt
+            ? <time dateTime={lastAt.toISOString()}>Received {lastAt.toLocaleTimeString()}</time>
+            : <span>Received Unknown</span>}
+          <span aria-hidden="true" className="inline-block size-1 shrink-0 rounded-full bg-dd-subtle" />
+          {measuredAt
+            ? <time dateTime={measuredAt.toISOString()}>Measured {measuredAt.toLocaleTimeString()}</time>
+            : <span>Measured Unknown</span>}
+          {auto ? <span aria-hidden="true" className="hidden size-1 shrink-0 rounded-full bg-dd-subtle @[26rem]/monitor:inline-block" /> : null}
+          {auto ? <span className="hidden @[26rem]/monitor:inline">Every 10 seconds</span> : null}
         </span>
         <div className="ms-auto flex flex-wrap items-center gap-1">
           <Button size="sm" aria-pressed={auto} variant="ghost" icon={auto ? "pause" : "play_arrow"}

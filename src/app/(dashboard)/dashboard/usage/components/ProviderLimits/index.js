@@ -59,6 +59,14 @@ import { REFRESH_INTERVAL_S, useAutoRefresh } from "./useAutoRefresh";
 
 const REVIEW_CHANGED = "Account list changed. Review the current accounts before trying again.";
 
+// Names the origin of the active filter snapshot without revealing any saved value.
+const FILTER_SOURCE_LABELS = {
+  url: "the opened link",
+  browser: "this browser's saved filters",
+  server: "your saved preference",
+  default: "the default view",
+};
+
 // Row keys, quota data and pending actions all share the connection ID.
 function validAccountList(rows) {
   if (!Array.isArray(rows)) return false;
@@ -89,6 +97,9 @@ export default function ProviderLimits() {
   const {
     initialFilterState,
     hasHydratedSavedState,
+    filterSource,
+    isDefaultFilterState,
+    resetFilters,
     providerFilter,
     accountFilter,
     quotaSortMode,
@@ -496,7 +507,10 @@ export default function ProviderLimits() {
     }
   }
 
+  // A second click before React repaints would otherwise read the same uncommitted review.
+  const accountActionInFlight = useRef(false);
   async function confirmAccountAction() {
+    if (accountActionInFlight.current) return;
     const connection = accountReview?.connection;
     if (!connection || accountReview.submitted) return;
     // Also check the latest accepted response if React hasn't painted the new rows yet.
@@ -514,11 +528,13 @@ export default function ProviderLimits() {
         return;
       }
     }
+    accountActionInFlight.current = true;
     setAccountReview({ ...accountReview, submitted: true });
     try {
       if (accountReview.kind === "delete") await handleDeleteConnection(connection.id);
       else await handleResetLimit(connection.id, connection.provider, accountReview.grantId);
     } finally {
+      accountActionInFlight.current = false;
       setAccountReview(null);
     }
   }
@@ -603,6 +619,16 @@ export default function ProviderLimits() {
         <Button variant="secondary" size="sm" icon="hourglass_top" onClick={() => updateExpiringFirst(!expiringFirst)} disabled={!expiringFirst && !hasQuotaReset} aria-pressed={expiringFirst} className={expiringFirst ? "ring-1 ring-dd-warning" : ""}>
           <span>Expiring</span>
         </Button>
+        {filterSource ? (
+          <span data-filter-source={filterSource} className="text-xs text-dd-muted">
+            Filters from {FILTER_SOURCE_LABELS[filterSource] || "an unknown source"}
+          </span>
+        ) : null}
+        {isDefaultFilterState ? null : (
+          <Button variant="ghost" size="sm" icon="restart_alt" onClick={() => resetFilters()}>
+            <span>Reset filters</span>
+          </Button>
+        )}
         <div className="ms-auto flex flex-wrap items-center gap-1.5">
           {depletedIds.length > 0 && (
             <Button size="sm" icon="block" onClick={() => setBulkAction({ ids: depletedIds, isActive: false })} disabled={bulkToggling || Boolean(connectionsError)}>

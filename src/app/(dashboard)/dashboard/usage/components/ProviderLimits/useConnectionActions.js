@@ -34,6 +34,9 @@ export function useConnectionActions({
   const [refreshingTokenId, setRefreshingTokenId] = useState(null);
   const [resetCreditsState, setResetCreditsStateInternal] = useState(null);
   const modalGeneration = useRef(0);
+  // Pending state is committed on the next render, so a second click can still
+  // reach these actions. This ref blocks that duplicate dispatch synchronously.
+  const accountActionInFlight = useRef(false);
   const setResetCreditsState = useCallback((next) => {
     modalGeneration.current += 1;
     setResetCreditsStateInternal(next);
@@ -41,8 +44,9 @@ export function useConnectionActions({
 
   const handleResetLimit = useCallback(
     async (connectionId, provider, grantId) => {
-      if ((provider !== "codex" && provider !== "claude") || resettingLimitId) return;
+      if ((provider !== "codex" && provider !== "claude") || resettingLimitId || accountActionInFlight.current) return;
 
+      accountActionInFlight.current = true;
       setResettingLimitId(connectionId);
       setErrors((prev) => ({ ...prev, [connectionId]: null }));
 
@@ -65,6 +69,7 @@ export function useConnectionActions({
       } catch (error) {
         setErrors((prev) => ({ ...prev, [connectionId]: error.message || "Failed to reset limit" }));
       } finally {
+        accountActionInFlight.current = false;
         setResettingLimitId(null);
       }
     },
@@ -117,6 +122,8 @@ export function useConnectionActions({
   // change must never suggest repeating the mutation or expose server details.
   const handleDeleteConnection = useCallback(
     async (id) => {
+      if (accountActionInFlight.current) return;
+      accountActionInFlight.current = true;
       setDeletingId(id);
       setAccountActionError?.("");
       let confirmed = false;
@@ -161,6 +168,7 @@ export function useConnectionActions({
           : "Could not delete the account.");
         if (confirmed || error?.body === undefined) console.error("Error deleting connection:", error);
       } finally {
+        accountActionInFlight.current = false;
         setDeletingId(null);
       }
     },

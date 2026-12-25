@@ -459,6 +459,7 @@ Run `node scripts/gen-agent-index.mjs` to regenerate.
 | `sensenova` |  | freeTier | `https://token.sensenova.cn/v1/chat/completions` |
 | `sensenova-intl` |  | apikey | `https://token.sensenova.ai/v1/chat/completions` |
 | `serper` |  | apikey | `` |
+| `sidehop` |  | apikey | `https://api.sidehop.com/v1/chat/completions` |
 | `siliconflow` |  | apikey | `https://api.siliconflow.com/v1/chat/completions` |
 | `siliconflow-cn` |  | apikey | `https://api.siliconflow.cn/v1/chat/completions` |
 | `simplellm` |  | apikey | `https://api.simplellm.eu/v1/chat/completions` |

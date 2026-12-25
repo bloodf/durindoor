@@ -3,7 +3,7 @@ title: Provider catalog
 description: Registry providers with id, auth type, model count, and site link.
 ---
 
-Every row is one registry provider. `scripts/gen-provider-catalog.mjs` reads the 439 modules in `open-sse/providers/registry/` except `index.js`. Model counts are `PROVIDER_MODELS` lengths from `open-sse/config/providerModels.js`. Auth is `authType` when set, otherwise `authModes`, `oauth`, `noAuth`, or `category`. Site links use `display.website`. Run `npm run gen:provider-catalog` after a registry change.
+Every row is one registry provider. `scripts/gen-provider-catalog.mjs` reads the 440 modules in `open-sse/providers/registry/` except `index.js`. Model counts are `PROVIDER_MODELS` lengths from `open-sse/config/providerModels.js`. Auth is `authType` when set, otherwise `authModes`, `oauth`, `noAuth`, or `category`. Site links use `display.website`. Run `npm run gen:provider-catalog` after a registry change.
 
 | Name | Id | Auth | Models | Docs |
 | --- | --- | --- | --- | --- |
@@ -367,6 +367,7 @@ Every row is one registry provider. `scripts/gen-provider-catalog.mjs` reads the
 | SenseNova | `sensenova` | freeTier | 7 | [site](https://platform.sensenova.cn) |
 | SenseNova (Intl) | `sensenova-intl` | apikey | 5 | [site](https://platform.sensenova.ai) |
 | Serper | `serper` | apikey | 0 | [site](https://serper.dev) |
+| Sidehop | `sidehop` | apikey | 13 | [site](https://sidehop.com/) |
 | SiliconFlow | `siliconflow` | apikey | 75 | [site](https://cloud.siliconflow.com) |
 | SiliconFlow China | `siliconflow-cn` | apikey | 0 | [site](https://siliconflow.cn) |
 | SimpleLLM | `simplellm` | apikey | 0 | [site](https://simplellm.eu) |

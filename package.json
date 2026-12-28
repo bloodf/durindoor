@@ -120,7 +120,7 @@
     "storybook": "^10.6.0",
     "tailwindcss": "^4",
     "typescript": "6.0.3",
-    "vite": "8.3.4"
+    "vite": "8.3.7"
   },
   "lint-staged": {
     "src/**/*.{js,jsx,mjs}": "eslint --max-warnings=0"

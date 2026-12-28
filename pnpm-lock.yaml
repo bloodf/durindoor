@@ -252,7 +252,7 @@ importers:
         version: 16.4.5(@babel/core@7.29.7(supports-color@7.2.0))(@opentelemetry/api@1.10.0)(@playwright/test@1.63.0)(@types/node@26.2.0)(react-dom@19.2.7(react@19.2.7))(react@19.2.7)
       node-forge:
         specifier: ^1.4.2
-        version: 1.4.4
+        version: 1.5.0
       node-machine-id:
         specifier: ^1.1.12
         version: 1.1.12
@@ -4320,8 +4320,8 @@ packages:
     resolution: {integrity: sha512-kXs9Go0cah0qHVV2v389IXQLdLCeE1xfFtjOAF+iobu0OIoG1pje8At2vMHyaPMiPMnG/LWP50twML21eMcAag==}
     engines: {node: '>= 0.4'}
 
-  node-forge@1.4.4:
-    resolution: {integrity: sha512-T6VRRpF3+czIGcXW/LOeoD7Ej28d8CF1UMEAbJyJRUtYMvyXAgxUPW2kbUibumvV9LiUQAznJOFyeYclzSJMMg==}
+  node-forge@1.5.0:
+    resolution: {integrity: sha512-tgu4P1sZf7VLoFb6MYApMTG1R2wEItBN7GFtY180fgwO7ePGH7yIzRK97YsRiRJJZZTwEFOHnz+naCvz8DJgMQ==}
     engines: {node: '>= 6.13.0'}
 
   node-machine-id@1.1.12:
@@ -9358,7 +9358,7 @@ snapshots:
       object.entries: 1.1.9
       semver: 6.3.1
 
-  node-forge@1.4.4: {}
+  node-forge@1.5.0: {}
 
   node-machine-id@1.1.12: {}
 

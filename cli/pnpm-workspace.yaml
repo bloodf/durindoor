@@ -13,4 +13,4 @@ allowBuilds:
 # (GHSA-c859-jr93-m5j4) and isolates the options cache, so a `__proto__` options key can no
 # longer change a later default-options match.
 overrides:
-  'nodemon@3.1.14>minimatch': 11.0.10
+  'nodemon@3.1.14>minimatch': 11.0.25

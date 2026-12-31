@@ -125,6 +125,7 @@ Run `node scripts/gen-agent-index.mjs` to regenerate.
 | `ant-ling` | openai | apikey | `https://api.ant-ling.com/v1/chat/completions` |
 | `anthropic` | claude | apikey | `https://api.anthropic.com/v1/messages` |
 | `antigravity` | antigravity | oauth | `` |
+| `anubisrouter` |  | apikey | `https://api.anubisrouter.com/v1/chat/completions` |
 | `anyapi` |  | apikey | `https://api.anyapi.ai/v1/chat/completions` |
 | `anysearch` |  | apikey | `` |
 | `api-airforce` |  | apikey | `https://api.airforce/v1/chat/completions` |
